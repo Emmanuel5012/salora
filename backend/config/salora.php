@@ -21,7 +21,8 @@ $all = [
     'break_glass.use', 'access_grants.manage',
     'subscriptions.view',
     // Patients / scheduling (Phase 2)
-    'patients.view', 'patients.register', 'patients.update', 'patients.merge',
+    'patients.view', 'patients.register', 'patients.update', 'patients.merge', 'patients.view_identifiers',
+    'patient-history.view', 'patient-history.manage',
     'appointments.view', 'appointments.manage', 'queues.manage',
     // Clinical (Phase 3)
     'clinical-notes.view', 'clinical-notes.write', 'clinical-notes.sign',
@@ -41,7 +42,7 @@ $all = [
     'reports.view',
 ];
 
-$clinicalRead = ['patients.view', 'clinical-notes.view', 'diagnoses.view', 'lab-results.view', 'appointments.view'];
+$clinicalRead = ['patients.view', 'patient-history.view', 'clinical-notes.view', 'diagnoses.view', 'lab-results.view', 'appointments.view'];
 
 return [
 
@@ -50,19 +51,19 @@ return [
     // '*' = every permission in the catalogue.
     'role_templates' => [
         'Organization Owner' => ['*'],
-        'Hospital Administrator' => array_values(array_diff($all, ['clinical-notes.sign', 'diagnoses.modify', 'prescriptions.write'])),
+        'Hospital Administrator' => array_values(array_diff($all, ['clinical-notes.sign', 'diagnoses.modify', 'prescriptions.write', 'patient-history.manage'])),
         'Facility Manager' => ['organization.view', 'facilities.view', 'facilities.manage', 'departments.view', 'departments.manage',
             'users.view', 'appointments.view', 'appointments.manage', 'reports.view', 'inventory.view'],
         'Medical Director' => array_merge($clinicalRead, ['organization.view', 'facilities.view', 'departments.view', 'users.view',
             'audit.view', 'audit.review_break_glass', 'reports.view', 'facilities.access_all']),
         'Department Head' => array_merge($clinicalRead, ['facilities.view', 'departments.view', 'users.view', 'reports.view', 'appointments.manage']),
         'Doctor' => array_merge($clinicalRead, ['clinical-notes.write', 'clinical-notes.sign', 'diagnoses.modify', 'vitals.record',
-            'prescriptions.write', 'lab-requests.create', 'break_glass.use', 'facilities.view', 'departments.view']),
-        'Nurse' => ['patients.view', 'clinical-notes.view', 'vitals.record', 'nursing.manage', 'appointments.view',
+            'prescriptions.write', 'lab-requests.create', 'patient-history.manage', 'queues.manage', 'break_glass.use', 'facilities.view', 'departments.view']),
+        'Nurse' => ['patients.view', 'patient-history.view', 'patient-history.manage', 'queues.manage', 'clinical-notes.view', 'vitals.record', 'nursing.manage', 'appointments.view',
             'lab-results.view', 'break_glass.use', 'facilities.view', 'departments.view'],
-        'Receptionist' => ['patients.view', 'patients.register', 'patients.update', 'appointments.view', 'appointments.manage',
+        'Receptionist' => ['patients.view', 'patients.view_identifiers', 'patients.register', 'patients.update', 'appointments.view', 'appointments.manage',
             'queues.manage', 'facilities.view', 'departments.view'],
-        'Pharmacist' => ['patients.view', 'prescriptions.dispense', 'pharmacy.manage', 'inventory.view', 'inventory.manage',
+        'Pharmacist' => ['patients.view', 'patient-history.view', 'prescriptions.dispense', 'pharmacy.manage', 'inventory.view', 'inventory.manage',
             'facilities.view', 'departments.view'],
         'Laboratory Scientist' => ['patients.view', 'lab-requests.create', 'lab-results.view', 'lab-results.enter', 'lab-results.verify',
             'inventory.view', 'facilities.view', 'departments.view'],
@@ -71,7 +72,7 @@ return [
         'Cashier' => ['billing.view', 'payments.take', 'facilities.view'],
         'Human Resources Officer' => ['hr.manage', 'users.view', 'departments.view', 'facilities.view'],
         'Inventory Manager' => ['inventory.view', 'inventory.manage', 'facilities.view'],
-        'Insurance Officer' => ['insurance.manage', 'billing.view', 'patients.view', 'facilities.view'],
+        'Insurance Officer' => ['insurance.manage', 'billing.view', 'patients.view', 'patients.view_identifiers', 'facilities.view'],
     ],
 
     // Roles that may act across every facility of the organization without per-facility assignment.

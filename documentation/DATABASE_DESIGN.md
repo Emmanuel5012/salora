@@ -98,3 +98,13 @@ Migrations per module under `app/Modules/<Name>/Database/Migrations`. Seeders: p
 - `saved_hospitals` generalised to `saved_providers`.
 - Added `listing_promotions` to keep sponsored placement separate from verification.
 - Pharmacy catalogue and inventory items share one product master where possible (`medications` extends `inventory_items`) to avoid duplicate stock structures.
+
+## 7. Phase 2 as built
+
+- `patients` is demographics only; sensitive identifiers live in `patient_identifiers` (encrypted `value` + HMAC `value_hash`, unique per organization and type). Phone numbers are matched through `phone_hash` (normalised so `+234 803...` equals `0803...`).
+- Every patient child table carries a **composite foreign key** `(organization_id, patient_id) -> patients (organization_id, id)`, so a row can never reference another tenant's patient, even through raw SQL. Same pattern for appointments, queues, queue entries and waiting-list entries.
+- MRNs come from `document_sequences` (atomic increment inside the registration transaction).
+- `schedule_slots.appointment_id` is UNIQUE and slots are claimed with a single conditional `UPDATE ... WHERE status = 'open'`; zero rows updated means the slot was taken. This is what prevents double booking, independent of any client-side check.
+- `appointment_history` and `patient_merge_history` are append-only. `patient_merge_history.moved` stores the id of every re-pointed row so a merge can be reversed.
+- Audit rows for PHI models record changed field names but mask values (`[phi]`).
+- Design changes from the original inventory: `queues`/`queue_entries` gain `queue_date` + `ticket_number` (unique per queue and day); `appointment_waitlist` added; `patient_insurances` moves to Phase 6; `appointment_services` is deferred until services are priced (Phase 6).

@@ -45,3 +45,23 @@ Base path `/api/v1`. The machine-readable OpenAPI document is generated from cod
 - Insurance fields are named `accepts_insurers` (acceptance) and `coverage` (only present when a plan-specific rule or authorization exists).
 - Ambulance `availability` is `{ status: "unknown" | "available" | "unavailable", as_of }`; `unknown` is the default.
 - Sponsored items carry `sponsored: true` and are listed in a separate or clearly labelled position.
+
+## Phase 2 endpoints (implemented)
+
+All tenant-scoped, rate limited, audited. Module gates: `patients`, `scheduling`.
+
+| Endpoint | Notes |
+|---|---|
+| `GET /patients?q=` | Name tokens, `MRN-...`, phone (any format) or identifier (exact). Max 25 results; merged patients hidden. |
+| `POST /patients` | `409 possible_duplicates` unless `confirm_not_duplicate=true`; `409 patient_already_exists` when an identifier matches (cannot be overridden). |
+| `GET/PATCH /patients/{id}` | Identifiers masked without `patients.view_identifiers`. Reads are audited. |
+| `POST /patients/{id}/merge` | Merges `source_patient_id` into `{id}`; needs `patients.merge` and a reason. |
+| `GET /patients/{id}/medical-history`, `POST .../allergies`, `.../conditions`, `.../alerts`, `.../alerts/{a}/resolve` | `403` without permission, `404` without a care relationship; break-glass is read-only. |
+| `POST .../contacts`, `.../addresses`, `.../guardians`, `.../consents`, `.../consents/{c}/revoke` | Administrative sub-records. |
+| `GET/POST .../documents`, `GET .../documents/{d}` | PDF/JPEG/PNG up to 10 MB, content-sniffed, private disk, downloads audited. |
+| `GET /patients/{id}/appointments` | Includes `meta.no_show_count`. |
+| `GET/POST /doctor-schedules`, `POST /doctor-schedules/{id}/generate-slots`, `GET /slots` | Times are facility-local on input, UTC in storage. |
+| `GET/POST /appointments`, `GET /appointments/{id}` | Body has `slot_id` (instant) **or** `preferred_at` + `facility_id` (request). `409 slot_unavailable`, `409 patient_double_booked`. |
+| `POST /appointments/{id}/confirm | reschedule | cancel | no-show | check-in` | `422 invalid_transition` for illegal state changes. |
+| `GET/POST /queues`, `GET /queues/{id}`, `POST /queues/{id}/walk-in`, `POST /queue-entries/{id}/{call|start|complete|leave}` | Board orders emergency, urgent, normal, then ticket number. |
+| `GET/POST/DELETE /waiting-list` | A freed slot is *offered* to the first matching entry; never auto-booked. |

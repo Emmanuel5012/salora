@@ -4,6 +4,7 @@ use App\Http\Middleware\AssignRequestId;
 use App\Http\Middleware\EnsureModuleEnabled;
 use App\Http\Middleware\RequirePlatformPermission;
 use App\Http\Middleware\ResolveTenant;
+use App\Modules\Scheduling\Exceptions\SchedulingException;
 use App\Support\Tenancy\TenantViolation;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -47,6 +48,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(function (ValidationException $e, Request $request) use ($envelope) {
             if ($request->is('api/*')) {
                 return $envelope('validation_failed', 'The given data was invalid.', 422, $e->errors());
+            }
+        });
+        $exceptions->render(function (SchedulingException $e, Request $request) use ($envelope) {
+            if ($request->is('api/*')) {
+                return $envelope($e->errorCode, $e->getMessage(), $e->status);
             }
         });
         $exceptions->render(function (AuthenticationException $e, Request $request) use ($envelope) {

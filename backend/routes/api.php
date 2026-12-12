@@ -8,6 +8,12 @@ use App\Http\Controllers\Api\V1\FacilityController;
 use App\Http\Controllers\Api\V1\MfaController;
 use App\Http\Controllers\Api\V1\OrganizationController;
 use App\Http\Controllers\Api\V1\Platform\PlatformOrganizationController;
+use App\Http\Controllers\Api\V1\AppointmentController;
+use App\Http\Controllers\Api\V1\PatientController;
+use App\Http\Controllers\Api\V1\PatientDocumentController;
+use App\Http\Controllers\Api\V1\PatientRecordController;
+use App\Http\Controllers\Api\V1\QueueController;
+use App\Http\Controllers\Api\V1\ScheduleController;
 use App\Http\Controllers\Api\V1\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -62,6 +68,59 @@ Route::prefix('v1')->group(function () {
                 Route::get('users', [UserController::class, 'index']);
                 Route::post('users', [UserController::class, 'store']);
                 Route::patch('users/{membershipId}', [UserController::class, 'update']);
+
+
+                // ---- Phase 2: patients (module: patients) ----
+                Route::middleware('module:patients')->group(function () {
+                    Route::get('patients', [PatientController::class, 'index']);
+                    Route::post('patients', [PatientController::class, 'store']);
+                    Route::get('patients/{id}', [PatientController::class, 'show']);
+                    Route::patch('patients/{id}', [PatientController::class, 'update']);
+                    Route::post('patients/{id}/merge', [PatientController::class, 'merge']);
+                    Route::get('patients/{id}/appointments', [PatientController::class, 'appointments'])->middleware('module:scheduling');
+
+                    Route::get('patients/{id}/medical-history', [PatientRecordController::class, 'history']);
+                    Route::post('patients/{id}/allergies', [PatientRecordController::class, 'addAllergy']);
+                    Route::post('patients/{id}/conditions', [PatientRecordController::class, 'addCondition']);
+                    Route::post('patients/{id}/alerts', [PatientRecordController::class, 'addAlert']);
+                    Route::post('patients/{id}/alerts/{alertId}/resolve', [PatientRecordController::class, 'resolveAlert']);
+                    Route::post('patients/{id}/contacts', [PatientRecordController::class, 'addContact']);
+                    Route::post('patients/{id}/addresses', [PatientRecordController::class, 'addAddress']);
+                    Route::post('patients/{id}/guardians', [PatientRecordController::class, 'addGuardian']);
+                    Route::post('patients/{id}/consents', [PatientRecordController::class, 'recordConsent']);
+                    Route::post('patients/{id}/consents/{consentId}/revoke', [PatientRecordController::class, 'revokeConsent']);
+
+                    Route::get('patients/{id}/documents', [PatientDocumentController::class, 'index']);
+                    Route::post('patients/{id}/documents', [PatientDocumentController::class, 'store']);
+                    Route::get('patients/{id}/documents/{documentId}', [PatientDocumentController::class, 'download']);
+                });
+
+                // ---- Phase 2: appointments and queues (module: scheduling) ----
+                Route::middleware(['module:scheduling', 'module:patients'])->group(function () {
+                    Route::get('doctor-schedules', [ScheduleController::class, 'index']);
+                    Route::post('doctor-schedules', [ScheduleController::class, 'store']);
+                    Route::post('doctor-schedules/{id}/generate-slots', [ScheduleController::class, 'generate']);
+                    Route::get('slots', [ScheduleController::class, 'slots']);
+
+                    Route::get('appointments', [AppointmentController::class, 'index']);
+                    Route::post('appointments', [AppointmentController::class, 'store']);
+                    Route::get('appointments/{id}', [AppointmentController::class, 'show']);
+                    Route::post('appointments/{id}/confirm', [AppointmentController::class, 'confirm']);
+                    Route::post('appointments/{id}/reschedule', [AppointmentController::class, 'reschedule']);
+                    Route::post('appointments/{id}/cancel', [AppointmentController::class, 'cancel']);
+                    Route::post('appointments/{id}/no-show', [AppointmentController::class, 'noShow']);
+                    Route::post('appointments/{id}/check-in', [AppointmentController::class, 'checkIn']);
+
+                    Route::get('queues', [QueueController::class, 'index']);
+                    Route::post('queues', [QueueController::class, 'store']);
+                    Route::get('queues/{id}', [QueueController::class, 'show']);
+                    Route::post('queues/{id}/walk-in', [QueueController::class, 'walkIn']);
+                    Route::post('queue-entries/{id}/{action}', [QueueController::class, 'advance']);
+
+                    Route::get('waiting-list', [QueueController::class, 'waitlist']);
+                    Route::post('waiting-list', [QueueController::class, 'addToWaitlist']);
+                    Route::delete('waiting-list/{id}', [QueueController::class, 'removeFromWaitlist']);
+                });
 
                 Route::get('audit-logs', [AuditLogController::class, 'index']);
 

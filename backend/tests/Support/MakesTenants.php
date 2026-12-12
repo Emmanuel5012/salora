@@ -7,7 +7,10 @@ use App\Modules\Facilities\Models\Facility;
 use App\Modules\Identity\Models\OrganizationMembership;
 use App\Modules\Identity\Services\RoleTemplateSync;
 use App\Modules\Platform\Models\Organization;
+use App\Modules\Patients\Models\Patient;
+use App\Modules\Patients\Services\PatientService;
 use App\Modules\Platform\Services\OrganizationProvisioner;
+use App\Modules\Scheduling\Models\ScheduleSlot;
 use App\Support\Tenancy\TenantContext;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Support\Facades\DB;
@@ -69,6 +72,30 @@ trait MakesTenants
         return app(TenantContext::class)->runAs($org->id, fn () => Facility::query()->create([
             'name' => $name ?? "Facility $code", 'code' => $code,
         ]));
+    }
+
+    protected function makePatient(Organization $org, Facility $facility, array $attributes = []): Patient
+    {
+        $actor = User::query()->first() ?? $this->makeUser();
+
+        return app(TenantContext::class)->runAs($org->id, fn () => app(PatientService::class)->register(array_merge([
+            'first_name' => 'Ada', 'last_name' => 'Okafor'.Str::random(4), 'date_of_birth' => '1990-05-17', 'sex' => 'female',
+            'registered_facility_id' => $facility->id,
+        ], $attributes), $actor, true));
+    }
+
+    /** A bookable slot with a given start (UTC) for a clinician membership. */
+    protected function makeSlot(Organization $org, Facility $facility, string $providerMembershipId, \Carbon\CarbonInterface $startsAtUtc, int $minutes = 30): ScheduleSlot
+    {
+        return app(TenantContext::class)->runAs($org->id, fn () => ScheduleSlot::query()->create([
+            'facility_id' => $facility->id, 'provider_membership_id' => $providerMembershipId,
+            'starts_at' => $startsAtUtc->copy()->utc(), 'ends_at' => $startsAtUtc->copy()->utc()->addMinutes($minutes), 'status' => 'open',
+        ]));
+    }
+
+    protected function membershipId(Organization $org, User $user): string
+    {
+        return app(TenantContext::class)->runAs($org->id, fn () => OrganizationMembership::query()->where('user_id', $user->id)->value('id'));
     }
 
     protected function platformUser(string $role): User
