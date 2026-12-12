@@ -17,6 +17,19 @@ Each phase ends with: working code, passing tests, updated docs, and a short rep
 | 10 | Edge deployment, sync engine, conflict resolution, device management | Interrupted/duplicate sync recoverability tests |
 | 11 | Hardening: security and load testing, CI/CD, monitoring, backup/restore drill, runbooks | Targets validated (p95, RPO/RTO) |
 
+## Status (2026-12-13)
+
+| Phase | State |
+|---|---|
+| 0 Architecture and documentation | Done |
+| 1 Platform foundation | Done (backend). Not built: OpenAPI generation, organization branding settings, password reset and invitations, Flutter UI |
+| 2 Patients, appointments, queues | Done (backend). Not built: appointment reminders (needs the notification module), contact/address editing |
+| 3 Clinical records | Done (backend) |
+| 4 Laboratory and radiology | Done (backend). Analyzer and PACS are contracts only |
+| 5-11 | Not started |
+
+Every completed phase passes its tests on both SQLite and MySQL 8.0.
+
 ## Phase 1 work breakdown
 
 1. Repo skeleton, `.gitignore`, `.editorconfig`, Docker Compose (MySQL 8, Redis, MinIO, Mailpit).

@@ -80,6 +80,30 @@ Modules: `patients` + `clinical` (nursing endpoints also need `nursing`). Reads 
 | `POST /encounters/{id}/referrals`, `PATCH /referrals/{id}` | |
 | `GET /patients/{id}/care-plans`, `POST /encounters/{id}/care-plans`, `POST /care-plans/{id}/tasks`, `POST /care-plan-tasks/{id}/finish` | Module `nursing`. |
 | `POST /encounters/{id}/handovers` | Append-only SBAR summary. |
-| `POST /prescription-items/{id}/administrations`, `POST /medication-administrations/{id}/correct`, `GET /patients/{id}/mar` | A correction is a new row; the original is marked `superseded`. |
+| `POST /prescription-items/{id}/administrations`, `POST /medication-administrations/{id}/correct`, `GET /patients/{id}/mar` | A correction is a new row (reason always required); the original is marked `superseded`. MAR and care plans are limited to the caller's facilities. |
 
 Error codes: `stale_version`, `note_signed`, `not_signed`, `not_author`, `already_signed`, `encounter_closed`, `allergy_conflict`, `prescription_not_active`, `already_corrected`, `patient_inactive`.
+
+## Phase 4 endpoints (implemented)
+
+Modules: `patients` + `laboratory` / `radiology`. Orders can be placed from an encounter (facility taken from the encounter) or standalone with `facility_id` + `external_requester`.
+
+### Laboratory
+
+| Endpoint | Notes |
+|---|---|
+| `GET /lab-tests?q=`, `POST /lab-test-categories`, `POST /lab-tests`, `PATCH /lab-tests/{id}`, `POST /lab-tests/{id}/parameters`, `POST /lab-parameters/{id}/ranges` | Catalogue is per organization and managed with `lab-tests.manage`. Ranges are authored by the laboratory; none are bundled. |
+| `GET/POST /lab-requests`, `GET /lab-requests/{id}`, `POST /lab-requests/{id}/cancel`, `GET /lab-requests/{id}/report` | Worklist sorts stat, urgent, routine. Non-lab roles see verified results only. The report lists verified tests only. |
+| `POST /lab-requests/{id}/samples`, `POST /lab-samples/{id}/receive | reject`, `GET /lab-samples/{id}/events` | One tube per specimen type; accession `ACC-YYYYMMDD-NNNN`. |
+| `POST /lab-request-items/{id}/results`, `POST /lab-request-items/{id}/verify`, `POST /lab-results/{id}/correct` | `409 sample_not_received`, `409 qc_required`, `409 qc_failed`, `403 second_person_required`, `422 incomplete_results`. |
+| `GET /critical-results`, `POST /critical-results/{id}/acknowledge` | Acknowledgement note required. Non-lab roles get `pending_verification: true` and no value until the result is verified. |
+| `GET/POST /lab-quality-controls` | Outcome computed from the acceptable range. |
+
+### Radiology
+
+| Endpoint | Notes |
+|---|---|
+| `GET/POST /imaging-services`, `PATCH /imaging-services/{id}` | |
+| `GET/POST /imaging-requests`, `GET /imaging-requests/{id}`, `POST .../schedule | cancel | start-study` | `clinical_indication` required; `422 pregnancy_check_required` for ionising imaging of women aged 12-55 unless `pregnancy_checked=true`. |
+| `POST /imaging-studies/{id}/complete`, `POST /imaging-studies/{id}/files`, `GET /imaging-files/{id}` | JPEG/PNG/PDF/DICOM up to 50 MB, content-sniffed, private disk. Ordering clinicians get images only after a final report. |
+| `POST /imaging-studies/{id}/report`, `POST /imaging-reports/{id}/versions | finalise | amend` | Same discipline as clinical notes: `stale_version`, `report_final`, `not_final`, author-only finalisation, amendments with a reason. |

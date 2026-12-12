@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Phase 4: laboratory and radiology
+- Laboratory: per-organization test catalogue with parameters and **laboratory-authored** sex/age reference ranges; requests (with or without an encounter), priority worklist, sample collection with accession numbers, receipt/rejection and an immutable chain of custody.
+- Result entry only against a received sample; flags from the lab's own ranges ("unflagged" when none exists); failed QC blocks entry; a second person must verify (policy switch available); corrections supersede, never overwrite; critical values raise alerts that must be acknowledged; clinicians see verified results only.
+- Radiology: service catalogue, requests with mandatory clinical indication and a pregnancy-consideration checkpoint for ionising imaging, scheduling, studies, content-checked image/DICOM file uploads, reports with append-only versions, radiologist finalisation, amendments; ordering clinicians only ever see the final version.
+- Analyzer and PACS integration points are contracts only (nothing connected).
+- Independent review fixes: no cross-facility nursing reads, critical values hidden until verified, QC required (24 h window), race backstops (unique indexes), PHI removed from audit entries, stricter MAR correction/witness rules.
+- 44 new tests (163 total), passing on SQLite and MySQL.
+
 ### Phase 3: clinical records
 - Encounters with encrypted complaint/symptoms, facility-scoped access, break-glass read-only access, and an open/completed/cancelled lifecycle.
 - Clinical notes that are never silently overwritten: append-only versions (DB triggers), stale-edit protection (409), author-only signing, signatures over a content hash, amendments with a reason, verifiable hash chain.

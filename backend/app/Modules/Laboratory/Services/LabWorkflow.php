@@ -1,0 +1,319 @@
+<?php
+
+namespace App\Modules\Laboratory\Services;
+
+use App\Models\User;
+use App\Modules\Audit\Services\AuditLogger;
+use App\Modules\Laboratory\Exceptions\LabException;
+use App\Modules\Laboratory\Models\CriticalResultAlert;
+use App\Modules\Laboratory\Models\LabQualityControl;
+use App\Modules\Laboratory\Models\LabRequest;
+use App\Modules\Laboratory\Models\LabRequestItem;
+use App\Modules\Laboratory\Models\LabResult;
+use App\Modules\Laboratory\Models\LabResultVerification;
+use App\Modules\Laboratory\Models\LabSample;
+use App\Modules\Laboratory\Models\LabSampleEvent;
+use App\Modules\Laboratory\Models\LabTest;
+use App\Modules\Laboratory\Models\LabTestParameter;
+use App\Modules\Patients\Models\Patient;
+use App\Modules\Patients\Services\NumberSequence;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * The laboratory pipeline: request -> collect -> receive -> enter results -> verify (second person) -> report.
+ * Safety rules enforced here: results only against a received, non-rejected sample; a failed QC blocks entry;
+ * a second person must verify; corrections supersede (never overwrite); critical values raise an alert that
+ * must be acknowledged.
+ */
+class LabWorkflow
+{
+    public function __construct(
+        private readonly TenantContext $tenant,
+        private readonly NumberSequence $sequences,
+        private readonly ReferenceRangeEvaluator $ranges,
+        private readonly AuditLogger $audit,
+    ) {}
+
+    // ------------------------------------------------------------------ requests
+
+    /** @param array<int,string> $testIds */
+    public function createRequest(array $data, array $testIds, User $actor): LabRequest
+    {
+        $tests = LabTest::query()->whereIn('id', $testIds)->where('is_active', true)->get();
+        if ($tests->count() !== count(array_unique($testIds))) {
+            throw new LabException('unknown_test', 'One or more tests do not exist or are inactive.', 422);
+        }
+
+        return DB::transaction(function () use ($data, $tests, $actor) {
+            $request = new LabRequest($data + ['status' => 'ordered', 'ordered_by' => $actor->id]);
+            $request->save();
+            foreach ($tests as $test) {
+                LabRequestItem::query()->create(['request_id' => $request->id, 'test_id' => $test->id, 'test_name' => $test->name,
+                    'price_minor' => $test->price_minor, 'status' => 'pending']);
+            }
+
+            return $request;
+        });
+    }
+
+    public function cancel(LabRequest $request, string $reason): LabRequest
+    {
+        if (! in_array($request->status, ['ordered', 'collected'], true) || LabResult::query()->whereIn('request_item_id', LabRequestItem::query()->where('request_id', $request->id)->select('id'))->exists()) {
+            throw new LabException('cannot_cancel', 'A request with results cannot be cancelled.', 409);
+        }
+        $request->fill(['status' => 'cancelled', 'cancel_reason' => $reason])->save();
+        LabRequestItem::query()->where('request_id', $request->id)->update(['status' => 'cancelled']);
+
+        return $request;
+    }
+
+    // ------------------------------------------------------------------ samples
+
+    /** @return Collection<int, LabSample> */
+    public function collectSamples(LabRequest $request, User $actor): Collection
+    {
+        if (! in_array($request->status, ['ordered', 'collected', 'in_progress'], true)) {
+            throw new LabException('request_closed', "A {$request->status} request cannot have samples collected.", 409);
+        }
+
+        return DB::transaction(function () use ($request, $actor) {
+            $needed = LabRequestItem::query()->where('request_id', $request->id)->where('status', 'pending')->pluck('test_id')
+                ->map(fn ($id) => LabTest::query()->find($id)->specimen_type)->unique();
+            $active = LabSample::query()->where('request_id', $request->id)->whereNotIn('status', ['rejected', 'disposed'])->pluck('specimen_type');
+            $missing = $needed->diff($active)->values();
+            if ($missing->isEmpty()) {
+                throw new LabException('nothing_to_collect', 'Every required sample has already been collected.', 409);
+            }
+
+            $samples = $missing->map(function ($type) use ($request, $actor) {
+                $day = now()->format('Ymd');
+                $sample = LabSample::query()->create(['request_id' => $request->id, 'specimen_type' => $type, 'status' => 'collected', 'collected_at' => now(),
+                    'collected_by' => $actor->id, 'accession_number' => 'ACC-'.$day.'-'.str_pad((string) $this->sequences->next($this->tenant->requireId(), "accession-{$day}"), 4, '0', STR_PAD_LEFT)]);
+                $this->event($sample, 'collected', $actor);
+
+                return $sample;
+            });
+            if ($request->status === 'ordered') {
+                $request->forceFill(['status' => 'collected'])->save();
+            }
+
+            return $samples;
+        });
+    }
+
+    public function receiveSample(LabSample $sample, User $actor): LabSample
+    {
+        if ($sample->status !== 'collected') {
+            throw new LabException('invalid_transition', "A {$sample->status} sample cannot be received.", 422);
+        }
+        $sample->forceFill(['status' => 'received', 'received_at' => now(), 'received_by' => $actor->id])->save();
+        $this->event($sample, 'received', $actor);
+
+        return $sample;
+    }
+
+    public function rejectSample(LabSample $sample, string $reason, User $actor): LabSample
+    {
+        if (! in_array($sample->status, ['collected', 'received'], true)) {
+            throw new LabException('invalid_transition', "A {$sample->status} sample cannot be rejected.", 422);
+        }
+        $sample->forceFill(['status' => 'rejected', 'rejection_reason' => $reason])->save();
+        $this->event($sample, 'rejected', $actor, $reason);
+
+        return $sample;
+    }
+
+    // ------------------------------------------------------------------ results
+
+    /** @param array<int, array{parameter_id: string, value: string|int|float}> $entries */
+    public function enterResults(LabRequestItem $item, array $entries, User $actor): Collection
+    {
+        return DB::transaction(function () use ($item, $entries, $actor) {
+            // Lock the item so two simultaneous entries cannot both pass the status check.
+            $item = LabRequestItem::query()->whereKey($item->id)->lockForUpdate()->firstOrFail();
+            $request = LabRequest::query()->findOrFail($item->request_id);
+            if ($item->status !== 'pending') {
+                throw new LabException('results_already_entered', 'Results exist for this test. Use a correction.', 409);
+            }
+            $test = LabTest::query()->findOrFail($item->test_id);
+            $sample = LabSample::query()->where('request_id', $request->id)->where('specimen_type', $test->specimen_type)
+                ->whereIn('status', ['received', 'processing'])->first();
+            if (! $sample) {
+                throw new LabException('sample_not_received', 'There is no received, accepted sample for this test.', 409);
+            }
+
+            $parameters = LabTestParameter::query()->where('test_id', $test->id)->get()->keyBy('id');
+            $given = collect($entries)->keyBy('parameter_id');
+            if ($given->count() !== count($entries) || $given->keys()->diff($parameters->keys())->isNotEmpty()) {
+                throw new LabException('invalid_parameter', 'Each parameter must belong to the test and appear once.', 422);
+            }
+            $missing = $parameters->keys()->diff($given->keys());
+            if ($missing->isNotEmpty()) {
+                throw new LabException('incomplete_results', 'Every parameter of the test needs a value.', 422, ['missing_parameter_ids' => $missing->values()->all()]);
+            }
+            foreach ($parameters as $parameter) {
+                $this->assertQcPassing($parameter, $request->facility_id);
+            }
+
+            $patient = Patient::query()->findOrFail($request->patient_id);
+            // After a rejected verification the test is re-entered: the new rows supersede the rejected ones.
+            $previous = $this->currentResults($item)->keyBy('parameter_id');
+            $rows = collect();
+            foreach ($parameters as $id => $parameter) {
+                $prior = $previous->get($id);
+                $rows->push($this->record($parameter, $given[$id]['value'], $item, $patient, $request, $actor, $prior?->id,
+                    $prior ? 'Re-entered after verification was rejected' : null));
+            }
+            $item->forceFill(['status' => 'resulted'])->save();
+            if ($sample->status === 'received') {
+                $sample->forceFill(['status' => 'processing'])->save();
+                $this->event($sample, 'processing', $actor);
+            }
+            if (in_array($request->status, ['collected', 'ordered'], true)) {
+                $request->forceFill(['status' => 'in_progress'])->save();
+            }
+
+            return $rows;
+        });
+    }
+
+    /** Replace a result. The old row stays; the new row points at it and must be verified again. */
+    public function correct(LabResult $result, string $value, string $reason, User $actor): LabResult
+    {
+        try {
+            return $this->correctLocked($result, $value, $reason, $actor);
+        } catch (UniqueConstraintViolationException) {
+            // The unique index on supersedes_id is the backstop if two corrections race past the lock.
+            throw new LabException('already_superseded', 'This result has already been corrected. Correct the latest one.', 409);
+        }
+    }
+
+    private function correctLocked(LabResult $result, string $value, string $reason, User $actor): LabResult
+    {
+        return DB::transaction(function () use ($result, $value, $reason, $actor) {
+            $item = LabRequestItem::query()->whereKey($result->request_item_id)->lockForUpdate()->firstOrFail();
+            if (LabResult::query()->where('supersedes_id', $result->id)->exists()) {
+                throw new LabException('already_superseded', 'This result has already been corrected. Correct the latest one.', 409);
+            }
+            if (! in_array($item->status, ['resulted', 'verified'], true)) {
+                throw new LabException('invalid_transition', "Results of a {$item->status} test cannot be corrected.", 409);
+            }
+            $request = LabRequest::query()->findOrFail($item->request_id);
+            $parameter = LabTestParameter::query()->findOrFail($result->parameter_id);
+            $this->assertQcPassing($parameter, $request->facility_id);
+
+            $new = $this->record($parameter, $value, $item, Patient::query()->findOrFail($request->patient_id), $request, $actor, $result->id, $reason);
+            $item->forceFill(['status' => 'resulted'])->save();   // needs a fresh verification
+            if ($request->status === 'completed') {
+                $request->forceFill(['status' => 'in_progress'])->save();
+            }
+            $this->audit->record('lab_result.corrected', ['entity_type' => 'lab_result', 'entity_id' => $new->id, 'facility_id' => $request->facility_id,
+                'justification' => $reason, 'changes' => ['supersedes' => $result->id]]);
+
+            return $new;
+        });
+    }
+
+    public function verify(LabRequestItem $item, string $outcome, ?string $comment, User $actor): LabRequestItem
+    {
+        return DB::transaction(function () use ($item, $outcome, $comment, $actor) {
+            if ($item->status !== 'resulted') {
+                throw new LabException('invalid_transition', "A {$item->status} test cannot be verified.", 409);
+            }
+            $current = $this->currentResults($item);
+            if (config('salora.lab.require_second_person', true) && $current->contains(fn ($r) => (int) $r->entered_by === $actor->id)) {
+                throw new LabException('second_person_required', 'Results must be verified by someone other than the person who entered them.', 403);
+            }
+            LabResultVerification::query()->create(['request_item_id' => $item->id, 'outcome' => $outcome, 'verified_by' => $actor->id,
+                'comment' => $comment, 'verified_at' => now()]);
+            $item->forceFill(['status' => $outcome === 'approved' ? 'verified' : 'pending'])->save();
+            $this->audit->record('lab_result.'.($outcome === 'approved' ? 'verified' : 'rejected'), ['entity_type' => 'lab_request_item', 'entity_id' => $item->id,
+                'justification' => $comment]);
+
+            $request = LabRequest::query()->findOrFail($item->request_id);
+            $open = LabRequestItem::query()->where('request_id', $request->id)->whereNotIn('status', ['verified', 'cancelled'])->exists();
+            if (! $open && $request->status !== 'completed') {
+                $request->forceFill(['status' => 'completed'])->save();
+            }
+
+            return $item;
+        });
+    }
+
+    /** @return Collection<int, LabResult> the latest (non-superseded) result per parameter */
+    public function currentResults(LabRequestItem $item): Collection
+    {
+        $all = LabResult::query()->where('request_item_id', $item->id)->orderBy('entered_at')->get();
+        $superseded = $all->pluck('supersedes_id')->filter()->all();
+
+        return $all->reject(fn ($r) => in_array($r->id, $superseded, true))->values();
+    }
+
+    // ------------------------------------------------------------------ quality control
+
+    public function recordQc(array $data, User $actor): LabQualityControl
+    {
+        $outcome = ($data['measured_value'] >= $data['acceptable_low'] && $data['measured_value'] <= $data['acceptable_high']) ? 'pass' : 'fail';
+
+        return LabQualityControl::query()->create($data + ['outcome' => $outcome, 'performed_by' => $actor->id, 'performed_at' => now()]);
+    }
+
+    /**
+     * Patient results need a recent PASSING quality-control run for the parameter at this facility. A failed latest
+     * run always blocks; with `qc_required` (default) a missing or stale run blocks too.
+     */
+    private function assertQcPassing(LabTestParameter $parameter, string $facilityId): void
+    {
+        $latest = LabQualityControl::query()->where('parameter_id', $parameter->id)->where('facility_id', $facilityId)->orderByDesc('performed_at')->orderByDesc('id')->first();
+        if ($latest && $latest->outcome === 'fail') {
+            throw new LabException('qc_failed', "The latest quality-control run for {$parameter->name} failed. Repeat QC successfully before reporting patient results.", 409);
+        }
+        if (config('salora.lab.qc_required', true)) {
+            $hours = (int) config('salora.lab.qc_max_age_hours', 24);
+            if (! $latest || $latest->performed_at->lt(now()->subHours($hours))) {
+                throw new LabException('qc_required', "No passing quality-control run for {$parameter->name} in the last {$hours} hours. Run QC before reporting patient results.", 409);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ internals
+
+    private function record(LabTestParameter $parameter, mixed $raw, LabRequestItem $item, Patient $patient, LabRequest $request, User $actor, ?string $supersedes, ?string $reason): LabResult
+    {
+        $value = trim((string) $raw);
+        $numeric = null;
+        $flag = 'unflagged';
+        $reference = null;
+
+        if ($parameter->result_type === 'numeric') {
+            if (! is_numeric($value)) {
+                throw new LabException('invalid_value', "{$parameter->name} needs a numeric value.", 422);
+            }
+            $numeric = (float) $value;
+            $ageDays = (int) $patient->date_of_birth->diffInDays(now());
+            ['flag' => $flag, 'reference_text' => $reference] = $this->ranges->evaluate($parameter, $numeric, $patient->sex, $ageDays);
+        } elseif ($parameter->result_type === 'option' && ! in_array($value, $parameter->options ?? [], true)) {
+            throw new LabException('invalid_value', "{$parameter->name} must be one of: ".implode(', ', $parameter->options ?? []), 422);
+        }
+
+        $result = LabResult::query()->create(['request_item_id' => $item->id, 'parameter_id' => $parameter->id, 'patient_id' => $patient->id, 'value' => $value,
+            'numeric_value' => $numeric, 'unit' => $parameter->unit, 'flag' => $flag, 'reference_text' => $reference, 'supersedes_id' => $supersedes,
+            'correction_reason' => $reason, 'entered_by' => $actor->id, 'entered_at' => now()]);
+
+        if (in_array($flag, ['critical_low', 'critical_high'], true)) {
+            CriticalResultAlert::query()->create(['facility_id' => $request->facility_id, 'patient_id' => $patient->id, 'result_id' => $result->id,
+                'request_id' => $request->id, 'ordered_by' => $request->ordered_by, 'status' => 'open',
+                'summary' => "Critical {$parameter->name}: {$value} {$parameter->unit} ({$flag})"]);
+        }
+
+        return $result;
+    }
+
+    private function event(LabSample $sample, string $event, User $actor, ?string $note = null): void
+    {
+        LabSampleEvent::query()->create(['sample_id' => $sample->id, 'event' => $event, 'actor_user_id' => $actor->id, 'note' => $note]);
+    }
+}

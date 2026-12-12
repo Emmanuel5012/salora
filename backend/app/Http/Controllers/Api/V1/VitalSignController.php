@@ -35,7 +35,7 @@ class VitalSignController extends Controller
         [$encounter] = $this->access->encounter($request->user(), $encounterId, 'vitals.record', true);
         $this->encounters->assertOpen($encounter);
         $data = $request->validate([
-            'recorded_at' => ['nullable', 'date', 'before_or_equal:+5 minutes'],
+            'recorded_at' => ['nullable', 'date', 'before_or_equal:+5 minutes', 'after_or_equal:-7 days'],
             'temperature_c' => ['nullable', 'numeric', 'between:25,45'], 'pulse_bpm' => ['nullable', 'integer', 'between:20,300'],
             'respiratory_rate' => ['nullable', 'integer', 'between:3,80'],
             'systolic_mmhg' => ['nullable', 'integer', 'between:40,300', 'required_with:diastolic_mmhg'],
@@ -47,8 +47,8 @@ class VitalSignController extends Controller
         $measurements = collect($data)->except(['recorded_at', 'notes'])->filter(fn ($v) => $v !== null);
         abort_if($measurements->isEmpty(), 422, 'Record at least one measurement.');
 
-        $vital = new VitalSign($data + ['recorded_at' => $data['recorded_at'] ?? now(), 'encounter_id' => $encounter->id,
-            'patient_id' => $encounter->patient_id, 'recorded_by' => $request->user()->id]);
+        $data['recorded_at'] = $data['recorded_at'] ?? now();   // an explicit null must not override the default
+        $vital = new VitalSign($data + ['encounter_id' => $encounter->id, 'patient_id' => $encounter->patient_id, 'recorded_by' => $request->user()->id]);
         $vital->save();
 
         return response()->json(['data' => $this->present($vital)], 201);

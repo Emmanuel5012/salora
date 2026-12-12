@@ -14,6 +14,9 @@ use App\Modules\Clinical\Models\PrescriptionItem;
 use App\Modules\Clinical\Services\ClinicalAccess;
 use App\Modules\Identity\Models\OrganizationMembership;
 use App\Modules\Patients\Models\Patient;
+use App\Modules\Patients\Services\PatientAccess;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,7 +25,7 @@ use Illuminate\Validation\Rule;
 
 class NursingController extends Controller
 {
-    public function __construct(private readonly TenantContext $tenant, private readonly ClinicalAccess $access) {}
+    public function __construct(private readonly TenantContext $tenant, private readonly ClinicalAccess $access, private readonly PatientAccess $patientAccess) {}
 
     // ---------------------------------------------------------------- care plans and tasks
 
@@ -30,9 +33,10 @@ class NursingController extends Controller
     {
         Gate::authorize('clinical-notes.view');
         $patient = Patient::query()->findOrFail($patientId);
-        abort_if($this->access->modeFor($request->user(), $this->anyAccessibleFacility($patient), $patient->id) === null, 404);
+        $encounterIds = $this->visibleEncounterIds($request, $patient);
 
-        return response()->json(['data' => CarePlan::query()->where('patient_id', $patient->id)->latest()->get()->map(fn ($p) => $p->toArray() + [
+        return response()->json(['data' => CarePlan::query()->where('patient_id', $patient->id)
+            ->when($encounterIds !== null, fn ($q) => $q->whereIn('encounter_id', $encounterIds))->latest()->get()->map(fn ($p) => $p->toArray() + [
             'tasks' => CarePlanTask::query()->where('care_plan_id', $p->id)->orderBy('due_at')->get()])]);
     }
 
@@ -53,6 +57,9 @@ class NursingController extends Controller
             'description' => ['required', 'string', 'max:500'], 'due_at' => ['nullable', 'date'],
             'assigned_to_membership_id' => ['nullable', Rule::exists('organization_memberships', 'id')->where('organization_id', $this->tenant->id())],
         ]);
+        if (isset($data['assigned_to_membership_id'])) {
+            $this->access->assertMembershipAtFacility($data['assigned_to_membership_id'], Encounter::query()->findOrFail($plan->encounter_id)->facility_id);
+        }
         $assignee = isset($data['assigned_to_membership_id']) ? OrganizationMembership::query()->find($data['assigned_to_membership_id'])->user_id : null;
 
         return response()->json(['data' => CarePlanTask::query()->create(['care_plan_id' => $plan->id, 'description' => $data['description'],
@@ -80,6 +87,9 @@ class NursingController extends Controller
             'summary' => ['required', 'string', 'min:10', 'max:8000'],
             'to_membership_id' => ['nullable', Rule::exists('organization_memberships', 'id')->where('organization_id', $this->tenant->id())],
         ]);
+        if (isset($data['to_membership_id'])) {
+            $this->access->assertMembershipAtFacility($data['to_membership_id'], $encounter->facility_id);
+        }
         $to = isset($data['to_membership_id']) ? OrganizationMembership::query()->find($data['to_membership_id'])->user_id : null;
         $handover = NursingHandover::query()->create(['encounter_id' => $encounter->id, 'patient_id' => $encounter->patient_id,
             'from_user_id' => $request->user()->id, 'to_user_id' => $to, 'summary' => $data['summary']]);
@@ -108,19 +118,34 @@ class NursingController extends Controller
         $item = PrescriptionItem::query()->findOrFail($original->prescription_item_id);
         $prescription = Prescription::query()->findOrFail($item->prescription_id);
         $this->access->encounter($request->user(), $prescription->encounter_id, 'nursing.manage', true);
-        if (MedicationAdministration::query()->where('corrects_id', $original->id)->exists()) {
+        $request->validate(['reason' => ['required', 'string', 'min:5', 'max:500']]);   // every correction is justified
+
+        try {
+            $entry = DB::transaction(function () use ($request, $item, $prescription, $original) {
+                // Serialise concurrent corrections of the same entry; a unique index on corrects_id is the backstop.
+                MedicationAdministration::query()->whereKey($original->id)->lockForUpdate()->first();
+                if (MedicationAdministration::query()->where('corrects_id', $original->id)->exists()) {
+                    throw new ClinicalException('already_corrected', 'This entry has already been corrected.', 409);
+                }
+
+                return $this->recordAdministration($request, $item, $prescription, $original->id);
+            });
+        } catch (UniqueConstraintViolationException) {
             throw new ClinicalException('already_corrected', 'This entry has already been corrected.', 409);
         }
 
-        return response()->json(['data' => $this->recordAdministration($request, $item, $prescription, $original->id)], 201);
+        return response()->json(['data' => $entry], 201);
     }
 
     public function mar(Request $request, string $patientId): JsonResponse
     {
         Gate::authorize('clinical-notes.view');
         $patient = Patient::query()->findOrFail($patientId);
-        abort_if($this->access->modeFor($request->user(), $this->anyAccessibleFacility($patient), $patient->id) === null, 404);
-        $entries = MedicationAdministration::query()->where('patient_id', $patient->id)->orderByDesc('administered_at')->limit(200)->get();
+        $encounterIds = $this->visibleEncounterIds($request, $patient);
+        $entries = MedicationAdministration::query()->where('patient_id', $patient->id)
+            ->when($encounterIds !== null, fn ($q) => $q->whereIn('prescription_item_id', PrescriptionItem::query()
+                ->whereIn('prescription_id', Prescription::query()->whereIn('encounter_id', $encounterIds)->select('id'))->select('id')))
+            ->orderByDesc('administered_at')->limit(200)->get();
         $superseded = $entries->pluck('corrects_id')->filter()->all();
 
         return response()->json(['data' => $entries->map(fn ($e) => $e->toArray() + ['superseded' => in_array($e->id, $superseded, true)])]);
@@ -137,7 +162,15 @@ class NursingController extends Controller
             'reason' => ['required_unless:status,given', 'nullable', 'string', 'max:500'],
             'witness_membership_id' => ['nullable', Rule::exists('organization_memberships', 'id')->where('organization_id', $this->tenant->id())],
         ]);
-        $witness = isset($data['witness_membership_id']) ? OrganizationMembership::query()->find($data['witness_membership_id'])->user_id : null;
+        $witness = null;
+        if (isset($data['witness_membership_id'])) {
+            $membership = OrganizationMembership::query()->with('user')->find($data['witness_membership_id']);
+            $encounterFacility = Encounter::query()->findOrFail($prescription->encounter_id)->facility_id;
+            // The witness must be an active clinician at this facility, and a different person.
+            $this->access->assertMembershipAtFacility($membership->id, $encounterFacility);
+            abort_unless($membership->user->can('nursing.manage'), 422, 'The witness must be a nursing or clinical staff member.');
+            $witness = $membership->user_id;
+        }
         abort_if($witness === $request->user()->id, 422, 'The witness must be a different person.');
 
         return MedicationAdministration::query()->create([
@@ -156,15 +189,22 @@ class NursingController extends Controller
         return $plan;
     }
 
-    /** Patient-level nursing reads are allowed when the caller has an encounter facility in common (or break-glass). */
-    private function anyAccessibleFacility(Patient $patient): string
+    /**
+     * Encounters of this patient the caller may read: those at the caller's facilities. Returns null for 'no
+     * restriction' (organization-wide role, or an active break-glass grant for this patient) and aborts with
+     * 404 when the caller has no relationship at all. Nursing data is never returned across facilities.
+     *
+     * @return array<int,string>|null
+     */
+    private function visibleEncounterIds(Request $request, Patient $patient): ?array
     {
-        $ids = $this->tenant->membership()->accessibleFacilityIds();
-        $query = Encounter::query()->where('patient_id', $patient->id);
-        if ($ids !== null) {
-            $query->whereIn('facility_id', $ids);
+        $facilityIds = $this->tenant->membership()->accessibleFacilityIds();
+        if ($facilityIds === null || $this->patientAccess->hasBreakGlass($request->user(), $patient)) {
+            return null;
         }
+        $ids = Encounter::query()->where('patient_id', $patient->id)->whereIn('facility_id', $facilityIds)->pluck('id')->all();
+        abort_if($ids === [], 404);
 
-        return $query->value('facility_id') ?? '00000000000000000000000000';
+        return $ids;
     }
 }

@@ -31,6 +31,13 @@ class ClinicalAccess
         return [$encounter, $mode];
     }
 
+    /** A person named on a record (attending, assignee, witness, handover target) must work at the encounter's facility. */
+    public function assertMembershipAtFacility(string $membershipId, string $facilityId): void
+    {
+        $membership = \App\Modules\Identity\Models\OrganizationMembership::query()->with('user')->find($membershipId);
+        abort_unless($membership && $membership->status === 'active' && $membership->canAccessFacility($facilityId), 422, 'That staff member does not work at this facility.');
+    }
+
     public function modeFor(User $user, string $facilityId, string $patientId): ?string
     {
         if ($this->tenant->membership()->canAccessFacility($facilityId)) {

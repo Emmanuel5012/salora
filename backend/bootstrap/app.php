@@ -5,6 +5,8 @@ use App\Http\Middleware\EnsureModuleEnabled;
 use App\Http\Middleware\RequirePlatformPermission;
 use App\Http\Middleware\ResolveTenant;
 use App\Modules\Clinical\Exceptions\ClinicalException;
+use App\Modules\Laboratory\Exceptions\LabException;
+use App\Modules\Radiology\Exceptions\ImagingException;
 use App\Modules\Scheduling\Exceptions\SchedulingException;
 use App\Support\Tenancy\TenantViolation;
 use Illuminate\Auth\AuthenticationException;
@@ -49,6 +51,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(function (ValidationException $e, Request $request) use ($envelope) {
             if ($request->is('api/*')) {
                 return $envelope('validation_failed', 'The given data was invalid.', 422, $e->errors());
+            }
+        });
+        $exceptions->render(function (LabException|ImagingException $e, Request $request) use ($envelope) {
+            if ($request->is('api/*')) {
+                return $envelope($e->errorCode, $e->getMessage(), $e->status, $e->details);
             }
         });
         $exceptions->render(function (ClinicalException $e, Request $request) use ($envelope) {

@@ -10,6 +10,9 @@ use App\Http\Controllers\Api\V1\OrganizationController;
 use App\Http\Controllers\Api\V1\Platform\PlatformOrganizationController;
 use App\Http\Controllers\Api\V1\AppointmentController;
 use App\Http\Controllers\Api\V1\ClinicalNoteController;
+use App\Http\Controllers\Api\V1\ImagingController;
+use App\Http\Controllers\Api\V1\LabCatalogueController;
+use App\Http\Controllers\Api\V1\LabRequestController;
 use App\Http\Controllers\Api\V1\DiagnosisController;
 use App\Http\Controllers\Api\V1\EncounterController;
 use App\Http\Controllers\Api\V1\NursingController;
@@ -169,6 +172,55 @@ Route::prefix('v1')->group(function () {
                         Route::post('medication-administrations/{id}/correct', [NursingController::class, 'correct']);
                         Route::get('patients/{id}/mar', [NursingController::class, 'mar']);
                     });
+                });
+
+
+                // ---- Phase 4a: laboratory (modules: patients + laboratory) ----
+                Route::middleware(['module:patients', 'module:laboratory'])->group(function () {
+                    Route::get('lab-tests', [LabCatalogueController::class, 'tests']);
+                    Route::post('lab-test-categories', [LabCatalogueController::class, 'createCategory']);
+                    Route::post('lab-tests', [LabCatalogueController::class, 'createTest']);
+                    Route::patch('lab-tests/{id}', [LabCatalogueController::class, 'updateTest']);
+                    Route::post('lab-tests/{id}/parameters', [LabCatalogueController::class, 'addParameter']);
+                    Route::post('lab-parameters/{id}/ranges', [LabCatalogueController::class, 'addRange']);
+
+                    Route::get('lab-requests', [LabRequestController::class, 'index']);
+                    Route::post('lab-requests', [LabRequestController::class, 'store']);
+                    Route::get('lab-requests/{id}', [LabRequestController::class, 'show']);
+                    Route::post('lab-requests/{id}/cancel', [LabRequestController::class, 'cancel']);
+                    Route::get('lab-requests/{id}/report', [LabRequestController::class, 'report']);
+                    Route::post('lab-requests/{id}/samples', [LabRequestController::class, 'collect']);
+                    Route::post('lab-samples/{id}/receive', [LabRequestController::class, 'receive']);
+                    Route::post('lab-samples/{id}/reject', [LabRequestController::class, 'rejectSample']);
+                    Route::get('lab-samples/{id}/events', [LabRequestController::class, 'sampleEvents']);
+                    Route::post('lab-request-items/{id}/results', [LabRequestController::class, 'enterResults']);
+                    Route::post('lab-request-items/{id}/verify', [LabRequestController::class, 'verify']);
+                    Route::post('lab-results/{id}/correct', [LabRequestController::class, 'correct']);
+                    Route::get('critical-results', [LabRequestController::class, 'criticalResults']);
+                    Route::post('critical-results/{id}/acknowledge', [LabRequestController::class, 'acknowledge']);
+                    Route::get('lab-quality-controls', [LabRequestController::class, 'qcRuns']);
+                    Route::post('lab-quality-controls', [LabRequestController::class, 'recordQc']);
+                });
+
+                // ---- Phase 4b: radiology (modules: patients + radiology) ----
+                Route::middleware(['module:patients', 'module:radiology'])->group(function () {
+                    Route::get('imaging-services', [ImagingController::class, 'services']);
+                    Route::post('imaging-services', [ImagingController::class, 'createService']);
+                    Route::patch('imaging-services/{id}', [ImagingController::class, 'updateService']);
+
+                    Route::get('imaging-requests', [ImagingController::class, 'index']);
+                    Route::post('imaging-requests', [ImagingController::class, 'store']);
+                    Route::get('imaging-requests/{id}', [ImagingController::class, 'show']);
+                    Route::post('imaging-requests/{id}/schedule', [ImagingController::class, 'schedule']);
+                    Route::post('imaging-requests/{id}/cancel', [ImagingController::class, 'cancel']);
+                    Route::post('imaging-requests/{id}/start-study', [ImagingController::class, 'startStudy']);
+                    Route::post('imaging-studies/{id}/complete', [ImagingController::class, 'completeStudy']);
+                    Route::post('imaging-studies/{id}/files', [ImagingController::class, 'uploadFile']);
+                    Route::get('imaging-files/{id}', [ImagingController::class, 'downloadFile']);
+                    Route::post('imaging-studies/{id}/report', [ImagingController::class, 'startReport']);
+                    Route::post('imaging-reports/{id}/versions', [ImagingController::class, 'reviseReport']);
+                    Route::post('imaging-reports/{id}/finalise', [ImagingController::class, 'finaliseReport']);
+                    Route::post('imaging-reports/{id}/amend', [ImagingController::class, 'amendReport']);
                 });
 
                 Route::get('audit-logs', [AuditLogController::class, 'index']);

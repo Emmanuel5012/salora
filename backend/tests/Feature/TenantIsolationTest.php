@@ -125,13 +125,16 @@ class TenantIsolationTest extends TestCase
         $a = $this->makeOrg('Org A');
         $b = $this->makeOrg('Org B');
         $this->makeFacility($a, 'A1');
-        $this->makeFacility($b, 'B1');
+        $foreign = $this->makeFacility($b, 'B1');
         $owner = $this->member($a, 'Organization Owner');
 
         $logs = $this->actingAsMember($owner, $a)->getJson('/api/v1/audit-logs')->assertOk()->json('data');
 
         $this->assertNotEmpty($logs);
-        $this->assertStringNotContainsString('B1', json_encode($logs));
+        // Compare real identifiers, not raw text: random ids can contain any short string by chance.
+        $this->assertNotContains($foreign->id, array_column($logs, 'entity_id'));
+        $this->assertStringNotContainsString($foreign->id, json_encode($logs));
+        $this->assertStringNotContainsString('"code":"B1"', json_encode($logs));
     }
 
     public function test_suspended_organization_is_locked_out(): void

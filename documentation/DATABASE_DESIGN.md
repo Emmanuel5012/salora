@@ -118,3 +118,11 @@ Migrations per module under `app/Modules/<Name>/Database/Migrations`. Seeders: p
 - `diagnosis_catalogue` is a global table keyed by `(system, code)` so ICD-10 and ICD-11 can coexist. It ships a small **starter sample only**; load the official release with `php artisan salora:import-diagnoses`.
 - Deviation from the original inventory: there is no generic `clinical_orders` table. Laboratory and imaging orders (Phase 4) are their own request tables tied to encounters, which avoids a duplicate order abstraction. `medical_histories`/`patient_conditions` remain the Phase 2 patient tables.
 - Index and constraint names are kept under MySQL's 64-character limit (explicit names where Laravel's generated name is longer).
+
+## 9. Phase 4 as built
+
+- Laboratory: `lab_test_categories`, `lab_tests`, `lab_test_parameters`, `lab_reference_ranges` (all per organization), `lab_requests` -> `lab_request_items` (test name and price are **snapshotted**, so catalogue edits never rewrite past orders) -> `lab_samples` (+ append-only `lab_sample_events`), `lab_results`, `lab_result_verifications`, `critical_result_alerts`, `lab_quality_controls`.
+- `lab_results`, `lab_result_verifications`, `lab_sample_events` and `lab_quality_controls` are append-only at database level. A corrected result is a new row with `supersedes_id`; "current results" are the rows nobody supersedes. Values are encrypted at rest.
+- Radiology: `imaging_services`, `imaging_requests` (indication encrypted, price/service snapshot), `imaging_studies` (unique per request; `dicom_study_uid` for PACS readiness), `imaging_files`, `imaging_reports`, and append-only `imaging_report_versions` / `imaging_report_signatures`.
+- Every table uses composite `(organization_id, ...)` foreign keys; explicit short constraint names keep MySQL's 64-character limit.
+- Deviations from the original inventory: `lab_reference_ranges` carry both normal and critical limits; `critical_result_alerts` and a `lab_result_verifications` log were added; imaging has one service per request (order several services as several requests); `diagnostic_*` marketplace tables are unchanged (Phase 8).

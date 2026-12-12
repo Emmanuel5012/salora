@@ -36,7 +36,7 @@ class PrescriptionService
             }
             if ($conflicts) {
                 $this->audit->record('prescription.allergy_override', ['entity_type' => 'prescription', 'entity_id' => $prescription->id,
-                    'facility_id' => $encounter->facility_id, 'justification' => $overrideReason, 'changes' => ['conflicts' => $conflicts]]);
+                    'facility_id' => $encounter->facility_id, 'justification' => $overrideReason, 'changes' => ['conflict_count' => count($conflicts), 'max_severity' => collect($conflicts)->pluck('severity')->first()]]);
             }
 
             return $prescription;

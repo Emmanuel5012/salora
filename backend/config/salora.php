@@ -30,7 +30,8 @@ $all = [
     'vitals.record', 'prescriptions.write', 'prescriptions.view', 'nursing.manage', 'encounters.manage', 'referrals.manage',
     // Lab / radiology (Phase 4)
     'lab-requests.create', 'lab-results.view', 'lab-results.enter', 'lab-results.verify',
-    'radiology.manage', 'radiology.report',
+    'lab-tests.manage', 'lab-samples.collect', 'lab-samples.manage', 'lab-qc.manage', 'critical-results.acknowledge',
+    'radiology.manage', 'radiology.report', 'imaging-services.manage', 'imaging-requests.create', 'imaging-results.view',
     // Pharmacy / inventory (Phase 5)
     'prescriptions.dispense', 'pharmacy.manage', 'inventory.view', 'inventory.manage',
     // Finance / insurance (Phase 6)
@@ -53,23 +54,26 @@ return [
         'Organization Owner' => ['*'],
         'Hospital Administrator' => array_values(array_diff($all, ['clinical-notes.write', 'clinical-notes.sign', 'diagnoses.modify', 'prescriptions.write', 'patient-history.manage', 'encounters.manage', 'referrals.manage', 'vitals.record', 'nursing.manage',
             // Administrators run the hospital; they do not read clinical content.
-            'clinical-notes.view', 'patient-history.view', 'diagnoses.view', 'prescriptions.view', 'lab-results.view'])),
+            'clinical-notes.view', 'patient-history.view', 'diagnoses.view', 'prescriptions.view', 'lab-results.view',
+            'lab-requests.create', 'lab-results.enter', 'lab-results.verify', 'lab-samples.collect', 'lab-samples.manage', 'lab-qc.manage',
+            'critical-results.acknowledge', 'imaging-requests.create', 'imaging-results.view', 'radiology.manage', 'radiology.report'])),
         'Facility Manager' => ['organization.view', 'facilities.view', 'facilities.manage', 'departments.view', 'departments.manage',
             'users.view', 'appointments.view', 'appointments.manage', 'reports.view', 'inventory.view'],
         'Medical Director' => array_merge($clinicalRead, ['organization.view', 'facilities.view', 'departments.view', 'users.view',
             'audit.view', 'audit.review_break_glass', 'reports.view', 'facilities.access_all']),
         'Department Head' => array_merge($clinicalRead, ['facilities.view', 'departments.view', 'users.view', 'reports.view', 'appointments.manage']),
         'Doctor' => array_merge($clinicalRead, ['clinical-notes.write', 'clinical-notes.sign', 'diagnoses.modify', 'vitals.record',
-            'prescriptions.write', 'encounters.manage', 'referrals.manage', 'lab-requests.create', 'patient-history.manage', 'queues.manage', 'break_glass.use', 'facilities.view', 'departments.view']),
-        'Nurse' => ['patients.view', 'prescriptions.view', 'encounters.manage', 'patient-history.view', 'patient-history.manage', 'queues.manage', 'clinical-notes.view', 'vitals.record', 'nursing.manage', 'appointments.view',
+            'prescriptions.write', 'encounters.manage', 'referrals.manage', 'lab-requests.create', 'critical-results.acknowledge', 'imaging-requests.create', 'imaging-results.view', 'patient-history.manage', 'queues.manage', 'break_glass.use', 'facilities.view', 'departments.view']),
+        'Nurse' => ['patients.view', 'prescriptions.view', 'lab-samples.collect', 'critical-results.acknowledge', 'encounters.manage', 'patient-history.view', 'patient-history.manage', 'queues.manage', 'clinical-notes.view', 'vitals.record', 'nursing.manage', 'appointments.view',
             'lab-results.view', 'break_glass.use', 'facilities.view', 'departments.view'],
         'Receptionist' => ['patients.view', 'patients.view_identifiers', 'patients.register', 'patients.update', 'appointments.view', 'appointments.manage',
             'queues.manage', 'facilities.view', 'departments.view'],
         'Pharmacist' => ['patients.view', 'prescriptions.view', 'patient-history.view', 'prescriptions.dispense', 'pharmacy.manage', 'inventory.view', 'inventory.manage',
             'facilities.view', 'departments.view'],
         'Laboratory Scientist' => ['patients.view', 'lab-requests.create', 'lab-results.view', 'lab-results.enter', 'lab-results.verify',
+            'lab-tests.manage', 'lab-samples.collect', 'lab-samples.manage', 'lab-qc.manage', 'critical-results.acknowledge',
             'inventory.view', 'facilities.view', 'departments.view'],
-        'Radiologist' => ['patients.view', 'radiology.manage', 'radiology.report', 'facilities.view', 'departments.view'],
+        'Radiologist' => ['patients.view', 'radiology.manage', 'radiology.report', 'imaging-services.manage', 'imaging-results.view', 'facilities.view', 'departments.view'],
         'Accountant' => ['billing.view', 'billing.manage', 'finance.reports', 'refunds.approve', 'reports.view', 'facilities.view'],
         'Cashier' => ['billing.view', 'payments.take', 'facilities.view'],
         'Human Resources Officer' => ['hr.manage', 'users.view', 'departments.view', 'facilities.view'],
@@ -90,6 +94,15 @@ return [
         'platform_finance_admin' => ['platform.organizations.view', 'platform.plans.manage', 'platform.subscriptions.manage'],
         'security_admin' => ['platform.organizations.view', 'platform.audit.view', 'platform.access_grants.review'],
         'integration_admin' => ['platform.organizations.view', 'platform.integrations.manage'],
+    ],
+
+    'lab' => [
+        // Results must be verified by someone other than the person who entered them. Policy switch for very small labs.
+        'require_second_person' => true,
+        // Patient results need a PASSING quality-control run for the parameter at the facility within this window.
+        // 'qc_required' => false disables the requirement (a failed latest QC run always blocks).
+        'qc_required' => true,
+        'qc_max_age_hours' => 24,
     ],
 
     'auth' => [

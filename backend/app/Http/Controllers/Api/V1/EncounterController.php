@@ -64,6 +64,9 @@ class EncounterController extends Controller
         ]);
         abort_unless($this->tenant->membership()->canAccessFacility($data['facility_id']), 404);
 
+        if (! empty($data['attending_membership_id'])) {
+            $this->access->assertMembershipAtFacility($data['attending_membership_id'], $data['facility_id']);
+        }
         // Doctors attend their own encounters by default.
         $attending = $data['attending_membership_id'] ?? ($request->user()->can('diagnoses.modify') ? $this->tenant->membership()->id : null);
         unset($data['attending_membership_id']);

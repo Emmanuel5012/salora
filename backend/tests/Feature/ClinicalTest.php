@@ -420,8 +420,9 @@ class ClinicalTest extends TestCase
             'witness_membership_id' => $this->membershipId($this->org, $witness)])->assertCreated()->json('data.id');   // a wrong dose recorded
 
         // The wrong entry is corrected by a NEW entry; the original stays.
-        $fix = $this->as($this->nurse)->postJson("/api/v1/medication-administrations/{$entry}/correct", ['status' => 'given', 'dose_given' => '500 mg'])->assertCreated()->json('data.id');
-        $this->as($this->nurse)->postJson("/api/v1/medication-administrations/{$entry}/correct", ['status' => 'given', 'dose_given' => '500 mg'])->assertStatus(409);
+        $this->as($this->nurse)->postJson("/api/v1/medication-administrations/{$entry}/correct", ['status' => 'given', 'dose_given' => '500 mg'])->assertStatus(422);   // a reason is always required
+        $fix = $this->as($this->nurse)->postJson("/api/v1/medication-administrations/{$entry}/correct", ['status' => 'given', 'dose_given' => '500 mg', 'reason' => 'Wrong dose charted, corrected'])->assertCreated()->json('data.id');
+        $this->as($this->nurse)->postJson("/api/v1/medication-administrations/{$entry}/correct", ['status' => 'given', 'dose_given' => '500 mg', 'reason' => 'Second attempt to correct'])->assertStatus(409);
 
         $mar = collect($this->as($this->nurse)->getJson("/api/v1/patients/{$this->patient->id}/mar")->assertOk()->json('data'))->keyBy('id');
         $this->assertTrue($mar[$entry]['superseded']);
@@ -451,5 +452,76 @@ class ClinicalTest extends TestCase
             'id' => (string) Str::ulid(), 'organization_id' => $this->org->id, 'facility_id' => $this->f1->id, 'patient_id' => $patientB->id,
             'type' => 'outpatient', 'status' => 'open', 'started_at' => now(), 'created_at' => now(), 'updated_at' => now(),
         ]);
+    }
+
+    // ------------------------------------------------------------ review findings
+
+    public function test_nursing_data_is_not_returned_across_facilities(): void
+    {
+        $f2 = $this->makeFacility($this->org, 'F2');
+        $doctorF2 = $this->member($this->org, 'Doctor', [$f2->id]);
+        $nurseF2 = $this->member($this->org, 'Nurse', [$f2->id]);
+
+        // The same patient is treated at F1 and at F2.
+        $enc1 = $this->startEncounter();
+        $rx1 = $this->rx($enc1)->json('data');
+        $this->as($this->nurse)->postJson("/api/v1/prescription-items/{$rx1['items'][0]['id']}/administrations", ['status' => 'given', 'dose_given' => '500 mg'])->assertCreated();
+        $this->as($this->nurse)->postJson("/api/v1/encounters/{$enc1}/care-plans", ['title' => 'F1 plan'])->assertCreated();
+
+        $enc2 = $this->as($doctorF2)->postJson('/api/v1/encounters', ['patient_id' => $this->patient->id, 'facility_id' => $f2->id])->json('data.id');
+        $rx2 = $this->as($doctorF2)->postJson("/api/v1/encounters/{$enc2}/prescriptions", ['items' => [['medication_name' => 'Ibuprofen', 'dose' => '400 mg', 'route' => 'oral', 'frequency' => 'bd']]])->json('data');
+        $this->as($nurseF2)->postJson("/api/v1/prescription-items/{$rx2['items'][0]['id']}/administrations", ['status' => 'given', 'dose_given' => '400 mg'])->assertCreated();
+        $this->as($nurseF2)->postJson("/api/v1/encounters/{$enc2}/care-plans", ['title' => 'F2 plan'])->assertCreated();
+
+        $mar = $this->as($this->nurse)->getJson("/api/v1/patients/{$this->patient->id}/mar")->assertOk()->json('data');
+        $this->assertCount(1, $mar);
+        $this->assertSame('500 mg', $mar[0]['dose_given']);
+        $plans = $this->as($this->nurse)->getJson("/api/v1/patients/{$this->patient->id}/care-plans")->assertOk()->json('data');
+        $this->assertSame(['F1 plan'], array_column($plans, 'title'));
+
+        // An organization-wide reader sees both.
+        $director = $this->member($this->org, 'Medical Director');
+        $this->assertCount(2, $this->as($director)->getJson("/api/v1/patients/{$this->patient->id}/mar")->json('data'));
+        $this->assertCount(2, $this->as($director)->getJson("/api/v1/patients/{$this->patient->id}/care-plans")->json('data'));
+    }
+
+    public function test_people_named_on_a_record_must_work_at_the_encounters_facility(): void
+    {
+        $f2 = $this->makeFacility($this->org, 'F2');
+        $elsewhere = $this->member($this->org, 'Nurse', [$f2->id]);
+        $reception = $this->member($this->org, 'Receptionist', [$this->f1->id]);
+        $enc = $this->startEncounter();
+
+        $this->as($this->doctor)->postJson('/api/v1/encounters', ['patient_id' => $this->patient->id, 'facility_id' => $this->f1->id,
+            'attending_membership_id' => $this->membershipId($this->org, $elsewhere)])->assertStatus(422);
+        $this->as($this->nurse)->postJson("/api/v1/encounters/{$enc}/handovers", ['summary' => 'Stable, for review in the morning.',
+            'to_membership_id' => $this->membershipId($this->org, $elsewhere)])->assertStatus(422);
+
+        $item = $this->rx($enc)->json('data.items.0.id');
+        $dose = ['status' => 'given', 'dose_given' => '500 mg'];
+        $this->as($this->nurse)->postJson("/api/v1/prescription-items/{$item}/administrations", $dose + ['witness_membership_id' => $this->membershipId($this->org, $elsewhere)])->assertStatus(422);
+        $this->as($this->nurse)->postJson("/api/v1/prescription-items/{$item}/administrations", $dose + ['witness_membership_id' => $this->membershipId($this->org, $reception)])->assertStatus(422);   // not clinical
+        $colleague = $this->member($this->org, 'Nurse', [$this->f1->id]);
+        $this->as($this->nurse)->postJson("/api/v1/prescription-items/{$item}/administrations", $dose + ['witness_membership_id' => $this->membershipId($this->org, $colleague)])->assertCreated();
+    }
+
+    public function test_vital_sign_timestamps_default_sensibly_and_cannot_be_far_back_dated(): void
+    {
+        $enc = $this->startEncounter();
+
+        $this->as($this->nurse)->postJson("/api/v1/encounters/{$enc}/vital-signs", ['pulse_bpm' => 80, 'recorded_at' => null])->assertCreated();
+        $this->as($this->nurse)->postJson("/api/v1/encounters/{$enc}/vital-signs", ['pulse_bpm' => 80, 'recorded_at' => now()->subHours(3)->toIso8601String()])->assertCreated();
+        $this->as($this->nurse)->postJson("/api/v1/encounters/{$enc}/vital-signs", ['pulse_bpm' => 80, 'recorded_at' => now()->subDays(30)->toIso8601String()])->assertStatus(422);
+    }
+
+    public function test_allergy_overrides_are_audited_without_copying_allergy_details(): void
+    {
+        $this->inTenant($this->org, fn () => $this->patient->allergies()->create(['allergen' => 'Sulfonamide', 'severity' => 'severe']));
+        $enc = $this->startEncounter();
+        $this->rx($enc, 'Sulfamethoxazole sulfonamide', ['allergy_override_reason' => 'Documented tolerance after specialist review.'])->assertCreated();
+
+        $log = AuditLog::query()->where('action', 'prescription.allergy_override')->firstOrFail();
+        $this->assertSame(1, $log->decodedChanges()['conflict_count']);
+        $this->assertStringNotContainsString('Sulfonamide', $log->getRawOriginal('changes'));
     }
 }
