@@ -62,3 +62,12 @@ Riverpod, with a generated OpenAPI client.
 5. **Map provider** for the marketplace: Google Maps, Mapbox, or OpenStreetMap-based. Abstracted behind an interface, so the first choice is reversible.
 6. **Hosting target**: AWS region and whether Nigerian data-residency is required for patient data (NDPA cross-border transfer rules). Affects Phase 11 and the architecture of backups.
 7. **Scope of "begin Phase 1"**: backend-first (Laravel foundation, tenancy, auth, RBAC, audit, tests) before any Flutter UI. *Recommendation: yes, backend first.*
+
+## Phase 3 decisions (made autonomously, easy to reverse)
+
+- **ADR-010 Signing model.** Only a note's author signs it. A signed note changes only through a signed amendment with a reason; the original text always remains. Co-signing/countersigning (e.g. consultant signs a resident's note) is a later extension.
+- **ADR-011 Encounter-level access.** Clinical access is decided per encounter facility, not per patient: a doctor at facility A cannot read facility B's visit records even if both treat the same patient. Break-glass is the only cross-facility path and is read-only.
+- **ADR-012 No automated clinical flagging.** Vital signs are validated for plausibility only. Reference ranges and early-warning scores need clinically validated, age-specific rules supplied by the hospital's clinical governance; they are not invented here.
+- **ADR-013 Allergy screening is name-based.** It cannot detect drug-class cross-reactivity or interactions; that needs a licensed drug database (Phase 5). A clear result means "no recorded allergen matches the name", never "safe".
+- **ADR-014 ICD-10 data.** Only a small starter sample is bundled; the full classification must be imported from the official WHO release.
+- **ADR-015 Administrators and clinical content.** The Hospital Administrator template excludes clinical read/write permissions (least privilege). The Organization Owner role still holds every permission by design and should be assigned to non-clinical owners or split in a later hardening pass.

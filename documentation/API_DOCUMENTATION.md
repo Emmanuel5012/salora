@@ -65,3 +65,21 @@ All tenant-scoped, rate limited, audited. Module gates: `patients`, `scheduling`
 | `POST /appointments/{id}/confirm | reschedule | cancel | no-show | check-in` | `422 invalid_transition` for illegal state changes. |
 | `GET/POST /queues`, `GET /queues/{id}`, `POST /queues/{id}/walk-in`, `POST /queue-entries/{id}/{call|start|complete|leave}` | Board orders emergency, urgent, normal, then ticket number. |
 | `GET/POST/DELETE /waiting-list` | A freed slot is *offered* to the first matching entry; never auto-booked. |
+
+## Phase 3 endpoints (implemented)
+
+Modules: `patients` + `clinical` (nursing endpoints also need `nursing`). Reads of clinical content are audited.
+
+| Endpoint | Notes |
+|---|---|
+| `GET/POST /encounters`, `GET /encounters/{id}`, `POST /encounters/{id}/complete | cancel` | Lists carry metadata only. Completed/cancelled encounters accept no new documentation (`409 encounter_closed`). |
+| `POST /encounters/{id}/notes`, `GET /clinical-notes/{id}`, `POST /clinical-notes/{id}/versions | sign | amend` | `versions` needs `base_version_no` (`409 stale_version`). A signed note only changes through `amend` (reason required). Nursing notes use `nursing.manage`. |
+| `POST /encounters/{id}/vital-signs`, `GET /patients/{id}/vital-signs`, `POST /vital-signs/{id}/entered-in-error` | Implausible values are rejected; nothing is flagged normal/abnormal. |
+| `GET /diagnoses?q=`, `POST /encounters/{id}/diagnoses`, `PATCH /encounter-diagnoses/{id}` | Catalogue code or free text. |
+| `POST /encounters/{id}/prescriptions`, `GET /prescriptions/{id}`, `POST /prescriptions/{id}/cancel`, `GET /patients/{id}/prescriptions` | `409 allergy_conflict` (with `details.conflicts`) unless `allergy_override_reason` is given. |
+| `POST /encounters/{id}/referrals`, `PATCH /referrals/{id}` | |
+| `GET /patients/{id}/care-plans`, `POST /encounters/{id}/care-plans`, `POST /care-plans/{id}/tasks`, `POST /care-plan-tasks/{id}/finish` | Module `nursing`. |
+| `POST /encounters/{id}/handovers` | Append-only SBAR summary. |
+| `POST /prescription-items/{id}/administrations`, `POST /medication-administrations/{id}/correct`, `GET /patients/{id}/mar` | A correction is a new row; the original is marked `superseded`. |
+
+Error codes: `stale_version`, `note_signed`, `not_signed`, `not_author`, `already_signed`, `encounter_closed`, `allergy_conflict`, `prescription_not_active`, `already_corrected`, `patient_inactive`.

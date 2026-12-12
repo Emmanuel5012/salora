@@ -43,5 +43,7 @@ class DatabaseSeeder extends Seeder
         }
 
         app(RoleTemplateSync::class)->syncPermissions();
+
+        $this->call(DiagnosisSeeder::class);
     }
 }

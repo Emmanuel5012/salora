@@ -41,7 +41,7 @@ return new class extends Migration
             $table->char('appointment_id', 26)->nullable()->unique();
             $table->timestamps();
             $table->unique(['provider_membership_id', 'starts_at']); // no duplicate slot generation
-            $table->index(['organization_id', 'facility_id', 'starts_at', 'status']);
+            $table->index(['organization_id', 'facility_id', 'starts_at', 'status'], 'slots_org_facility_start_status_idx');
             $table->foreign(['organization_id', 'facility_id'])->references(['organization_id', 'id'])->on('facilities')->restrictOnDelete();
             $table->foreign('schedule_id')->references('id')->on('doctor_schedules')->nullOnDelete();
             $table->foreign('provider_membership_id')->references('id')->on('organization_memberships')->restrictOnDelete();

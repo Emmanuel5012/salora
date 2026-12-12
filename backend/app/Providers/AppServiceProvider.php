@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Modules\Audit\Console\VerifyAuditChains;
+use App\Modules\Clinical\Console\ImportDiagnoses;
 use App\Modules\Identity\Console\CreatePlatformAdmin;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -25,7 +26,7 @@ class AppServiceProvider extends ServiceProvider
         }
 
         if ($this->app->runningInConsole()) {
-            $this->commands([VerifyAuditChains::class, CreatePlatformAdmin::class]);
+            $this->commands([VerifyAuditChains::class, CreatePlatformAdmin::class, ImportDiagnoses::class]);
         }
 
         RateLimiter::for('auth', fn (Request $request) => [

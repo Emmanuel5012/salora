@@ -27,7 +27,14 @@ cd backend
 php artisan test                      # SQLite in-memory (fast, default)
 ```
 
-To run against MySQL (exercises the audit-table triggers and real foreign keys), create a `salora_test` database and run with `DB_CONNECTION=mysql`, `DB_HOST=127.0.0.1`, `DB_PORT=3307`, `DB_DATABASE=salora_test`.
+To run against MySQL (exercises the append-only triggers, real foreign keys and MySQL's identifier limits), create a `salora_test` database and run:
+
+```powershell
+$env:DB_CONNECTION='mysql'; $env:DB_HOST='127.0.0.1'; $env:DB_PORT='3307'; $env:DB_DATABASE='salora_test'; $env:DB_USERNAME='root'; $env:DB_PASSWORD='<dev root password>'
+php artisan test
+```
+
+Without Docker, a throwaway local server works too: `mysqld --initialize-insecure --datadir=<tmp>` then `mysqld --datadir=<tmp> --port=3308 --skip-log-bin --innodb-flush-log-at-trx-commit=0 --innodb-doublewrite=OFF` (durability off is fine for tests only). Run one test process at a time per database.
 
 ## Layout
 

@@ -108,3 +108,13 @@ Migrations per module under `app/Modules/<Name>/Database/Migrations`. Seeders: p
 - `appointment_history` and `patient_merge_history` are append-only. `patient_merge_history.moved` stores the id of every re-pointed row so a merge can be reversed.
 - Audit rows for PHI models record changed field names but mask values (`[phi]`).
 - Design changes from the original inventory: `queues`/`queue_entries` gain `queue_date` + `ticket_number` (unique per queue and day); `appointment_waitlist` added; `patient_insurances` moves to Phase 6; `appointment_services` is deferred until services are priced (Phase 6).
+
+## 8. Phase 3 as built
+
+- `clinical_notes` is a header; text lives only in `clinical_note_versions`, signatures in `clinical_note_signatures`, corrections in `clinical_amendments`. All three, plus `medication_administrations` and `nursing_handovers`, are **append-only at the database level** (`App\Support\Database\AppendOnly` installs UPDATE/DELETE-rejecting triggers on MySQL and SQLite). The application cannot rewrite history even through raw SQL.
+- A version number is unique per note, so two concurrent edits cannot both become version N; the API also requires the client's `base_version_no`.
+- Each version stores `prev_hash` and `content_hash = sha256(prev_hash | version_no | plaintext)`; the chain is verifiable per note.
+- Clinical free text (complaints, notes, handover summaries, referral reasons, follow-up instructions) is encrypted at rest with application-level encryption.
+- `diagnosis_catalogue` is a global table keyed by `(system, code)` so ICD-10 and ICD-11 can coexist. It ships a small **starter sample only**; load the official release with `php artisan salora:import-diagnoses`.
+- Deviation from the original inventory: there is no generic `clinical_orders` table. Laboratory and imaging orders (Phase 4) are their own request tables tied to encounters, which avoids a duplicate order abstraction. `medical_histories`/`patient_conditions` remain the Phase 2 patient tables.
+- Index and constraint names are kept under MySQL's 64-character limit (explicit names where Laravel's generated name is longer).

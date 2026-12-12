@@ -24,6 +24,12 @@ class PatientAccess
             return null;
         }
 
+        return $this->careAccess($user, $membership, $patient);
+    }
+
+    /** Same rule without a permission check; callers authorize the specific permission themselves. */
+    public function careAccess(User $user, OrganizationMembership $membership, Patient $patient): ?string
+    {
         $facilityIds = $membership->accessibleFacilityIds();
         if ($facilityIds === null || $this->hasCareRelationship($patient, $facilityIds)) {
             return 'normal';
@@ -38,6 +44,10 @@ class PatientAccess
             return true;
         }
         if (Appointment::query()->where('patient_id', $patient->id)->whereIn('facility_id', $facilityIds)->exists()) {
+            return true;
+        }
+
+        if (DB::table('encounters')->where('organization_id', $patient->organization_id)->where('patient_id', $patient->id)->whereIn('facility_id', $facilityIds)->exists()) {
             return true;
         }
 

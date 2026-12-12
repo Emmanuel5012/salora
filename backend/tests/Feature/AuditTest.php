@@ -62,7 +62,13 @@ class AuditTest extends TestCase
         $this->makeFacility($org, 'F2');
         $victim = AuditLog::query()->where('chain_key', $org->id)->orderBy('chain_seq')->skip(1)->first();
 
-        DB::table('audit_logs')->where('id', $victim->id)->update(['action' => 'something.else']);
+        // MySQL has append-only triggers, so tampering is rejected outright. SQLite has none, so we also prove
+        // the hash chain DETECTS a rewrite that slips past the database.
+        if ($this->databaseRefuses(fn () => DB::table('audit_logs')->where('id', $victim->id)->update(['action' => 'something.else']))) {
+            $this->assertTrue(app(AuditLogger::class)->verify($org->id)['valid']);
+
+            return;
+        }
 
         $result = app(AuditLogger::class)->verify($org->id);
         $this->assertFalse($result['valid']);
@@ -77,9 +83,27 @@ class AuditTest extends TestCase
         $this->makeFacility($org, 'F2');
         $victim = AuditLog::query()->where('chain_key', $org->id)->orderBy('chain_seq')->skip(1)->first();
 
-        DB::table('audit_logs')->where('id', $victim->id)->delete();
+        if ($this->databaseRefuses(fn () => DB::table('audit_logs')->where('id', $victim->id)->delete())) {
+            $this->assertTrue(app(AuditLogger::class)->verify($org->id)['valid']);
+
+            return;
+        }
 
         $this->assertFalse(app(AuditLogger::class)->verify($org->id)['valid']);
+    }
+
+    /** True when the database itself blocks the statement (append-only trigger). */
+    private function databaseRefuses(callable $statement): bool
+    {
+        try {
+            $statement();
+
+            return false;
+        } catch (\Illuminate\Database\QueryException $e) {
+            $this->assertStringContainsString('append-only', $e->getMessage());
+
+            return true;
+        }
     }
 
     public function test_audit_models_refuse_updates_and_deletes(): void

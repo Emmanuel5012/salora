@@ -9,6 +9,12 @@ use App\Http\Controllers\Api\V1\MfaController;
 use App\Http\Controllers\Api\V1\OrganizationController;
 use App\Http\Controllers\Api\V1\Platform\PlatformOrganizationController;
 use App\Http\Controllers\Api\V1\AppointmentController;
+use App\Http\Controllers\Api\V1\ClinicalNoteController;
+use App\Http\Controllers\Api\V1\DiagnosisController;
+use App\Http\Controllers\Api\V1\EncounterController;
+use App\Http\Controllers\Api\V1\NursingController;
+use App\Http\Controllers\Api\V1\PrescriptionController;
+use App\Http\Controllers\Api\V1\VitalSignController;
 use App\Http\Controllers\Api\V1\PatientController;
 use App\Http\Controllers\Api\V1\PatientDocumentController;
 use App\Http\Controllers\Api\V1\PatientRecordController;
@@ -120,6 +126,49 @@ Route::prefix('v1')->group(function () {
                     Route::get('waiting-list', [QueueController::class, 'waitlist']);
                     Route::post('waiting-list', [QueueController::class, 'addToWaitlist']);
                     Route::delete('waiting-list/{id}', [QueueController::class, 'removeFromWaitlist']);
+                });
+
+
+                // ---- Phase 3: clinical records (modules: patients + clinical) ----
+                Route::middleware(['module:patients', 'module:clinical'])->group(function () {
+                    Route::get('encounters', [EncounterController::class, 'index']);
+                    Route::post('encounters', [EncounterController::class, 'store']);
+                    Route::get('encounters/{id}', [EncounterController::class, 'show']);
+                    Route::post('encounters/{id}/complete', [EncounterController::class, 'complete']);
+                    Route::post('encounters/{id}/cancel', [EncounterController::class, 'cancel']);
+
+                    Route::post('encounters/{id}/notes', [ClinicalNoteController::class, 'store']);
+                    Route::get('clinical-notes/{id}', [ClinicalNoteController::class, 'show']);
+                    Route::post('clinical-notes/{id}/versions', [ClinicalNoteController::class, 'addVersion']);
+                    Route::post('clinical-notes/{id}/sign', [ClinicalNoteController::class, 'sign']);
+                    Route::post('clinical-notes/{id}/amend', [ClinicalNoteController::class, 'amend']);
+
+                    Route::post('encounters/{id}/vital-signs', [VitalSignController::class, 'store']);
+                    Route::get('patients/{id}/vital-signs', [VitalSignController::class, 'forPatient']);
+                    Route::post('vital-signs/{id}/entered-in-error', [VitalSignController::class, 'markError']);
+
+                    Route::get('diagnoses', [DiagnosisController::class, 'catalogue']);
+                    Route::post('encounters/{id}/diagnoses', [DiagnosisController::class, 'store']);
+                    Route::patch('encounter-diagnoses/{id}', [DiagnosisController::class, 'update']);
+
+                    Route::post('encounters/{id}/prescriptions', [PrescriptionController::class, 'store']);
+                    Route::get('prescriptions/{id}', [PrescriptionController::class, 'show']);
+                    Route::post('prescriptions/{id}/cancel', [PrescriptionController::class, 'cancel']);
+                    Route::get('patients/{id}/prescriptions', [PrescriptionController::class, 'forPatient']);
+
+                    Route::post('encounters/{id}/referrals', [PrescriptionController::class, 'refer']);
+                    Route::patch('referrals/{id}', [PrescriptionController::class, 'updateReferral']);
+
+                    Route::middleware('module:nursing')->group(function () {
+                        Route::get('patients/{id}/care-plans', [NursingController::class, 'carePlans']);
+                        Route::post('encounters/{id}/care-plans', [NursingController::class, 'createCarePlan']);
+                        Route::post('care-plans/{id}/tasks', [NursingController::class, 'addTask']);
+                        Route::post('care-plan-tasks/{id}/finish', [NursingController::class, 'finishTask']);
+                        Route::post('encounters/{id}/handovers', [NursingController::class, 'handover']);
+                        Route::post('prescription-items/{id}/administrations', [NursingController::class, 'administer']);
+                        Route::post('medication-administrations/{id}/correct', [NursingController::class, 'correct']);
+                        Route::get('patients/{id}/mar', [NursingController::class, 'mar']);
+                    });
                 });
 
                 Route::get('audit-logs', [AuditLogController::class, 'index']);
