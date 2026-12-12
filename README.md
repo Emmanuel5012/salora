@@ -1,0 +1,29 @@
+# Salora
+
+Multi-tenant Hospital Management System, Healthcare Discovery Marketplace and Provider Network.
+
+**Status: Phase 0 (architecture and documentation). No application code yet.**
+
+## Layout
+
+```
+backend/          Laravel API (modular monolith)            [Phase 1]
+frontend/         Flutter monorepo: apps/ and packages/      [Phase 1+]
+marketplace-web/  Next.js public discovery site (SEO/SSR)    [Phase 8]
+infrastructure/   Docker, CI/CD, deployment                  [Phase 1+]
+documentation/    Architecture, requirements, DB, API docs
+tests/            Cross-cutting tests (E2E, load, security)
+```
+
+## Read first
+
+1. [documentation/SYSTEM_ARCHITECTURE.md](documentation/SYSTEM_ARCHITECTURE.md)
+2. [documentation/DECISIONS.md](documentation/DECISIONS.md): open decisions needing approval
+3. [documentation/IMPLEMENTATION_ROADMAP.md](documentation/IMPLEMENTATION_ROADMAP.md)
+4. [documentation/SOFTWARE_REQUIREMENTS_SPECIFICATION.md](documentation/SOFTWARE_REQUIREMENTS_SPECIFICATION.md)
+5. [documentation/DATABASE_DESIGN.md](documentation/DATABASE_DESIGN.md) and [DATABASE_ERD.md](documentation/DATABASE_ERD.md)
+6. [documentation/API_DOCUMENTATION.md](documentation/API_DOCUMENTATION.md)
+
+## Compliance note
+
+The software provides controls intended to support data-protection and clinical-governance obligations. It does not by itself make any hospital compliant with the Nigeria Data Protection Act 2023 or any other law; policies must be reviewed by qualified professionals.

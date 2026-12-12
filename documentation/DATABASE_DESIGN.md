@@ -1,0 +1,100 @@
+# Database Design (Phase 0)
+
+Engine: MySQL 8, InnoDB, `utf8mb4`. Naming: `snake_case`, plural table names. This document refines the table inventory in the brief; changes from the brief are listed in section 6.
+
+## 1. Conventions
+
+| Topic | Rule |
+|---|---|
+| Primary keys | `id CHAR(26)` ULID for tenant-owned and offline-capable tables; `BIGINT UNSIGNED` for global reference catalogues (ICD, specialties, insurers list) |
+| Tenancy | `organization_id CHAR(26) NOT NULL` + index on every tenant-owned table; `facility_id` where the record belongs to one facility |
+| Timestamps | `created_at`, `updated_at` (UTC, `TIMESTAMP(6)`); `created_by`, `updated_by` on clinical/financial tables |
+| Soft deletes | Only on reference/admin data (e.g. departments, services). **Never** on clinical, financial, audit or ledger tables |
+| Money | `BIGINT` minor units + `currency CHAR(3)` |
+| Enums | `VARCHAR` + check constraint or lookup table, not MySQL `ENUM` (easier to evolve) |
+| Sensitive fields | Encrypted cast; searchable identifiers store a `*_hash` blind index (HMAC-SHA256 with app key) |
+| FKs | Always declared; `ON DELETE RESTRICT` by default; cascade only for pure child rows |
+| Cross-tenant safety | Composite unique `(organization_id, id)` and composite FKs where a child must belong to the same tenant as its parent |
+
+## 2. Table groups
+
+Column lists are given for Phase 1 tables (to be built now); later phases list key columns and are finalized in their phase.
+
+### 2.1 Platform and identity (Phase 1)
+
+**organizations**: id, name, legal_name, slug (unique), type (`hospital_group|hospital|clinic|provider`), status (`pending|verified|suspended|closed`), country_code, timezone, default_currency, verified_at, dedicated_connection (nullable), created_at, updated_at.
+
+**organization_settings**: id, organization_id, key, value (JSON), unique(organization_id, key). Branding lives here (logo path, colours).
+
+**organization_domains**: id, organization_id, domain (unique), verified_at.
+
+**users**: id, name, email (unique), email_verified_at, phone, password (bcrypt/argon2id), is_platform_staff, status, last_login_at, locked_until, failed_login_count, created_at, updated_at, deleted_at. A person is one user across organizations.
+
+**organization_memberships**: id, organization_id, user_id, status, unique(organization_id, user_id). Spatie team id = organization_id.
+
+**roles / permissions / model_has_roles / model_has_permissions / role_has_permissions**: Spatie tables with teams enabled (`organization_id` as team key). Platform roles use team id NULL under a separate guard.
+
+**user_facilities**: membership_id, facility_id, is_primary. **user_departments**: membership_id, department_id.
+
+**user_mfa_methods**: id, user_id, type (`totp|recovery`), secret (encrypted), confirmed_at, last_used_at.
+
+**user_sessions** (maps to Sanctum tokens): id, user_id, token_id, device_name, ip, user_agent, last_active_at, revoked_at.
+
+**login_logs**: id, user_id nullable, email_attempted, ip, user_agent, outcome, reason, created_at.
+
+**access_grants**: id, organization_id, grantee_user_id, scope (`organization|facility|patient`), scope_id, reason, approved_by, starts_at, expires_at, revoked_at, kind (`support|break_glass|delegation`).
+
+**staff_profiles / professional_credentials**: staff_profiles(id, membership_id, staff_no, job_title, ...), professional_credentials(id, staff_profile_id, body, licence_no_encrypted, issued_at, expires_at, verified_at, verified_by).
+
+### 2.2 Facilities (Phase 1)
+
+**facilities**: id, organization_id, parent_facility_id nullable, name, code (unique per org), type, address fields, location POINT SRID 4326 NULL, timezone, status.
+**departments**: id, organization_id, facility_id, name, code, head_membership_id nullable. **wards / rooms / beds**: facility -> ward -> room -> bed, bed has status and is the unit of allocation. **services / facility_services**: global-or-tenant service catalogue and per-facility offering with price list link. **operating_hours**: owner (polymorphic: facility or department), weekday, opens, closes, closed flag, exceptions via date override rows.
+
+### 2.3 Subscriptions (Phase 1)
+
+**subscription_plans**: id, code, name, interval, price_minor, currency, limits (JSON), is_public. **subscriptions**: organization_id, plan_id, status, trial_ends_at, current_period_start/end, cancel_at. **subscription_items**: subscription_id, module_id/addon, quantity, price_minor. **modules**: code (unique), name, is_core. **organization_modules**: organization_id, module_id, enabled_at, source (`plan|addon|override`). **subscription_invoices / platform_payments**: platform-level billing, separate from patient finance.
+
+### 2.4 Audit (Phase 1)
+
+**audit_logs**: id (ULID), organization_id nullable, actor_user_id, actor_type, action, entity_type, entity_id, facility_id, ip, user_agent, request_id, justification nullable, occurred_at, prev_hash, hash. Hash = SHA-256 over canonical row + prev_hash within a per-organization chain; verified by an artisan command. **audit_log_changes**: audit_log_id, field, old_value (encrypted when sensitive), new_value. **platform_audit_logs**: same shape for platform-staff actions. Application DB user has INSERT/SELECT only on these tables.
+
+### 2.5 Later phases (key shape)
+
+- **Patients**: `patients` holds identity only (names, DOB, sex, status, `merged_into_id`). Identifiers, contacts, addresses are child tables. National ID / phone stored encrypted + hash for lookup. `patient_merge_history` records source, target, actor, approval, and a JSON snapshot of moved rows so a merge can be reversed.
+- **Scheduling**: `doctor_schedules` (rules) -> `schedule_slots` (materialized) with `UNIQUE(slot_id)` on the occupying appointment; holds in `appointment_holds` with `expires_at`.
+- **Clinical**: `clinical_notes` is a header; content lives only in `clinical_note_versions` (append-only, `version_no`, `signed_at`, `signed_by`, content hash). `clinical_amendments` references the version being amended; signed versions are immutable (enforced in service layer and by a DB trigger rejecting UPDATE/DELETE on signed rows).
+- **Finance**: `financial_transactions` + `financial_transaction_lines` (debit/credit, account), immutable; `payments` has `UNIQUE(gateway, gateway_reference)` and `idempotency_key` for callback dedupe.
+- **Inventory**: `stock_movements` is the ledger (item, batch, location, qty delta, reason, source doc); `stock_balances` is a derived table maintained in the same transaction and verifiable by recomputation.
+- **Marketplace**: see ERD. Geo: `provider_locations.location POINT NOT NULL SRID 4326` with `SPATIAL INDEX`. `provider_verifications` stores documents and reviewer decisions; `healthcare_providers.verified_status` is written only by the verification service. Sponsored placement is a separate `listing_promotions` table (not a column on verification).
+- **Insurance**: `insurance_provider_networks` says a provider *accepts* an insurer. `insurance_coverage_rules` and `insurance_authorizations` decide *coverage*. The API exposes them separately so acceptance is never presented as coverage.
+- **Sync**: `sync_events` unique on (device_id, event_id).
+
+## 3. Indexing strategy
+
+- `(organization_id, <lookup columns>)` composite indexes on tenant tables; tenant column first.
+- Spatial indexes on location POINT columns.
+- Fulltext or an external search engine (Meilisearch/OpenSearch) for provider/test search; start with MySQL FULLTEXT and revisit at the Phase 8 load test.
+- Unique constraints for business rules (slot occupancy, payment reference, idempotency key, MRN per facility).
+
+## 4. Integrity rules checked by tests
+
+1. No tenant row references a parent in another tenant.
+2. Every `financial_transactions` row balances.
+3. `stock_balances` equals the sum of `stock_movements`.
+4. Signed clinical note versions are unchanged after any operation.
+5. Audit hash chain verifies end to end.
+6. One appointment per slot, enforced under concurrent inserts.
+
+## 5. Migrations and seeders
+
+Migrations per module under `app/Modules/<Name>/Database/Migrations`. Seeders: permission catalogue, role templates, modules, subscription plans, specialties, ICD-10 (licensed/public subset loaded by importer), and clearly flagged demo data (`is_demo = true`) that is excluded when `APP_ENV=production`.
+
+## 6. Changes from the brief's inventory
+
+- Added `organization_memberships` (needed for per-organization roles; the brief's `user_roles` is replaced by Spatie's team-aware tables).
+- `user_roles` -> Spatie `model_has_roles`; `role_permissions` -> `role_has_permissions`.
+- Marketplace gets a `healthcare_providers` supertype with 1:1 profile tables, rather than duplicated address/contact columns per profile.
+- `saved_hospitals` generalised to `saved_providers`.
+- Added `listing_promotions` to keep sponsored placement separate from verification.
+- Pharmacy catalogue and inventory items share one product master where possible (`medications` extends `inventory_items`) to avoid duplicate stock structures.

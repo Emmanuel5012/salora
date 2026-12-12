@@ -1,0 +1,77 @@
+<?php
+
+use App\Http\Middleware\AssignRequestId;
+use App\Http\Middleware\EnsureModuleEnabled;
+use App\Http\Middleware\RequirePlatformPermission;
+use App\Http\Middleware\ResolveTenant;
+use App\Support\Tenancy\TenantViolation;
+use Illuminate\Auth\AuthenticationException;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Configuration\Exceptions;
+use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\Http\Middleware\CheckAbilities;
+use Laravel\Sanctum\Http\Middleware\CheckForAnyAbility;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
+
+return Application::configure(basePath: dirname(__DIR__))
+    ->withRouting(
+        web: __DIR__.'/../routes/web.php',
+        api: __DIR__.'/../routes/api.php',
+        commands: __DIR__.'/../routes/console.php',
+        health: '/up',
+    )
+    ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->api(prepend: [AssignRequestId::class]);
+        $middleware->alias([
+            'tenant' => ResolveTenant::class,
+            'platform' => RequirePlatformPermission::class,
+            'module' => EnsureModuleEnabled::class,
+            'abilities' => CheckAbilities::class,
+            'ability' => CheckForAnyAbility::class,
+        ]);
+    })
+    ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->shouldRenderJsonWhen(fn (Request $request) => $request->is('api/*') || $request->expectsJson());
+
+        $envelope = fn (string $code, string $message, int $status, array $details = []) => response()->json(['error' => array_filter([
+            'code' => $code, 'message' => $message, 'details' => $details ?: null,
+        ], fn ($v) => $v !== null)], $status);
+
+        $exceptions->render(function (ValidationException $e, Request $request) use ($envelope) {
+            if ($request->is('api/*')) {
+                return $envelope('validation_failed', 'The given data was invalid.', 422, $e->errors());
+            }
+        });
+        $exceptions->render(function (AuthenticationException $e, Request $request) use ($envelope) {
+            if ($request->is('api/*')) {
+                return $envelope('unauthenticated', 'Authentication required.', 401);
+            }
+        });
+        $exceptions->render(function (AuthorizationException|AccessDeniedHttpException|TenantViolation $e, Request $request) use ($envelope) {
+            if ($request->is('api/*')) {
+                return $envelope('forbidden', 'You are not authorized to perform this action.', 403);
+            }
+        });
+        $exceptions->render(function (ModelNotFoundException|NotFoundHttpException $e, Request $request) use ($envelope) {
+            if ($request->is('api/*')) {
+                return $envelope('not_found', 'The requested resource was not found.', 404);
+            }
+        });
+        $exceptions->render(function (TooManyRequestsHttpException $e, Request $request) use ($envelope) {
+            if ($request->is('api/*')) {
+                return $envelope('rate_limited', 'Too many requests.', 429);
+            }
+        });
+        $exceptions->render(function (HttpExceptionInterface $e, Request $request) use ($envelope) {
+            if ($request->is('api/*')) {
+                return $envelope('http_error', $e->getMessage() ?: 'Request failed.', $e->getStatusCode());
+            }
+        });
+    })->create();

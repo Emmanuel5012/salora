@@ -1,0 +1,104 @@
+<?php
+
+/*
+|--------------------------------------------------------------------------
+| Salora platform configuration
+|--------------------------------------------------------------------------
+| Permission catalogue and role templates. Permissions are global names;
+| roles are created per organization from the templates below (Spatie teams).
+| Permissions for modules that are not built yet are listed so that role
+| templates are stable; they have no effect until their module ships.
+*/
+
+$all = [
+    // Organization / facilities / people (Phase 1)
+    'organization.view', 'organization.update',
+    'facilities.view', 'facilities.manage', 'facilities.access_all',
+    'departments.view', 'departments.manage',
+    'users.view', 'users.manage',
+    'roles.view', 'roles.manage',
+    'audit.view', 'audit.review_break_glass',
+    'break_glass.use', 'access_grants.manage',
+    'subscriptions.view',
+    // Patients / scheduling (Phase 2)
+    'patients.view', 'patients.register', 'patients.update', 'patients.merge',
+    'appointments.view', 'appointments.manage', 'queues.manage',
+    // Clinical (Phase 3)
+    'clinical-notes.view', 'clinical-notes.write', 'clinical-notes.sign',
+    'diagnoses.view', 'diagnoses.modify',
+    'vitals.record', 'prescriptions.write', 'nursing.manage',
+    // Lab / radiology (Phase 4)
+    'lab-requests.create', 'lab-results.view', 'lab-results.enter', 'lab-results.verify',
+    'radiology.manage', 'radiology.report',
+    // Pharmacy / inventory (Phase 5)
+    'prescriptions.dispense', 'pharmacy.manage', 'inventory.view', 'inventory.manage',
+    // Finance / insurance (Phase 6)
+    'billing.view', 'billing.manage', 'payments.take', 'refunds.approve', 'finance.reports',
+    'insurance.manage',
+    // Operations (Phase 7)
+    'admissions.manage', 'emergency.manage', 'theatre.manage', 'hr.manage',
+    // Reporting
+    'reports.view',
+];
+
+$clinicalRead = ['patients.view', 'clinical-notes.view', 'diagnoses.view', 'lab-results.view', 'appointments.view'];
+
+return [
+
+    'permissions' => $all,
+
+    // '*' = every permission in the catalogue.
+    'role_templates' => [
+        'Organization Owner' => ['*'],
+        'Hospital Administrator' => array_values(array_diff($all, ['clinical-notes.sign', 'diagnoses.modify', 'prescriptions.write'])),
+        'Facility Manager' => ['organization.view', 'facilities.view', 'facilities.manage', 'departments.view', 'departments.manage',
+            'users.view', 'appointments.view', 'appointments.manage', 'reports.view', 'inventory.view'],
+        'Medical Director' => array_merge($clinicalRead, ['organization.view', 'facilities.view', 'departments.view', 'users.view',
+            'audit.view', 'audit.review_break_glass', 'reports.view', 'facilities.access_all']),
+        'Department Head' => array_merge($clinicalRead, ['facilities.view', 'departments.view', 'users.view', 'reports.view', 'appointments.manage']),
+        'Doctor' => array_merge($clinicalRead, ['clinical-notes.write', 'clinical-notes.sign', 'diagnoses.modify', 'vitals.record',
+            'prescriptions.write', 'lab-requests.create', 'break_glass.use', 'facilities.view', 'departments.view']),
+        'Nurse' => ['patients.view', 'clinical-notes.view', 'vitals.record', 'nursing.manage', 'appointments.view',
+            'lab-results.view', 'break_glass.use', 'facilities.view', 'departments.view'],
+        'Receptionist' => ['patients.view', 'patients.register', 'patients.update', 'appointments.view', 'appointments.manage',
+            'queues.manage', 'facilities.view', 'departments.view'],
+        'Pharmacist' => ['patients.view', 'prescriptions.dispense', 'pharmacy.manage', 'inventory.view', 'inventory.manage',
+            'facilities.view', 'departments.view'],
+        'Laboratory Scientist' => ['patients.view', 'lab-requests.create', 'lab-results.view', 'lab-results.enter', 'lab-results.verify',
+            'inventory.view', 'facilities.view', 'departments.view'],
+        'Radiologist' => ['patients.view', 'radiology.manage', 'radiology.report', 'facilities.view', 'departments.view'],
+        'Accountant' => ['billing.view', 'billing.manage', 'finance.reports', 'refunds.approve', 'reports.view', 'facilities.view'],
+        'Cashier' => ['billing.view', 'payments.take', 'facilities.view'],
+        'Human Resources Officer' => ['hr.manage', 'users.view', 'departments.view', 'facilities.view'],
+        'Inventory Manager' => ['inventory.view', 'inventory.manage', 'facilities.view'],
+        'Insurance Officer' => ['insurance.manage', 'billing.view', 'patients.view', 'facilities.view'],
+    ],
+
+    // Roles that may act across every facility of the organization without per-facility assignment.
+    'org_wide_role_permission' => 'facilities.access_all',
+
+    // Platform staff are NOT tenant members. These abilities govern platform endpoints only and
+    // never grant access to hospital clinical data.
+    'platform_roles' => [
+        'super_admin' => ['*'],
+        'platform_admin' => ['platform.organizations.view', 'platform.organizations.manage', 'platform.plans.manage',
+            'platform.subscriptions.manage', 'platform.modules.manage'],
+        'support_admin' => ['platform.organizations.view', 'platform.access_grants.request'],
+        'platform_finance_admin' => ['platform.organizations.view', 'platform.plans.manage', 'platform.subscriptions.manage'],
+        'security_admin' => ['platform.organizations.view', 'platform.audit.view', 'platform.access_grants.review'],
+        'integration_admin' => ['platform.organizations.view', 'platform.integrations.manage'],
+    ],
+
+    'auth' => [
+        'max_failed_logins' => 5,
+        'lockout_minutes' => 15,
+        'token_ttl_minutes' => 480,
+        'mfa_pending_ttl_minutes' => 10,
+        'access_grant_max_hours' => 24,
+        'break_glass_max_hours' => 4,
+        'justification_min_length' => 20,
+    ],
+
+    // Modules every organization always has.
+    'core_modules' => ['identity', 'facilities', 'audit'],
+];

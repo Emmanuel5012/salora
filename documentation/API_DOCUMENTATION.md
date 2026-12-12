@@ -1,0 +1,47 @@
+# API Specification (initial outline, Phase 0)
+
+Base path `/api/v1`. The machine-readable OpenAPI document is generated from code starting in Phase 1; this file defines conventions and the endpoint map.
+
+## Conventions
+
+- **Auth**: `Authorization: Bearer <token>` (Sanctum). Public marketplace routes are unauthenticated and rate-limited.
+- **Tenant**: derived from the token's user and active membership. Optional `X-Organization: <ulid>` selects among memberships the user holds; the server verifies it. Request bodies never carry authoritative `organization_id`.
+- **Idempotency**: mutating booking, payment and sync endpoints require `Idempotency-Key`.
+- **Success envelope**: `{ "data": ..., "meta": { "request_id": "...", "pagination": {...} } }`
+- **Error envelope**: `{ "error": { "code": "validation_failed", "message": "...", "details": {...}, "request_id": "..." } }` with correct HTTP status (401, 403, 404, 409, 422, 429).
+- **Pagination**: cursor-based by default (`?cursor=&limit=`).
+- **Rate limits**: `auth` strict, `api` per user, `public` per IP, `booking` per user+provider.
+- **Versioning**: breaking changes get `/api/v2`.
+- **Audit**: every write, and reads of patient records, are logged with request id.
+
+## Endpoint map
+
+| Domain | Endpoints | Phase |
+|---|---|---|
+| Auth | `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `POST /auth/refresh`, `POST /auth/mfa/enroll`, `POST /auth/mfa/verify`, `DELETE /auth/mfa`, `GET/DELETE /auth/sessions` | 1 |
+| Organizations | `GET/POST /organizations`, `GET/PATCH /organizations/{id}`, `GET/POST /facilities`, `GET/PATCH /facilities/{id}`, `/departments` | 1 |
+| Access | `/roles`, `/permissions`, `/users`, `/memberships`, `/access-grants`, `POST /break-glass` | 1 |
+| Platform | `/platform/organizations`, `/platform/subscriptions`, `/platform/plans`, `/platform/modules` (platform guard only) | 1 |
+| Audit | `GET /audit-logs` (permissioned, tenant-scoped) | 1 |
+| Patients | `/patients`, `/patients/{id}`, `/patients/{id}/medical-history`, `/patients/{id}/documents`, `POST /patients/{id}/merge` | 2 |
+| Appointments | `/appointments`, `/appointments/{id}`, `POST /appointments/{id}/confirm`, `.../cancel`, `.../reschedule`, `/queues` | 2 |
+| Clinical | `/encounters`, `/clinical-notes` (+ `/sign`, `/amend`), `/diagnoses`, `/vital-signs`, `/referrals` | 3 |
+| Laboratory | `/lab-tests`, `/lab-requests`, `/lab-results` | 4 |
+| Pharmacy | `/medications`, `/prescriptions`, `/dispensations` | 5 |
+| Finance | `/invoices`, `/payments`, `/refunds`, `POST /webhooks/payments/{gateway}` | 6 |
+| Marketplace (public) | `/marketplace/providers`, `/hospitals`, `/doctors`, `/pharmacies`, `/laboratories`, `/diagnostic-centres`, `/ambulances`, `/home-healthcare`, `/telemedicine`, `/health-packages`, `/insurance`, `/search` | 8, 9 |
+| Bookings | `/marketplace/bookings`, `.../{id}`, `.../{id}/confirm`, `.../{id}/cancel` | 8 |
+| Sync | `POST /sync/push`, `GET /sync/pull`, `POST /sync/acknowledge`, `GET /sync/conflicts` | 10 |
+
+## Phase 1 detail: auth
+
+`POST /auth/login` body `{ email, password, device_name }`. Responses: `200 { data: { token, expires_at, requires_mfa } }`; if the user has MFA, the token is limited to the `mfa` ability until `POST /auth/mfa/verify` succeeds. `423` when locked out, `429` when rate limited. Failed attempts are logged in `login_logs` and increment the lockout counter.
+
+`GET /auth/me` returns the user, memberships, and the effective permissions for the active organization.
+
+## Public marketplace safety rules (enforced by tests)
+
+- Responses come from marketplace projection tables only; no patient or encounter fields.
+- Insurance fields are named `accepts_insurers` (acceptance) and `coverage` (only present when a plan-specific rule or authorization exists).
+- Ambulance `availability` is `{ status: "unknown" | "available" | "unavailable", as_of }`; `unknown` is the default.
+- Sponsored items carry `sponsored: true` and are listed in a separate or clearly labelled position.

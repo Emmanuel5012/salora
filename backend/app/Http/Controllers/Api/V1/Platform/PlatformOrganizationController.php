@@ -1,0 +1,155 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1\Platform;
+
+use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Modules\Audit\Services\AuditLogger;
+use App\Modules\Identity\Models\AccessGrant;
+use App\Modules\Platform\Models\Module;
+use App\Modules\Platform\Models\Organization;
+use App\Modules\Platform\Models\Subscription;
+use App\Modules\Platform\Models\SubscriptionPlan;
+use App\Modules\Platform\Services\OrganizationProvisioner;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+
+class PlatformOrganizationController extends Controller
+{
+    public function __construct(
+        private readonly OrganizationProvisioner $provisioner,
+        private readonly TenantContext $tenant,
+        private readonly AuditLogger $audit,
+    ) {}
+
+    public function index(): JsonResponse
+    {
+        return response()->json(Organization::query()->orderBy('name')->cursorPaginate(50));
+    }
+
+    public function show(string $id): JsonResponse
+    {
+        return response()->json(['data' => Organization::query()->with('subscriptions.plan')->findOrFail($id)]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'legal_name' => ['nullable', 'string', 'max:255'],
+            'type' => ['sometimes', Rule::in(['hospital_group', 'hospital', 'clinic', 'provider'])],
+            'country_code' => ['sometimes', 'string', 'size:2'],
+            'timezone' => ['sometimes', 'timezone'],
+            'default_currency' => ['sometimes', 'string', 'size:3'],
+            'plan_code' => ['sometimes', 'string', 'exists:subscription_plans,code'],
+            'owner_email' => ['required', 'email', 'max:255'],
+            'owner_name' => ['required', 'string', 'max:255'],
+        ]);
+
+        $organization = DB::transaction(function () use ($data) {
+            $owner = User::query()->where('email', mb_strtolower($data['owner_email']))->first();
+            if (! $owner) {
+                $owner = new User(['name' => $data['owner_name'], 'email' => $data['owner_email'], 'password' => Str::random(40)]);
+                $owner->status = 'invited';
+                $owner->save();
+            }
+
+            return $this->provisioner->provision($data + ['owner_user_id' => $owner->id]);
+        });
+
+        $this->audit->record('platform.organization.provisioned', [
+            'organization_id' => null, 'entity_type' => 'organization', 'entity_id' => $organization->id,
+        ]);
+
+        return response()->json(['data' => $organization], 201);
+    }
+
+    public function updateStatus(Request $request, string $id): JsonResponse
+    {
+        $data = $request->validate(['status' => ['required', Rule::in(['verified', 'suspended', 'closed'])]]);
+        $organization = Organization::query()->findOrFail($id);
+        $organization->status = $data['status'];
+        if ($data['status'] === 'verified') {
+            $organization->verified_at = now();
+        }
+        $organization->save();
+
+        return response()->json(['data' => $organization]);
+    }
+
+    public function subscribe(Request $request, string $id): JsonResponse
+    {
+        $data = $request->validate(['plan_code' => ['required', 'exists:subscription_plans,code']]);
+        $organization = Organization::query()->findOrFail($id);
+        $plan = SubscriptionPlan::query()->where('code', $data['plan_code'])->firstOrFail();
+
+        $subscription = $this->tenant->runAs($organization->id, function () use ($organization, $plan) {
+            $subscription = new Subscription(['plan_id' => $plan->id, 'status' => 'active',
+                'current_period_start' => now(), 'current_period_end' => now()->addMonth()]);
+            $subscription->setAttribute('organization_id', $organization->id);
+            $subscription->save();
+
+            return $subscription;
+        });
+        $this->provisioner->enableModules($organization, $plan->included_modules ?? [], 'plan');
+
+        return response()->json(['data' => $subscription->load('plan')], 201);
+    }
+
+    public function toggleModule(Request $request, string $id, string $code): JsonResponse
+    {
+        $data = $request->validate(['enabled' => ['required', 'boolean']]);
+        $organization = Organization::query()->findOrFail($id);
+        $module = Module::query()->where('code', $code)->firstOrFail();
+        abort_if($module->is_core, 422, 'Core modules cannot be changed.');
+
+        if ($data['enabled']) {
+            $this->provisioner->enableModules($organization, [$code], 'override');
+        } else {
+            DB::table('organization_modules')->where('organization_id', $organization->id)->where('module_id', $module->id)->delete();
+        }
+        $this->audit->record('platform.module.'.($data['enabled'] ? 'enabled' : 'disabled'), [
+            'organization_id' => null, 'entity_type' => 'organization', 'entity_id' => $organization->id, 'changes' => ['module' => $code],
+        ]);
+
+        return response()->json(['data' => ['module' => $code, 'enabled' => $data['enabled']]]);
+    }
+
+    public function plans(): JsonResponse
+    {
+        return response()->json(['data' => SubscriptionPlan::query()->orderBy('price_minor')->get()]);
+    }
+
+    /**
+     * Support staff ask for time-limited access to an organization. Nothing is accessible until an
+     * organization administrator approves the grant.
+     */
+    public function requestAccess(Request $request, string $id): JsonResponse
+    {
+        $min = config('salora.auth.justification_min_length');
+        $data = $request->validate([
+            'justification' => ['required', 'string', "min:{$min}", 'max:2000'],
+            'hours' => ['required', 'integer', 'min:1', 'max:'.config('salora.auth.access_grant_max_hours')],
+        ]);
+        $organization = Organization::query()->findOrFail($id);
+
+        $grant = $this->tenant->runAs($organization->id, function () use ($request, $data) {
+            $grant = new AccessGrant([
+                'grantee_user_id' => $request->user()->id, 'kind' => 'support', 'scope' => 'organization',
+                'justification' => $data['justification'], 'starts_at' => now(), 'expires_at' => now()->addHours($data['hours']),
+            ]);
+            $grant->save();
+            app(AuditLogger::class)->record('access.support.requested', [
+                'entity_type' => 'access_grant', 'entity_id' => $grant->id, 'justification' => $data['justification'],
+            ]);
+
+            return $grant;
+        });
+
+        return response()->json(['data' => $grant], 201);
+    }
+}
