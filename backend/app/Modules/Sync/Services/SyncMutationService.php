@@ -18,7 +18,9 @@ use App\Modules\Sync\Models\SyncConflict;
 use App\Modules\Sync\Models\SyncDevice;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
@@ -29,13 +31,16 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 /**
  * Applies a device's queued changes. Each mutation is independent, idempotent (client_mutation_id), and executed by the SAME
  * services and permission checks as the online API; this class only batches, records and classifies the outcome:
- *   applied   done; duplicate   already done earlier (the original result is returned);
- *   conflict  the server's state forbids it: stored for a person to review, never dropped or forced;
- *   rejected  invalid or not permitted: will never succeed as sent.
+ *   applied   done;            duplicate  already done earlier (the original result is returned);
+ *   conflict  the server's state forbids it: stored (atomically) for a person to review, never dropped or forced;
+ *   rejected  invalid or not permitted: will never succeed as sent (kept, encrypted, for review);
+ *   retry     a transient failure (deadlock, race): NOT recorded, so the device sends the same id again and it runs again.
  */
 class SyncMutationService
 {
     public const TYPES = ['vital.record', 'patient.register', 'appointment.check_in'];
+
+    private const SAFE_CODES = ['unknown_type', 'not_found', 'queue_facility_mismatch', 'outside_device_scope'];
 
     public function __construct(private readonly TenantContext $tenant, private readonly AuditLogger $audit) {}
 
@@ -48,7 +53,7 @@ class SyncMutationService
         }
         $count = fn (string $s) => count(array_filter($results, fn ($r) => $r['status'] === $s));
         $this->audit->record('sync.mutations.processed', ['entity_type' => 'sync_device', 'entity_id' => $device->id,
-            'changes' => ['applied' => $count('applied'), 'duplicate' => $count('duplicate'), 'conflict' => $count('conflict'), 'rejected' => $count('rejected')]]);
+            'changes' => ['applied' => $count('applied'), 'duplicate' => $count('duplicate'), 'conflict' => $count('conflict'), 'rejected' => $count('rejected'), 'retry' => $count('retry')]]);
 
         return $results;
     }
@@ -58,7 +63,7 @@ class SyncMutationService
         $id = (string) $m['client_mutation_id'];
         $org = $this->tenant->requireId();
         if ($prior = $this->find($device, $id)) {
-            return ['client_mutation_id' => $id, 'status' => 'duplicate'] + ['original' => json_decode($prior->result, true) + ['status' => $prior->status]];
+            return $this->duplicate($id, $prior);
         }
         if ($stale) {
             // Offline for longer than allowed: its outbox is for a person to review, not to be applied blindly.
@@ -74,15 +79,32 @@ class SyncMutationService
             });
 
             return ['client_mutation_id' => $id, 'status' => 'applied'] + $result;
-        } catch (UniqueConstraintViolationException) {
-            $prior = $this->find($device, $id);       // a concurrent retry of the same mutation won the race
+        } catch (UniqueConstraintViolationException $e) {
+            // Only a hit on THIS mutation id means "already done". Any other unique violation (a clashing number) is a race the
+            // device should retry; it must never be reported as done.
+            if ($prior = $this->find($device, $id)) {
+                return $this->duplicate($id, $prior);
+            }
 
-            return ['client_mutation_id' => $id, 'status' => 'duplicate', 'original' => $prior ? json_decode($prior->result, true) + ['status' => $prior->status] : null];
+            return $this->retry($id, 'integrity_race', $e);
         } catch (MutationConflict $c) {
             return $this->conflict($device, $id, $m, $c);
         } catch (\Throwable $e) {
-            return $this->reject($device, $id, $m, $e);
+            return $this->classify($device, $id, $m, $e);
         }
+    }
+
+    private function duplicate(string $id, object $prior): array
+    {
+        return ['client_mutation_id' => $id, 'status' => 'duplicate', 'original' => (json_decode($prior->result, true) ?: []) + ['status' => $prior->status]];
+    }
+
+    /** A failure that may succeed later: NOT stored, so the same id can be sent again and will run again. */
+    private function retry(string $id, string $code, \Throwable $e): array
+    {
+        report(new \RuntimeException("sync mutation will be retried ({$code}): ".get_class($e).' '.($e instanceof \Illuminate\Database\QueryException ? (string) $e->getCode() : '')));
+
+        return ['client_mutation_id' => $id, 'status' => 'retry', 'code' => $code];
     }
 
     /** @return array<string,mixed> the result stored and returned for an applied mutation */
@@ -106,12 +128,15 @@ class SyncMutationService
         } catch (ClinicalException $e) {
             throw new MutationConflict('encounter_closed', ['encounter_status' => $encounter->status]);
         }
+        // The time a reading was taken is clinical fact: an offline device must say when, it is never defaulted to sync time.
+        if (empty($p['recorded_at'])) {
+            throw ValidationException::withMessages(['recorded_at' => 'recorded_at is required for offline readings.']);
+        }
         $data = Validator::make(collect($p)->except('encounter_id')->all(), VitalSign::validationRules())->validate();
         $measurements = collect($data)->except(['recorded_at', 'notes'])->filter(fn ($v) => $v !== null);
         if ($measurements->isEmpty()) {
             throw ValidationException::withMessages(['payload' => 'Record at least one measurement.']);
         }
-        $data['recorded_at'] = $data['recorded_at'] ?? now();
         $vital = new VitalSign($data + ['encounter_id' => $encounter->id, 'patient_id' => $encounter->patient_id, 'recorded_by' => $user->id]);
         $vital->save();
 
@@ -132,6 +157,7 @@ class SyncMutationService
         } catch (PossibleDuplicates $e) {
             throw new MutationConflict('possible_duplicate', ['candidates' => $e->candidates->map(fn ($c) => ['patient_id' => $c['patient']->id, 'mrn' => $c['patient']->mrn, 'score' => $c['score'], 'reasons' => $c['reasons']])->values()->all(), 'blocking' => $e->blocking]);
         }
+        $this->audit->record('patient.registered', ['entity_type' => 'patient', 'entity_id' => $patient->id, 'facility_id' => $patient->registered_facility_id, 'changes' => ['via' => 'offline_sync']]);
 
         return ['patient_id' => $patient->id, 'mrn' => $patient->mrn];
     }
@@ -168,46 +194,60 @@ class SyncMutationService
 
     // ---------------------------------------------------------------- recording outcomes
 
+    /** The mutation record and the conflict row are written together or not at all. */
     private function conflict(SyncDevice $device, string $id, array $m, MutationConflict $c): array
     {
-        $mutationId = $this->store($device, $id, $m['type'] ?? 'unknown', 'conflict', ['reason' => $c->reason]);
-        $row = new SyncConflict(['device_id' => $device->id, 'mutation_id' => $mutationId ?? 0, 'type' => $m['type'] ?? 'unknown', 'reason' => $c->reason]);
-        $row->client_payload = (array) ($m['payload'] ?? []);
-        $row->server_state = $c->serverState ?: null;
-        $row->status = 'open';
-        $row->save();
+        try {
+            return DB::transaction(function () use ($device, $id, $m, $c) {
+                $mutationId = $this->insertOutcome($device, $id, $m['type'] ?? 'unknown', 'conflict', ['reason' => $c->reason]);
+                $row = new SyncConflict(['device_id' => $device->id, 'mutation_id' => $mutationId, 'type' => $m['type'] ?? 'unknown', 'reason' => $c->reason]);
+                $row->client_payload = (array) ($m['payload'] ?? []);
+                $row->server_state = $c->serverState ?: null;
+                $row->status = 'open';
+                $row->save();
 
-        return ['client_mutation_id' => $id, 'status' => 'conflict', 'reason' => $c->reason, 'conflict_id' => $row->id];
+                return ['client_mutation_id' => $id, 'status' => 'conflict', 'reason' => $c->reason, 'conflict_id' => $row->id];
+            });
+        } catch (UniqueConstraintViolationException) {
+            // A concurrent retry of the same mutation recorded an outcome first: answer with that, create nothing extra.
+            $prior = $this->find($device, $id);
+
+            return $prior ? $this->duplicate($id, $prior) : $this->retry($id, 'integrity_race', new \RuntimeException('conflict insert'));
+        }
     }
 
-    private function reject(SyncDevice $device, string $id, array $m, \Throwable $e): array
+    /** Deterministic failures are recorded (payload kept, encrypted); anything that could be transient is a retry and is not. */
+    private function classify(SyncDevice $device, string $id, array $m, \Throwable $e): array
     {
         [$code, $details] = match (true) {
             $e instanceof ValidationException => ['validation_failed', $e->errors()],
             $e instanceof AuthorizationException => ['forbidden', []],
-            $e instanceof \Illuminate\Database\Eloquent\ModelNotFoundException => ['not_found', []],
+            $e instanceof ModelNotFoundException => ['not_found', []],
             $e instanceof HttpExceptionInterface => ['http_'.$e->getStatusCode(), []],
             $e instanceof ClinicalException => [$e->errorCode, []],
-            $e instanceof \InvalidArgumentException => [$e->getMessage(), []],
-            default => ['server_error', []],
+            $e instanceof \InvalidArgumentException => [in_array($e->getMessage(), self::SAFE_CODES, true) ? $e->getMessage() : 'invalid_request', []],
+            default => [null, []],
         };
-        if ($code === 'server_error') {
-            report($e);
+        if ($code === null) {
+            return $this->retry($id, 'server_error', $e);
         }
-        $this->store($device, $id, $m['type'] ?? 'unknown', 'rejected', ['code' => $code]);
+        try {
+            $this->insertOutcome($device, $id, $m['type'] ?? 'unknown', 'rejected', ['code' => $code], (array) ($m['payload'] ?? []));
+        } catch (UniqueConstraintViolationException) {
+            $prior = $this->find($device, $id);
+
+            return $prior ? $this->duplicate($id, $prior) : $this->retry($id, 'integrity_race', $e);
+        }
 
         return ['client_mutation_id' => $id, 'status' => 'rejected', 'code' => $code] + ($details ? ['details' => $details] : []);
     }
 
-    private function store(SyncDevice $device, string $id, string $type, string $status, array $result): ?int
+    private function insertOutcome(SyncDevice $device, string $id, string $type, string $status, array $result, ?array $payload = null): int
     {
-        try {
-            DB::table('sync_mutations')->insert(['organization_id' => $this->tenant->requireId(), 'device_id' => $device->id, 'client_mutation_id' => $id, 'type' => $type, 'status' => $status, 'result' => json_encode($result), 'created_at' => now()]);
+        DB::table('sync_mutations')->insert(['organization_id' => $this->tenant->requireId(), 'device_id' => $device->id, 'client_mutation_id' => $id, 'type' => $type, 'status' => $status,
+            'result' => json_encode($result), 'payload' => $payload === null ? null : Crypt::encryptString(json_encode($payload)), 'created_at' => now()]);
 
-            return (int) DB::getPdo()->lastInsertId();
-        } catch (UniqueConstraintViolationException) {
-            return null;
-        }
+        return (int) DB::getPdo()->lastInsertId();
     }
 
     private function find(SyncDevice $device, string $id): ?object

@@ -34,6 +34,7 @@ class SyncTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['salora.sync.feed_lag_seconds' => 0]);
         $this->seedReferenceData();
         $this->travelTo(CarbonImmutable::parse('2027-03-02 08:00:00', 'UTC'));
         $this->org = $this->makeOrg('Sync Org', 'professional');
@@ -76,6 +77,10 @@ class SyncTest extends TestCase
 
     private function m(string $type, array $payload, ?string $id = null): array
     {
+        if ($type === 'vital.record' && ! array_key_exists('recorded_at', $payload)) {
+            $payload['recorded_at'] = now()->toIso8601String();     // an offline reading must carry its own time
+        }
+
         return ['client_mutation_id' => $id ?? (string) Str::uuid(), 'type' => $type, 'payload' => $payload];
     }
 
@@ -129,7 +134,8 @@ class SyncTest extends TestCase
         $this->as($this->doctor)->postJson("/api/v1/sync/devices/{$id}/revoke", ['reason' => 'Not my device at all'])->assertForbidden();
         $this->as($this->nurse)->postJson("/api/v1/sync/devices/{$id}/revoke", ['reason' => 'x'])->assertStatus(422);
         $this->as($this->nurse)->postJson("/api/v1/sync/devices/{$id}/revoke", ['reason' => 'Tablet was lost on the bus'])->assertOk()->assertJsonPath('data.status', 'revoked');
-        $this->device($token)->getJson('/api/v1/sync/changes?cursor=0')->assertStatus(401);
+        $this->device($token)->getJson('/api/v1/sync/changes?cursor=0')->assertStatus(403)->assertJsonPath('error.code', 'device_revoked')->assertJsonPath('error.details.wipe', true);
+        $this->device($token)->getJson('/api/v1/sync/changes?cursor=0')->assertStatus(401);       // after being told once, the token is deleted
         $this->as($this->nurse)->postJson("/api/v1/sync/devices/{$id}/revoke", ['reason' => 'Again for no reason'])->assertStatus(409);
         $this->as($this->nurse)->postJson("/api/v1/sync/devices/{$id}/token")->assertStatus(409);
         $this->assertSame(0, DB::table('personal_access_tokens')->where('name', "sync-device:{$id}")->count());
@@ -301,13 +307,15 @@ class SyncTest extends TestCase
         $this->assertSame(77, $list[0]['client_payload']['pulse_bpm']);
         $this->assertSame('completed', $list[0]['server_state']['encounter_status']);
         $this->assertSame(1, count($this->device($token)->getJson('/api/v1/sync/my-conflicts')->json('data')));
-        $this->as($this->reception)->getJson('/api/v1/sync/conflicts')->assertOk();               // receptionists review patient and check-in conflicts
+        $this->assertSame([], $this->as($this->reception)->getJson('/api/v1/sync/conflicts')->assertOk()->json('data'), 'Receptionists do not see clinical (vital sign) payloads.');
         $this->as($this->admin)->getJson('/api/v1/sync/conflicts')->assertForbidden();            // administrators do not read clinical payloads
 
-        $this->as($this->nurse)->postJson("/api/v1/sync/conflicts/{$list[0]['id']}/resolve", ['note' => 'x'])->assertStatus(422);
-        $this->as($this->nurse)->postJson("/api/v1/sync/conflicts/{$list[0]['id']}/resolve", ['note' => 'Re-entered on the new encounter'])->assertOk()->assertJsonPath('data.status', 'resolved');
-        $this->as($this->nurse)->postJson("/api/v1/sync/conflicts/{$list[0]['id']}/resolve", ['note' => 'Re-entered on the new encounter'])->assertStatus(409);
-        $this->assertSame([], $this->as($this->nurse)->getJson('/api/v1/sync/conflicts')->json('data'));
+        $this->as($this->nurse)->postJson("/api/v1/sync/conflicts/{$list[0]['id']}/resolve", ['note' => 'Re-entered on the new encounter'])->assertStatus(403);   // not their own device's conflict
+        $this->as($this->reception)->postJson("/api/v1/sync/conflicts/{$list[0]['id']}/resolve", ['note' => 'Re-entered on the new encounter'])->assertNotFound();   // clinical payload: not for receptionists
+        $this->as($this->doctor)->postJson("/api/v1/sync/conflicts/{$list[0]['id']}/resolve", ['note' => 'x'])->assertStatus(422);
+        $this->as($this->doctor)->postJson("/api/v1/sync/conflicts/{$list[0]['id']}/resolve", ['note' => 'Re-entered on the new encounter'])->assertOk()->assertJsonPath('data.status', 'resolved');
+        $this->as($this->doctor)->postJson("/api/v1/sync/conflicts/{$list[0]['id']}/resolve", ['note' => 'Re-entered on the new encounter'])->assertStatus(409);
+        $this->assertSame([], $this->as($this->doctor)->getJson('/api/v1/sync/conflicts')->json('data'));
         $this->assertNotNull(AuditLog::query()->where('action', 'sync.conflict.resolved')->first());
     }
 
@@ -397,5 +405,143 @@ class SyncTest extends TestCase
         sort($k);
 
         return $k;
+    }
+
+    // ------------------------------------------------------------ independent-review regressions
+
+    public function test_a_transient_failure_is_retried_not_recorded_as_a_permanent_result(): void
+    {
+        $token = $this->enrol($this->reception);
+        $body = ['first_name' => 'Tobechukwu', 'last_name' => 'Retrycase', 'date_of_birth' => '1971-06-30', 'sex' => 'male', 'registered_facility_id' => $this->f1->id];
+        $mutation = $this->m('patient.register', $body);
+
+        $this->app->bind(\App\Modules\Patients\Services\PatientService::class, fn () => new class extends \App\Modules\Patients\Services\PatientService
+        {
+            public function __construct() {}
+
+            public function register(array $data, \App\Models\User $actor, bool $confirmNotDuplicate = false): \App\Modules\Patients\Models\Patient
+            {
+                throw new \Illuminate\Database\QueryException('mysql', 'select 1', [], new \PDOException('Deadlock found when trying to get lock', 40001));
+            }
+        });
+        $res = $this->push($token, [$mutation])->assertOk()->json('data.0');
+        $this->assertSame(['retry', 'server_error'], [$res['status'], $res['code']]);
+        $this->assertSame(0, DB::table('sync_mutations')->count(), 'Nothing is recorded, so the same id can run again.');
+
+        $this->app->forgetInstance(\App\Modules\Patients\Services\PatientService::class);
+        $this->app->offsetUnset(\App\Modules\Patients\Services\PatientService::class);
+        $this->app->bind(\App\Modules\Patients\Services\PatientService::class);
+        $again = $this->push($token, [$mutation])->assertOk()->json('data.0');
+        $this->assertSame('applied', $again['status']);
+        $this->assertSame(1, DB::table('patients')->where('last_name', 'Retrycase')->count());
+    }
+
+    public function test_a_conflict_is_recorded_once_with_its_mutation_and_a_retry_adds_nothing(): void
+    {
+        $token = $this->enrol($this->nurse);
+        $enc = $this->encounter();
+        $this->as($this->doctor)->postJson("/api/v1/encounters/{$enc}/complete", ['disposition' => 'discharged'])->assertSuccessful();
+        $mutation = $this->m('vital.record', ['encounter_id' => $enc, 'pulse_bpm' => 77]);
+        $first = $this->push($token, [$mutation])->json('data.0');
+        $second = $this->push($token, [$mutation])->json('data.0');
+        $this->assertSame('conflict', $first['status']);
+        $this->assertSame('duplicate', $second['status']);
+        $this->assertSame(1, DB::table('sync_conflicts')->count());
+        $this->assertSame(1, DB::table('sync_mutations')->count());
+        $this->assertSame((int) DB::table('sync_mutations')->value('id'), (int) DB::table('sync_conflicts')->value('mutation_id'));
+    }
+
+    public function test_a_rejected_mutation_keeps_its_payload_encrypted_and_offline_readings_must_say_when(): void
+    {
+        $token = $this->enrol($this->nurse);
+        $enc = $this->encounter();
+        $res = $this->push($token, [['client_mutation_id' => (string) Str::uuid(), 'type' => 'vital.record', 'payload' => ['encounter_id' => $enc, 'pulse_bpm' => 70]]])->json('data.0');
+        $this->assertSame(['rejected', 'validation_failed'], [$res['status'], $res['code']]);
+        $stored = DB::table('sync_mutations')->first();
+        $this->assertNotNull($stored->payload);
+        $this->assertStringNotContainsString('pulse_bpm', $stored->payload);
+        $this->assertSame(70, json_decode(\Illuminate\Support\Facades\Crypt::decryptString($stored->payload), true)['pulse_bpm'], 'What the nurse measured is not lost.');
+    }
+
+    public function test_patient_and_allergy_changes_reach_every_facility_that_holds_the_patient(): void
+    {
+        $f2Nurse = $this->member($this->org, 'Nurse', [$this->f2->id]);
+        $f2Reception = $this->member($this->org, 'Receptionist', [$this->f2->id]);
+        $token1 = $this->enrol($this->nurse);
+        $token2 = $this->enrol($f2Nurse, [$this->f2->id]);
+        // The F1 patient visits F2 today.
+        $queue = $this->as($f2Reception)->postJson('/api/v1/queues', ['facility_id' => $this->f2->id, 'name' => 'OPD'])->assertCreated()->json('data.id');
+        $this->as($f2Reception)->postJson("/api/v1/queues/{$queue}/walk-in", ['patient_id' => $this->patient->id, 'reason' => 'Visit'])->assertSuccessful();
+        $c1 = $this->device($token1)->getJson('/api/v1/sync/changes?cursor=0')->json('next_cursor');
+        $c2 = $this->device($token2)->getJson('/api/v1/sync/changes?cursor=0')->json('next_cursor');
+
+        $this->as($f2Nurse)->postJson("/api/v1/patients/{$this->patient->id}/allergies", ['allergen' => 'sulfa', 'severity' => 'severe'])->assertCreated();
+        foreach ([[$token1, $c1], [$token2, $c2]] as [$tok, $cursor]) {
+            $after = collect($this->device($tok)->getJson("/api/v1/sync/changes?cursor={$cursor}")->json('data'))->where('type', 'patient')->pluck('data.allergies')->flatten(1)->pluck('allergen')->all();
+            $this->assertContains('sulfa', $after, 'A safety-critical allergy must reach every device that holds the patient.');
+        }
+    }
+
+    public function test_a_quiet_facility_device_does_not_fall_behind_the_prune_point(): void
+    {
+        $f2Nurse = $this->member($this->org, 'Nurse', [$this->f2->id]);
+        $token2 = $this->enrol($f2Nurse, [$this->f2->id]);
+        $this->as($this->reception)->postJson('/api/v1/patients', ['first_name' => 'Busy', 'last_name' => 'Facility', 'date_of_birth' => '1990-01-01', 'sex' => 'male', 'registered_facility_id' => $this->f1->id])->assertCreated();
+        $feed = $this->device($token2)->getJson('/api/v1/sync/changes?cursor=0')->assertOk()->json();
+        $this->assertSame([], $feed['data']);
+        $this->assertSame((int) DB::table('sync_changes')->max('id'), $feed['next_cursor'], 'The cursor moves past rows of other facilities.');
+        $this->assertSame((int) DB::table('sync_changes')->max('id'), $this->device($token2)->getJson('/api/v1/sync/snapshot')->json('cursor'));
+    }
+
+    public function test_the_feed_gives_a_device_only_what_its_user_may_read_online(): void
+    {
+        $token = $this->enrol($this->reception);
+        $enc = $this->encounter();
+        $this->as($this->nurse)->postJson("/api/v1/patients/{$this->patient->id}/allergies", ['allergen' => 'latex', 'severity' => 'moderate'])->assertCreated();
+        $this->as($this->nurse)->postJson("/api/v1/encounters/{$enc}/vital-signs", ['pulse_bpm' => 80])->assertCreated();
+        $types = array_column($this->device($token)->getJson('/api/v1/sync/changes?cursor=0')->json('data'), 'type');
+        $this->assertContains('patient', $types);
+        $this->assertNotContains('vital_sign', $types, 'A receptionist cannot read vitals online, so neither on a device.');
+        $this->assertNotContains('encounter', $types);
+        $cards = collect($this->device($token)->getJson('/api/v1/sync/changes?cursor=0')->json('data'))->where('type', 'patient');
+        $this->assertSame([], $cards->pluck('data.allergies')->flatten(1)->all());
+        $snap = $this->device($token)->getJson('/api/v1/sync/snapshot')->json('data');
+        $this->assertNotContains('vital_sign', array_column($snap, 'type'));
+
+        $cashier = $this->member($this->org, 'Cashier', [$this->f1->id]);
+        $this->as($cashier)->postJson('/api/v1/sync/devices', ['name' => 'X', 'platform' => 'ios', 'facility_ids' => [$this->f1->id]])->assertStatus(403);
+    }
+
+    public function test_the_snapshot_carries_what_a_device_needs_to_act_and_a_stale_device_recovers_only_by_finishing_it(): void
+    {
+        $token = $this->enrol($this->nurse);
+        $enc = $this->encounter();
+        $slot = $this->makeSlot($this->org, $this->f1, $this->membershipId($this->org, $this->doctor), CarbonImmutable::parse('2027-03-02 10:00:00', 'UTC'));
+        $appt = $this->as($this->reception)->postJson('/api/v1/appointments', ['patient_id' => $this->patient->id, 'slot_id' => $slot->id, 'reason' => 'Review'])->json('data.id');
+        $types = array_column($this->device($token)->getJson('/api/v1/sync/snapshot')->json('data'), 'type');
+        foreach (['patient', 'encounter', 'appointment'] as $needed) {
+            $this->assertContains($needed, $types, "The snapshot must include {$needed} so the device can discover the ids it needs.");
+        }
+        $this->assertNotNull($appt);
+
+        $this->travel(4)->days();
+        $this->device($token)->getJson('/api/v1/sync/changes?cursor=0')->assertStatus(409);
+        $paged = $this->device($token)->getJson('/api/v1/sync/snapshot?limit=1')->json();       // one page of a longer load does not clear staleness...
+        if ($paged['has_more']) {
+            $this->device($token)->getJson('/api/v1/sync/changes?cursor=0')->assertStatus(409);
+        }
+        $this->device($token)->getJson('/api/v1/sync/snapshot?limit=50')->assertOk();            // ...finishing it does
+        $this->device($token)->getJson('/api/v1/sync/changes?cursor=0')->assertOk();
+    }
+
+    public function test_an_owner_can_revoke_a_lost_device_after_losing_a_facility_and_managers_need_one_facility(): void
+    {
+        $roamer = $this->member($this->org, 'Nurse', [$this->f1->id, $this->f2->id]);
+        $id = $this->as($roamer)->postJson('/api/v1/sync/devices', ['name' => 'Roaming tablet', 'platform' => 'android', 'facility_ids' => [$this->f1->id, $this->f2->id]])->assertCreated()->json('data.id');
+        DB::table('user_facilities')->where('facility_id', $this->f2->id)->where('membership_id', $this->membershipId($this->org, $roamer))->delete();
+        $this->as($roamer)->postJson("/api/v1/sync/devices/{$id}/revoke", ['reason' => 'Lost on the ward round'])->assertOk()->assertJsonPath('data.status', 'revoked');
+
+        $id2 = $this->as($roamer)->postJson('/api/v1/sync/devices', ['name' => 'Second tablet', 'platform' => 'android', 'facility_ids' => [$this->f1->id]])->json('data.id');
+        $this->as($this->admin)->postJson("/api/v1/sync/devices/{$id2}/revoke", ['reason' => 'Staff member left'])->assertOk();
     }
 }

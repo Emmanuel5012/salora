@@ -140,6 +140,7 @@ class AppointmentService
     public function checkIn(Appointment $appointment, Queue $queue, User $actor, string $priority = 'normal'): QueueEntry
     {
         return DB::transaction(function () use ($appointment, $queue, $actor, $priority) {
+            $appointment = Appointment::query()->whereKey($appointment->id)->lockForUpdate()->firstOrFail();   // two devices checking in the same appointment must not both succeed
             abort_unless($queue->facility_id === $appointment->facility_id && $queue->status === 'open', 422, 'Choose an open queue at the appointment facility.');
             $this->assertTransition($appointment, 'checked_in');
             if ($this->localDate($appointment->facility_id, $appointment->starts_at) !== $this->localDate($appointment->facility_id, now())) {

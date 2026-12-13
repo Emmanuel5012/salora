@@ -201,3 +201,7 @@ No public leak or isolation hole was found. Fixed: the public "needs a prescript
 - **ADR-054 Scope fixed by the user:** vitals/observations, provisional new-patient registration, appointment check-in, read-only working set; 72 hours maximum offline; organization-owned devices; no on-premise server. Defaults chosen by me and recorded in OFFLINE_SYNCHRONIZATION.md: devices approved by someone holding `sync.devices.manage` other than the requester; at most 3 live devices per user; 30-day device tokens; feed retention 5 days; batch limit 50; 5-minute clock tolerance.
 - **ADR-055 The sync layer adds no business rules.** Each mutation type calls the existing service with the same permission checks; a device is additionally restricted to its approved facilities. Duplicate patients are never forced (`possible_duplicate` conflict); a closed encounter or an invalid check-in is a conflict for a person to review, not an error to discard.
 - **ADR-056 A stale device stays stale until it takes a new snapshot**, so merely calling the API cannot reset the offline clock.
+
+## Independent review of Phase 10 (fixed)
+
+See "Independent review of the server (fixed)" in OFFLINE_SYNCHRONIZATION.md. Key decisions: a transient failure is never recorded as a result (`retry`); only deterministic outcomes are stored; staleness ends only when a snapshot is finished; the feed has a short settling lag; a device sees no more than its user could fetch online.

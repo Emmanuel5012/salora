@@ -133,6 +133,9 @@ return [
         'max_offline_hours' => 72,          // a device silent for longer must discard local data and re-sync
         'max_clock_skew_seconds' => 300,
         'max_batch' => 50,
+        // Feed rows younger than this are not served yet: a transaction that commits late must not be skipped by a device that already read past it.
+        // (A transaction running longer than this could still be missed; none of the synchronised writes are that slow.)
+        'feed_lag_seconds' => 5,
         'max_devices_per_user' => 3,
         'token_days' => 30,
         'retain_days' => 5,                 // change-feed rows older than this are pruned (must exceed max_offline_hours)

@@ -23,6 +23,7 @@ class SyncServiceProvider extends ServiceProvider
             }
         });
         VitalSign::saved(fn ($m) => $rec()->vital($m));
+        \App\Modules\Clinical\Models\Encounter::saved(fn ($m) => $rec()->encounter($m));
         QueueEntry::saved(fn ($m) => $rec()->queueEntry($m));
         Appointment::saved(fn ($m) => $rec()->appointment($m));
     }

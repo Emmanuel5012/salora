@@ -31,6 +31,9 @@ class SyncDeviceService
         if (SyncDevice::query()->where('user_id', $user->id)->whereIn('status', ['requested', 'approved'])->count() >= $limit) {
             throw new SyncException('too_many_devices', "You can have at most {$limit} devices. Revoke one first.", 422);
         }
+        if (! \Illuminate\Support\Facades\Gate::forUser($user)->allows('patients.view')) {
+            throw new SyncException('forbidden', 'Your role cannot hold patient data on a device.', 403);
+        }
         $d = new SyncDevice(['user_id' => $user->id, 'name' => $name, 'platform' => $platform, 'facility_ids' => array_values(array_unique($facilityIds))]);
         $d->status = 'requested';
         $d->save();
@@ -89,9 +92,8 @@ class SyncDeviceService
             if ($d->status === 'revoked') {
                 throw new SyncException('invalid_state', 'This device is already revoked.', 409);
             }
-            if ($d->token_id) {
-                PersonalAccessToken::query()->whereKey($d->token_id)->delete();     // dead immediately, for everything
-            }
+            // The token stays (it can only reach the sync middleware, which now refuses it) so the device is told to wipe on its next call; the
+            // middleware deletes it after answering once. It carries no other ability, so it opens nothing meanwhile.
             $d->status = 'revoked';
             $d->revoked_by = $actor->id;
             $d->revoked_at = now();

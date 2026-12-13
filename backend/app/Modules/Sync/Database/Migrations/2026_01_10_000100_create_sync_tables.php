@@ -52,6 +52,7 @@ return new class extends Migration
             $t->string('type', 30);
             $t->string('status', 10);                                // applied|conflict|rejected
             $t->text('result');                                      // JSON: ids and codes only, no clinical content
+            $t->text('payload')->nullable();                         // encrypted: what a REJECTED mutation carried, so nothing a nurse measured is lost
             $t->timestamp('created_at')->useCurrent();
             $t->unique(['organization_id', 'device_id', 'client_mutation_id'], 'smut_unique');
         });
