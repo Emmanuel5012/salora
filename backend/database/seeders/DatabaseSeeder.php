@@ -29,7 +29,7 @@ class DatabaseSeeder extends Seeder
             Module::query()->updateOrCreate(['code' => $code], ['name' => $name, 'is_core' => $core]);
         }
 
-        $starter = ['patients', 'scheduling', 'clinical', 'laboratory', 'pharmacy', 'finance'];
+        $starter = ['patients', 'scheduling', 'clinical', 'laboratory', 'pharmacy', 'inventory', 'finance'];
         $plans = [
             ['code' => 'starter', 'name' => 'Starter', 'price_minor' => 0, 'limits' => ['facilities' => 1, 'users' => 25], 'included_modules' => $starter],
             ['code' => 'professional', 'name' => 'Professional', 'price_minor' => 0, 'limits' => ['facilities' => 5, 'users' => 200],

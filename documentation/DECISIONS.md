@@ -99,3 +99,28 @@ A separate reviewer read the Phase 3-4 code. Verified and fixed:
 - Vital-sign `recorded_at`: an explicit null no longer causes a 500; back-dating is limited to 7 days.
 
 Left as designed: **any radiologist with `radiology.report` can amend another radiologist's final report** (as with clinical notes, the reason, signer and full history are recorded). Tighten to author-or-supervisor if your governance requires it.
+
+## Phase 5 decisions (made autonomously, easy to reverse)
+
+- **ADR-024 No bundled drug-interaction data.** Interaction knowledge is licensed clinical content. The software ships none; an organization (or its pharmacy committee) loads its own rules and must record the source. An empty rule table means "no configured rule matched", never "no interaction exists". Severity handling: `contraindicated` and any allergy match need a written reason (15+ characters), `major` needs acknowledgement, `moderate`/`minor` are shown only.
+- **ADR-025 Allergy screening is by ingredient for formulary items, by name for free text.** It cannot detect drug-class cross-reactivity (an amoxicillin prescription does not match a "penicillin" allergy unless the formulary ingredient list or the recorded allergen says so). This remains a limitation until a licensed drug database is chosen.
+- **ADR-026 Verification before dispensing.** Only a pharmacist (`prescriptions.dispense`) can verify; every item must be linked to a formulary medication; an allergy recorded after verification is re-checked at dispensing.
+- **ADR-027 Controlled medicines.** A second person (different, active, pharmacy staff at the facility) must witness every supply and **confirm by typing their own password** in the same request, so a dispenser cannot name a colleague who is not there. Wrong confirmations are audited (outside the refused transaction) and throttled to 5 per 5 minutes per witness. This is password re-authentication at the dispensing terminal; a PIN or MFA-based co-sign step would be stronger and is a candidate for hardening. A national controlled-drug register format is not implemented; the witness is recorded on each dispensed line.
+- **ADR-028 Separation of duties in procurement.** Requesters cannot approve their own request, creators cannot approve their own order. The Hospital Administrator template holds both `inventory.manage` and `procurement.approve`, so two different administrators are needed.
+- **ADR-029 Starter plan includes inventory.** Pharmacy cannot operate without stock, so `inventory` moved into every plan.
+- **ADR-030 Money.** Order totals and prices are integer minor units; quantities are `decimal(14,3)` handled with bcmath. Dispensation totals are derived, not stored.
+- **Not yet built in Phase 5:** returns/reversals of dispensed medicines, patient counselling records, stock-take (cycle count) sessions, supplier price lists, barcode scanning, expiry-based automatic purchase suggestions, and the customer-facing medicine availability feed for the marketplace (Phase 8).
+
+## Independent security review of Phase 5 (fixed)
+
+A separate reviewer read the Phase 5 code. Tenant isolation and ledger integrity came back clean. Fixed:
+
+- A purchase order could consume an approved request from another facility: the request must now belong to the order's facility.
+- The controlled-medicine witness was just a membership id typed by the dispenser: the witness must now confirm with their own password (ADR-027).
+- Allergy screening keyed items by name, so two items with the same name could hide an allergy: screening is now per item.
+- A pharmacist could replace a medicine the prescriber had chosen (e.g. swap a controlled drug for a non-controlled one) while "linking" it: linking is now only allowed for unlinked items.
+- Races: cancelling a prescription vs dispensing, cancelling/approving a purchase order vs receiving goods, and two approvers deciding one request now serialise on a row lock.
+- Float and exponent quantities (`1e-5`, `0.0004`) could crash order creation or create zero-quantity lines: quantities are normalised to 3 decimals and anything under 0.001 is refused everywhere.
+- The reconcile report ignored facility scoping; over-the-counter allergy overrides were not audited; goods were valued at the receiver's claimed unit cost (now always the order price); retired stock locations and withdrawn medicines were not refused.
+- A refused dispense used to roll back its own "witness failed" audit entry; it is now written outside the transaction.
+- Two tests were flaky (random ciphertext containing short strings); they are now deterministic.

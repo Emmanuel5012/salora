@@ -1,0 +1,12 @@
+<?php
+
+namespace App\Modules\Pharmacy\Models;
+
+use App\Support\Tenancy\TenantRecord;
+
+class Dispensation extends TenantRecord
+{
+    public $timestamps = false;
+
+    protected $fillable = ['facility_id','location_id','type','prescription_id','patient_id','dispensed_by','currency'];
+}

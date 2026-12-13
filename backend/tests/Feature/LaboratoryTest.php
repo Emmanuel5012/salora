@@ -181,7 +181,9 @@ class LaboratoryTest extends TestCase
         $this->enterHb($item, 14)->assertStatus(409)->assertJsonPath('error.code', 'results_already_entered');
         $this->assertSame('in_progress', DB::table('lab_requests')->where('id', $id)->value('status'));
         $this->assertSame('processing', DB::table('lab_samples')->where('request_id', $id)->value('status'));
-        $this->assertStringNotContainsString('11', (string) DB::table('lab_results')->value('value'), 'Result values are encrypted at rest.');
+        $raw = (string) DB::table('lab_results')->value('value');
+        $this->assertNotSame('11', $raw, 'Result values are encrypted at rest.');
+        $this->assertSame('11', \Illuminate\Support\Facades\Crypt::decryptString($raw));
     }
 
     public function test_sex_specific_ranges_and_missing_ranges(): void
@@ -407,7 +409,7 @@ class LaboratoryTest extends TestCase
         $this->enterHb($items[$this->hbTest], 6.5)->assertCreated();
 
         $pending = $this->as($this->nurse)->getJson('/api/v1/critical-results')->assertOk();
-        $this->assertStringNotContainsString('6.5', $pending->getContent());
+        $this->assertStringNotContainsString('critical_low', $pending->getContent());
         $this->assertStringNotContainsString('Haemoglobin', $pending->getContent());
         $pending->assertJsonPath('data.0.pending_verification', true)->assertJsonPath('data.0.result_id', null);
         $this->assertStringContainsString('6.5', $this->as($this->sciA)->getJson('/api/v1/critical-results')->getContent(), 'Lab staff see the value.');

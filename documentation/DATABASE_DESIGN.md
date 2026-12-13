@@ -126,3 +126,13 @@ Migrations per module under `app/Modules/<Name>/Database/Migrations`. Seeders: p
 - Radiology: `imaging_services`, `imaging_requests` (indication encrypted, price/service snapshot), `imaging_studies` (unique per request; `dicom_study_uid` for PACS readiness), `imaging_files`, `imaging_reports`, and append-only `imaging_report_versions` / `imaging_report_signatures`.
 - Every table uses composite `(organization_id, ...)` foreign keys; explicit short constraint names keep MySQL's 64-character limit.
 - Deviations from the original inventory: `lab_reference_ranges` carry both normal and critical limits; `critical_result_alerts` and a `lab_result_verifications` log were added; imaging has one service per request (order several services as several requests); `diagnostic_*` marketplace tables are unchanged (Phase 8).
+
+## 10. Phase 5 as built
+
+- **Stock ledger.** `stock_movements` (auto-increment id, signed `quantity_delta`, reason, reference) is append-only at database level. `stock_balances` (one row per batch and location) is derived and updated in the same transaction. Decrements are a single `UPDATE ... WHERE quantity >= n`; a trigger (`NonNegative`) additionally rejects any negative balance. `InventoryService::reconcile()` recomputes balances from the ledger and reports disagreements.
+- Every stock row has a batch: items that are not batch-tracked share an implicit `DEFAULT` batch. `inventory_batches` carries `expiry_date`; medicines are always expiry-tracked.
+- **Medications sit on inventory items** (`medications.inventory_item_id`, unique), so stock structures are not duplicated. `medication_ingredients` (lower-case names) drive allergy and interaction matching; `medication_interactions` stores one row per alphabetical ingredient pair and is empty until the organization loads rules.
+- **Procurement documents:** purchase requests and orders are mutable while open (status, audited); goods-received notes and their lines, stock adjustments and movements are immutable. PO and GRN numbers come from `document_sequences`.
+- **Dispensing records** (`dispensations`, `dispensation_items`) and `prescription_verifications` are append-only. A dispensation has no stored total: totals are derived from line quantity x the unit-price snapshot, so billing (Phase 6) cannot disagree with what was supplied.
+- Prescriptions gained `dispensing_facility_id`; `prescription_items.medication_id` changed from an unused bigint to a ULID reference into the formulary.
+- Deviations from the original inventory: no separate `pharmacy_stock`/`medication_batches` tables (batches are inventory batches); `stock_adjustments` is its own immutable table; returns of dispensed medicines are not modelled yet.

@@ -33,7 +33,8 @@ $all = [
     'lab-tests.manage', 'lab-samples.collect', 'lab-samples.manage', 'lab-qc.manage', 'critical-results.acknowledge',
     'radiology.manage', 'radiology.report', 'imaging-services.manage', 'imaging-requests.create', 'imaging-results.view',
     // Pharmacy / inventory (Phase 5)
-    'prescriptions.dispense', 'pharmacy.manage', 'inventory.view', 'inventory.manage',
+    'prescriptions.dispense', 'pharmacy.manage', 'inventory.view', 'inventory.manage', 'inventory.adjust',
+    'procurement.manage', 'procurement.approve', 'formulary.manage',
     // Finance / insurance (Phase 6)
     'billing.view', 'billing.manage', 'payments.take', 'refunds.approve', 'finance.reports',
     'insurance.manage',
@@ -56,8 +57,9 @@ return [
             // Administrators run the hospital; they do not read clinical content.
             'clinical-notes.view', 'patient-history.view', 'diagnoses.view', 'prescriptions.view', 'lab-results.view',
             'lab-requests.create', 'lab-results.enter', 'lab-results.verify', 'lab-samples.collect', 'lab-samples.manage', 'lab-qc.manage',
+            'prescriptions.dispense', 'pharmacy.manage', 'inventory.adjust', 'procurement.manage',
             'critical-results.acknowledge', 'imaging-requests.create', 'imaging-results.view', 'radiology.manage', 'radiology.report'])),
-        'Facility Manager' => ['organization.view', 'facilities.view', 'facilities.manage', 'departments.view', 'departments.manage',
+        'Facility Manager' => ['organization.view', 'facilities.view', 'facilities.manage', 'procurement.approve', 'departments.view', 'departments.manage',
             'users.view', 'appointments.view', 'appointments.manage', 'reports.view', 'inventory.view'],
         'Medical Director' => array_merge($clinicalRead, ['organization.view', 'facilities.view', 'departments.view', 'users.view',
             'audit.view', 'audit.review_break_glass', 'reports.view', 'facilities.access_all']),
@@ -69,6 +71,7 @@ return [
         'Receptionist' => ['patients.view', 'patients.view_identifiers', 'patients.register', 'patients.update', 'appointments.view', 'appointments.manage',
             'queues.manage', 'facilities.view', 'departments.view'],
         'Pharmacist' => ['patients.view', 'prescriptions.view', 'patient-history.view', 'prescriptions.dispense', 'pharmacy.manage', 'inventory.view', 'inventory.manage',
+            'inventory.adjust', 'procurement.manage', 'formulary.manage',
             'facilities.view', 'departments.view'],
         'Laboratory Scientist' => ['patients.view', 'lab-requests.create', 'lab-results.view', 'lab-results.enter', 'lab-results.verify',
             'lab-tests.manage', 'lab-samples.collect', 'lab-samples.manage', 'lab-qc.manage', 'critical-results.acknowledge',
@@ -77,7 +80,7 @@ return [
         'Accountant' => ['billing.view', 'billing.manage', 'finance.reports', 'refunds.approve', 'reports.view', 'facilities.view'],
         'Cashier' => ['billing.view', 'payments.take', 'facilities.view'],
         'Human Resources Officer' => ['hr.manage', 'users.view', 'departments.view', 'facilities.view'],
-        'Inventory Manager' => ['inventory.view', 'inventory.manage', 'facilities.view'],
+        'Inventory Manager' => ['inventory.view', 'inventory.manage', 'inventory.adjust', 'procurement.manage', 'facilities.view'],
         'Insurance Officer' => ['insurance.manage', 'billing.view', 'patients.view', 'patients.view_identifiers', 'facilities.view'],
     ],
 

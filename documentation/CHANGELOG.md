@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Phase 5: pharmacy, inventory and procurement
+- Inventory: items, batches, locations, suppliers; stock is an append-only **ledger** (`stock_movements`) with derived balances that can never go negative (atomic conditional decrement plus a database trigger); first-expiry-first-out issuing; expired stock never issued; transfers, audited adjustments, expiry reports and write-off, reorder alerts that account for stock on order; reconcile endpoint that recomputes balances from the ledger.
+- Procurement: purchase requests -> approval -> purchase orders -> approval -> goods received notes (immutable) that create batches and receipt movements; separation of duties (nobody approves their own request or order); over-receipt refused.
+- Pharmacy: formulary on top of inventory items with ingredients; prescriptions can link to formulary medications and be routed to a dispensing pharmacy; pharmacist verification with allergy (ingredient-level) and interaction screening; overrides need a written reason; partial and full dispensing from stock with remaining-quantity control; second-person witness for controlled medicines; over-the-counter sales restricted to non-controlled, non-prescription medicines; immutable dispensing records.
+- No drug-interaction data is bundled: each organization loads its own rules (with a recorded source).
+- Allergy conflicts are now reported once per item and allergen.
+- Independent-review fixes: witness must confirm with their own password, no formulary substitution by the pharmacy, facility-matched purchase requests, row locks against approve/cancel/dispense races, quantity normalisation, order-price valuation, scoped reconcile, audited OTC overrides.
+
 ### Phase 4: laboratory and radiology
 - Laboratory: per-organization test catalogue with parameters and **laboratory-authored** sex/age reference ranges; requests (with or without an encounter), priority worklist, sample collection with accession numbers, receipt/rejection and an immutable chain of custody.
 - Result entry only against a received sample; flags from the lab's own ranges ("unflagged" when none exists); failed QC blocks entry; a second person must verify (policy switch available); corrections supersede, never overwrite; critical values raise alerts that must be acknowledged; clinicians see verified results only.

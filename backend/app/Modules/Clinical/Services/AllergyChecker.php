@@ -28,6 +28,32 @@ class AllergyChecker
         return $found;
     }
 
+    /**
+     * Same screening, but per DRUG: each prescribed drug has a label and every name it is known by (typed name, generic,
+     * brand, ingredients). A drug/allergen pair is reported once however many of its names match.
+     *
+     * @param  array<int, array{label: string, names: array<int, ?string>}>  $drugs  one entry PER prescribed item (two items may share a name)
+     * @return array<int, array{allergen: string, severity: string, medication: string}>
+     */
+    public function conflictsForDrugs(string $patientId, array $drugs): array
+    {
+        $allergies = PatientAllergy::query()->where('patient_id', $patientId)->where('status', 'active')->get();
+        $found = [];
+        foreach ($drugs as $drug) {
+            $label = $drug['label'];
+            foreach ($allergies as $allergy) {
+                foreach (array_filter(array_merge([(string) $label], $drug['names'])) as $name) {
+                    if ($this->matches($name, $allergy->allergen)) {
+                        $found[] = ['allergen' => $allergy->allergen, 'severity' => $allergy->severity, 'medication' => (string) $label];
+                        break;
+                    }
+                }
+            }
+        }
+
+        return $found;
+    }
+
     private function matches(string $medication, string $allergen): bool
     {
         $m = mb_strtolower(trim($medication));

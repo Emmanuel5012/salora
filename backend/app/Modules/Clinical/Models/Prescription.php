@@ -10,7 +10,7 @@ class Prescription extends TenantRecord
 {
     use Auditable;
 
-    protected $fillable = ['encounter_id','patient_id','prescriber_user_id','status','allergy_override_reason','cancel_reason'];
+    protected $fillable = ['encounter_id','patient_id','prescriber_user_id','status','allergy_override_reason','cancel_reason','dispensing_facility_id'];
 
 
     protected function auditClear(): ?array

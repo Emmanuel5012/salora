@@ -104,7 +104,7 @@ class NursingController extends Controller
         $item = PrescriptionItem::query()->findOrFail($itemId);
         $prescription = Prescription::query()->findOrFail($item->prescription_id);
         $this->access->encounter($request->user(), $prescription->encounter_id, 'nursing.manage', true);
-        if ($prescription->status !== 'issued') {
+        if (in_array($prescription->status, ['cancelled', 'rejected'], true)) {
             throw new ClinicalException('prescription_not_active', "A {$prescription->status} prescription cannot be administered.", 409);
         }
 

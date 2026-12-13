@@ -107,3 +107,31 @@ Modules: `patients` + `laboratory` / `radiology`. Orders can be placed from an e
 | `GET/POST /imaging-requests`, `GET /imaging-requests/{id}`, `POST .../schedule | cancel | start-study` | `clinical_indication` required; `422 pregnancy_check_required` for ionising imaging of women aged 12-55 unless `pregnancy_checked=true`. |
 | `POST /imaging-studies/{id}/complete`, `POST /imaging-studies/{id}/files`, `GET /imaging-files/{id}` | JPEG/PNG/PDF/DICOM up to 50 MB, content-sniffed, private disk. Ordering clinicians get images only after a final report. |
 | `POST /imaging-studies/{id}/report`, `POST /imaging-reports/{id}/versions | finalise | amend` | Same discipline as clinical notes: `stale_version`, `report_final`, `not_final`, author-only finalisation, amendments with a reason. |
+
+## Phase 5 endpoints (implemented)
+
+Modules: `inventory` (stock and procurement), `pharmacy` + `inventory` + `patients` (pharmacy). The starter plan now includes `inventory`.
+
+### Inventory and procurement
+
+| Endpoint | Notes |
+|---|---|
+| `GET/POST /inventory-categories`, `GET/POST /inventory-items`, `PATCH /inventory-items/{id}`, `GET/POST /stock-locations`, `GET/POST /suppliers`, `PATCH /suppliers/{id}` | Medications are created through the formulary, not here. |
+| `GET /stock`, `GET /stock-movements` | Limited to the caller's facilities. Expired stock is not listed as available unless `include_expired=1`. |
+| `GET /inventory/expiring?days=`, `GET /inventory/reorder-alerts?facility_id=`, `GET /inventory/reconcile` | Reorder alerts show on-hand (unexpired) and on-order quantities. Reconcile recomputes every balance from the ledger. |
+| `POST /stock-adjustments`, `POST /stock-transfers`, `POST /stock/write-off-expired` | Adjustments need a reason code and note and can never create negative stock (`409 insufficient_stock`). |
+| `GET/POST /purchase-requests`, `POST /purchase-requests/{id}/decision` | `403 self_approval` when the requester decides. |
+| `GET/POST /purchase-orders`, `POST /purchase-orders/{id}/approve | cancel`, `GET/POST /purchase-orders/{id}/receipts` | Receiving needs an approved order; `422 over_receipt`, `422 expiry_required`, `422 batch_expiry_mismatch`, `422 wrong_facility`, `422 location_inactive`. Goods are always valued at the order's unit cost. A purchase order may only reference an approved request of its own facility (`422 request_facility_mismatch`). |
+
+### Pharmacy
+
+| Endpoint | Notes |
+|---|---|
+| `GET/POST /medications`, `PATCH /medications/{id}`, `GET/POST /medication-categories` | Creating a medication creates its stock item. A controlled medicine must require a prescription. |
+| `GET/POST /medication-interactions` | Organization-supplied rules only; `source` is mandatory. |
+| `GET /pharmacy/prescriptions`, `GET /pharmacy/prescriptions/{id}` | Queue for the caller's pharmacy facilities; the detail view includes screening warnings. |
+| `POST /pharmacy/prescriptions/{id}/verify` | `approved`/`rejected`; `mappings` link free-text items to the formulary. `409 override_required` (allergy or contraindicated interaction), `409 acknowledgement_required` (major interaction). |
+| `POST /pharmacy/prescriptions/{id}/dispense` | Needs a verified prescription. `409 insufficient_stock`, `422 over_dispense`, `422 witness_required` / `invalid_witness` (controlled medicines need `items[].witness_membership_id` AND `items[].witness_password`), `429 witness_locked`, `409 allergy_conflict`, `422 medication_inactive`. All-or-nothing. |
+| `POST /pharmacy/sales`, `GET /pharmacy/dispensations` | Over-the-counter: `422 prescription_required` for prescription-only or controlled items. Totals are derived from the price snapshot on each dispensed line. |
+
+Prescriptions now accept `items[].medication_id` and `dispensing_facility_id`; statuses are `issued`, `verified`, `rejected`, `completed`, `cancelled`.

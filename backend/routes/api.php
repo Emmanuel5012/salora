@@ -10,7 +10,11 @@ use App\Http\Controllers\Api\V1\OrganizationController;
 use App\Http\Controllers\Api\V1\Platform\PlatformOrganizationController;
 use App\Http\Controllers\Api\V1\AppointmentController;
 use App\Http\Controllers\Api\V1\ClinicalNoteController;
+use App\Http\Controllers\Api\V1\FormularyController;
 use App\Http\Controllers\Api\V1\ImagingController;
+use App\Http\Controllers\Api\V1\InventoryController;
+use App\Http\Controllers\Api\V1\PharmacyController;
+use App\Http\Controllers\Api\V1\ProcurementController;
 use App\Http\Controllers\Api\V1\LabCatalogueController;
 use App\Http\Controllers\Api\V1\LabRequestController;
 use App\Http\Controllers\Api\V1\DiagnosisController;
@@ -221,6 +225,58 @@ Route::prefix('v1')->group(function () {
                     Route::post('imaging-reports/{id}/versions', [ImagingController::class, 'reviseReport']);
                     Route::post('imaging-reports/{id}/finalise', [ImagingController::class, 'finaliseReport']);
                     Route::post('imaging-reports/{id}/amend', [ImagingController::class, 'amendReport']);
+                });
+
+
+                // ---- Phase 5a: inventory and procurement (module: inventory) ----
+                Route::middleware('module:inventory')->group(function () {
+                    Route::get('inventory-categories', [InventoryController::class, 'categories']);
+                    Route::post('inventory-categories', [InventoryController::class, 'createCategory']);
+                    Route::get('inventory-items', [InventoryController::class, 'items']);
+                    Route::post('inventory-items', [InventoryController::class, 'createItem']);
+                    Route::patch('inventory-items/{id}', [InventoryController::class, 'updateItem']);
+                    Route::get('stock-locations', [InventoryController::class, 'locations']);
+                    Route::post('stock-locations', [InventoryController::class, 'createLocation']);
+                    Route::get('suppliers', [InventoryController::class, 'suppliers']);
+                    Route::post('suppliers', [InventoryController::class, 'createSupplier']);
+                    Route::patch('suppliers/{id}', [InventoryController::class, 'updateSupplier']);
+
+                    Route::get('stock', [InventoryController::class, 'stock']);
+                    Route::get('stock-movements', [InventoryController::class, 'movements']);
+                    Route::get('inventory/expiring', [InventoryController::class, 'expiring']);
+                    Route::get('inventory/reorder-alerts', [InventoryController::class, 'reorderAlerts']);
+                    Route::get('inventory/reconcile', [InventoryController::class, 'reconcile']);
+                    Route::post('stock-adjustments', [InventoryController::class, 'adjust']);
+                    Route::post('stock-transfers', [InventoryController::class, 'transfer']);
+                    Route::post('stock/write-off-expired', [InventoryController::class, 'writeOffExpired']);
+
+                    Route::get('purchase-requests', [ProcurementController::class, 'requests']);
+                    Route::post('purchase-requests', [ProcurementController::class, 'createRequest']);
+                    Route::post('purchase-requests/{id}/decision', [ProcurementController::class, 'decideRequest']);
+                    Route::get('purchase-orders', [ProcurementController::class, 'orders']);
+                    Route::post('purchase-orders', [ProcurementController::class, 'createOrder']);
+                    Route::post('purchase-orders/{id}/approve', [ProcurementController::class, 'approveOrder']);
+                    Route::post('purchase-orders/{id}/cancel', [ProcurementController::class, 'cancelOrder']);
+                    Route::post('purchase-orders/{id}/receipts', [ProcurementController::class, 'receive']);
+                    Route::get('purchase-orders/{id}/receipts', [ProcurementController::class, 'receipts']);
+                });
+
+                // ---- Phase 5b: pharmacy (modules: patients + pharmacy + inventory) ----
+                Route::middleware(['module:patients', 'module:pharmacy', 'module:inventory'])->group(function () {
+                    Route::get('medication-categories', [FormularyController::class, 'categories']);
+                    Route::post('medication-categories', [FormularyController::class, 'createCategory']);
+                    Route::get('medications', [FormularyController::class, 'medications']);
+                    Route::post('medications', [FormularyController::class, 'createMedication']);
+                    Route::patch('medications/{id}', [FormularyController::class, 'updateMedication']);
+                    Route::get('medication-interactions', [FormularyController::class, 'interactions']);
+                    Route::post('medication-interactions', [FormularyController::class, 'createInteraction']);
+
+                    Route::get('pharmacy/prescriptions', [PharmacyController::class, 'queue']);
+                    Route::get('pharmacy/prescriptions/{id}', [PharmacyController::class, 'show']);
+                    Route::post('pharmacy/prescriptions/{id}/verify', [PharmacyController::class, 'verify']);
+                    Route::post('pharmacy/prescriptions/{id}/dispense', [PharmacyController::class, 'dispense']);
+                    Route::post('pharmacy/sales', [PharmacyController::class, 'sell']);
+                    Route::get('pharmacy/dispensations', [PharmacyController::class, 'dispensations']);
                 });
 
                 Route::get('audit-logs', [AuditLogController::class, 'index']);

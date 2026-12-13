@@ -33,6 +33,7 @@ class PrescriptionController extends Controller
         $data = $request->validate([
             'items' => ['required', 'array', 'min:1', 'max:20'],
             'items.*.medication_name' => ['required', 'string', 'max:255'],
+            'items.*.medication_id' => ['nullable', Rule::exists('medications', 'id')->where('organization_id', $this->tenant->id())->where('is_active', true)],
             'items.*.dose' => ['required', 'string', 'max:100'],
             'items.*.route' => ['required', Rule::in(self::ROUTES)],
             'items.*.frequency' => ['required', 'string', 'max:100'],
@@ -40,8 +41,9 @@ class PrescriptionController extends Controller
             'items.*.quantity' => ['nullable', 'numeric', 'gt:0', 'max:100000'],
             'items.*.instructions' => ['nullable', 'string', 'max:500'],
             'allergy_override_reason' => ['nullable', 'string', 'max:1000'],
+            'dispensing_facility_id' => ['nullable', Rule::exists('facilities', 'id')->where('organization_id', $this->tenant->id())],
         ]);
-        $prescription = $this->prescriptions->issue($encounter, $data['items'], $request->user(), $data['allergy_override_reason'] ?? null);
+        $prescription = $this->prescriptions->issue($encounter, $data['items'], $request->user(), $data['allergy_override_reason'] ?? null, $data['dispensing_facility_id'] ?? null);
 
         return response()->json(['data' => $prescription->load('items')], 201);
     }
