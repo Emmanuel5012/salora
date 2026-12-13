@@ -87,6 +87,77 @@ class SyncService {
     return item;
   }
 
+  /// Checks a new-patient form the way the server will, so mistakes are caught while the person is still with the patient.
+  /// Returns a plain-words problem, or null when it is fine.
+  static String? checkRegistration({required String firstName, required String lastName, required String dateOfBirth, required String sex, DateTime? now}) {
+    if (firstName.trim().isEmpty) return 'Enter the first name.';
+    if (lastName.trim().isEmpty) return 'Enter the last name.';
+    final dob = DateTime.tryParse(dateOfBirth.trim());
+    if (dob == null || dateOfBirth.trim().length != 10) return 'Enter the date of birth as year-month-day, for example 1990-04-23.';
+    if (dob.isAfter(now ?? DateTime.now())) return 'The date of birth cannot be in the future.';
+    if (dob.year < 1900) return 'Check the date of birth: it is before 1900.';
+    if (!const ['male', 'female', 'other', 'unknown'].contains(sex)) return 'Choose male, female, other or unknown.';
+    return null;
+  }
+
+  /// Saves a new patient on the device. The server gives the MRN only when it accepts the registration, and it never creates a patient that
+  /// looks like an existing one without a person deciding: that case comes back as something needing attention.
+  Future<OutboxItem> enqueueRegistration({required String facilityId, required String firstName, String? middleName, required String lastName, required String dateOfBirth, required String sex, String? phone}) async {
+    final problem = checkRegistration(firstName: firstName, lastName: lastName, dateOfBirth: dateOfBirth, sex: sex, now: _clock());
+    if (problem != null) throw ArgumentError(problem);
+    final f = firstName.trim(), l = lastName.trim(), dob = dateOfBirth.trim();
+    final waiting = _d.outbox.any((o) => o.type == 'patient.register' && o.status == 'pending' && '${o.payload['first_name']}'.toLowerCase() == f.toLowerCase() && '${o.payload['last_name']}'.toLowerCase() == l.toLowerCase() && o.payload['date_of_birth'] == dob);
+    if (waiting) throw StateError('$f $l is already waiting to be registered on this phone.');
+    final item = OutboxItem(
+      id: uuid4(),
+      type: 'patient.register',
+      payload: {
+        'first_name': f,
+        if (middleName != null && middleName.trim().isNotEmpty) 'middle_name': middleName.trim(),
+        'last_name': l,
+        'date_of_birth': dob,
+        'sex': sex,
+        if (phone != null && phone.trim().isNotEmpty) 'phone': phone.trim(),
+        'registered_facility_id': facilityId,
+      },
+      createdAt: _clock().toUtc(),
+      patientName: '$f $l',
+    );
+    return _enqueue(item);
+  }
+
+  /// Saves "this appointment arrived" on the device. The queue must be one at the appointment's facility; the server checks that again.
+  Future<OutboxItem> enqueueCheckIn({required String appointmentId, required String queueId, String priority = 'normal'}) async {
+    final appt = _d.appointments[appointmentId];
+    final queue = _d.queues[queueId];
+    if (appt == null) throw StateError('That appointment is no longer on this phone.');
+    if (queue == null || queue['facility_id'] != appt['facility_id']) throw StateError('Choose a queue at the appointment\'s facility.');
+    if (_d.outbox.any((o) => o.type == 'appointment.check_in' && o.status == 'pending' && o.payload['appointment_id'] == appointmentId)) {
+      throw StateError('This check-in is already waiting to be sent.');
+    }
+    final patient = _d.patients['${appt['patient_id']}'];
+    final item = OutboxItem(
+      id: uuid4(),
+      type: 'appointment.check_in',
+      payload: {'appointment_id': appointmentId, 'queue_id': queueId, 'priority': const ['normal', 'urgent', 'emergency'].contains(priority) ? priority : 'normal'},
+      createdAt: _clock().toUtc(),
+      patientId: '${appt['patient_id']}',
+      patientName: patient == null ? null : '${patient['first_name'] ?? ''} ${patient['last_name'] ?? ''}'.trim(),
+    );
+    return _enqueue(item);
+  }
+
+  Future<OutboxItem> _enqueue(OutboxItem item) async {
+    store.data.outbox.add(item);
+    try {
+      await store.save();
+    } catch (_) {
+      store.data.outbox.remove(item);
+      rethrow;
+    }
+    return item;
+  }
+
   Future<SyncReport> sync() async {
     _gen = store.generation;
     final report = SyncReport();
@@ -149,6 +220,7 @@ class SyncService {
           case 'applied':
           case 'duplicate':
             _d.outbox.remove(o);          // the server has it (a duplicate means an earlier try got through)
+            _remember(o, r['status'] == 'duplicate' ? Map<String, dynamic>.from((r['original'] as Map?) ?? const {}) : r);
             report.sent++;
             progressed = true;
           case 'conflict':
@@ -175,8 +247,18 @@ class SyncService {
     }
   }
 
-  // ---------------------------------------------------------------- pull
+  /// Keeps what the server answered when it is something the person needs (an MRN, a queue ticket).
+  void _remember(OutboxItem o, Map<String, dynamic> r) {
+    final who = o.patientName ?? 'Patient';
+    final text = switch (o.type) {
+      'patient.register' => r['mrn'] == null ? null : 'Registered $who: MRN ${r['mrn']}',
+      'appointment.check_in' => r['ticket_number'] == null ? null : 'Checked in $who: queue ticket ${r['ticket_number']}',
+      _ => null,
+    };
+    if (text != null) _d.results.add(OfflineResult(at: _clock().toUtc(), text: text));
+  }
 
+  // ---------------------------------------------------------------- pull
   Future<void> _pull(SyncReport report) async {
     try {
       while (true) {
@@ -219,6 +301,7 @@ class SyncService {
       'encounter' => d.encounters,
       'appointment' => d.appointments,
       'queue_entry' => d.queueEntries,
+      'queue' => d.queues,
       'vital_sign' => d.vitals,
       _ => null,
     };
@@ -261,6 +344,7 @@ class SyncService {
     fresh
       ..cursor = cursor
       ..outbox = _d.outbox                   // unsent readings survive a reload
+      ..results = _d.results
       ..clockHighWater = _d.clockHighWater
       ..lastSyncAt = _clock().toUtc();
     final hw = fresh.clockHighWater;

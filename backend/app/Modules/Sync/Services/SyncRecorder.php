@@ -6,6 +6,7 @@ use App\Modules\Clinical\Models\Encounter;
 use App\Modules\Clinical\Models\VitalSign;
 use App\Modules\Patients\Models\Patient;
 use App\Modules\Scheduling\Models\Appointment;
+use App\Modules\Scheduling\Models\Queue;
 use App\Modules\Scheduling\Models\QueueEntry;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\Crypt;
@@ -70,6 +71,16 @@ class SyncRecorder
             'ticket_number' => $e->ticket_number, 'priority' => $e->priority, 'status' => $e->status];
     }
 
+    /** A queue is what an offline check-in must name; only its identity and state go to the device. */
+    public function queuePayload(Queue $q): array
+    {
+        // On creation the model does not yet hold the status the database defaults (it is only set when the row is read back), so a payload
+        // built from the in-memory model would say "no status" and a device would treat the queue as closed. Read it from the row.
+        $status = $q->status ?? DB::table('queues')->where('organization_id', $q->organization_id)->where('id', $q->id)->value('status') ?? 'open';
+
+        return ['id' => $q->id, 'facility_id' => $q->facility_id, 'name' => $q->name, 'status' => $status];
+    }
+
     public function appointmentPayload(Appointment $a): array
     {
         return ['id' => $a->id, 'patient_id' => $a->patient_id, 'facility_id' => $a->facility_id, 'type' => $a->type, 'status' => $a->status,
@@ -129,6 +140,14 @@ class SyncRecorder
         if ($p = Patient::query()->find($e->patient_id)) {
             $this->patient($p, $facilityId);
         }
+    }
+
+    public function queue(Queue $q): void
+    {
+        if (! $this->enabled()) {
+            return;
+        }
+        $this->write($q->facility_id, 'queue', $q->id, $this->queuePayload($q));
     }
 
     public function appointment(Appointment $a): void

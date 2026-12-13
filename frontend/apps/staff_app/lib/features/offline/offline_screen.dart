@@ -6,6 +6,8 @@ import 'package:provider/provider.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
 import '../../offline/offline_manager.dart';
+import 'offline_appointments.dart';
+import 'offline_register_screen.dart';
 import 'offline_vitals_screen.dart';
 import 'outbox_screen.dart';
 
@@ -115,8 +117,8 @@ class _SetUpState extends State<_SetUp> {
       children: [
         const Text('Work without a connection', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
         const SizedBox(height: 8),
-        const Text('This keeps today\'s patients for ONE facility on this phone, encrypted and behind a PIN, so you can record vital signs when the network is down. '
-            'Readings are sent when you are online again. Patient data is erased if the phone is removed by an administrator, after too many wrong PINs, '
+        const Text('This keeps today\'s patients for ONE facility on this phone, encrypted and behind a PIN, so you can record vital signs, register new patients and check in appointments when the network is down. '
+            'What you save is sent when you are online again. Patient data is erased if the phone is removed by an administrator, after too many wrong PINs, '
             'when you sign out, or if it stays offline for more than 3 days.'),
         const SizedBox(height: 16),
         if (_error != null) ErrorBanner(_error!),
@@ -281,6 +283,7 @@ class _Ready extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final patients = manager.data.patients.values.toList()..sort((a, b) => '${a['last_name']}${a['first_name']}'.compareTo('${b['last_name']}${b['first_name']}'));
+    final registering = [for (final o in manager.data.outbox) if (o.type == 'patient.register' && o.status == 'pending') o];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -293,7 +296,7 @@ class _Ready extends StatelessWidget {
                 Text('Last synced: ${_when(manager.data.lastSyncAt)}'),
                 Text('Usable until: ${_when(manager.validUntil)}'),
                 const SizedBox(height: 4),
-                Text('${manager.unsentCount} reading(s) waiting to be sent'),
+                Text('${manager.unsentCount} item(s) waiting to be sent'),
                 if (manager.needsAttentionCount > 0) Text('${manager.needsAttentionCount} need your attention', style: TextStyle(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.w600)),
               ],
             ),
@@ -310,6 +313,42 @@ class _Ready extends StatelessWidget {
             padding: const EdgeInsets.only(top: 8),
             child: Text(manager.lastReport!.offline ? 'No connection: nothing was lost, it will be sent when you are online.' : (manager.lastReport!.problem ?? ''), style: const TextStyle(fontStyle: FontStyle.italic)),
           ),
+        if (manager.session.can('patients.register'))
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: OutlinedButton.icon(
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => OfflineRegisterScreen(manager: manager))),
+              icon: const Icon(Icons.person_add_alt_1_outlined),
+              label: const Text('Register new patient'),
+            ),
+          ),
+        if (manager.data.results.isNotEmpty)
+          Card(
+            margin: const EdgeInsets.only(top: 12),
+            color: Theme.of(context).colorScheme.primaryContainer,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Done (last 24 hours)', style: TextStyle(fontWeight: FontWeight.w600)),
+                  for (final r in manager.data.results.reversed.take(8)) Text('• ${r.text}'),
+                ],
+              ),
+            ),
+          ),
+        if (registering.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Text('Waiting to be registered (${registering.length})', style: Theme.of(context).textTheme.titleMedium),
+          for (final o in registering)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.person_add_alt_1_outlined),
+              title: Text(o.patientName ?? 'New patient'),
+              subtitle: Text('Born ${o.payload['date_of_birth']} · no MRN yet'),
+            ),
+        ],
+        OfflineAppointments(manager: manager),
         const SizedBox(height: 16),
         Text('Patients on this phone (${patients.length})', style: Theme.of(context).textTheme.titleMedium),
         if (patients.isEmpty) const Padding(padding: EdgeInsets.only(top: 8), child: Text('Nobody is on today\'s list for this facility yet.')),
@@ -318,8 +357,9 @@ class _Ready extends StatelessWidget {
             contentPadding: EdgeInsets.zero,
             title: Text('${p['first_name']} ${p['last_name']}'),
             subtitle: Text('${p['mrn']}${(p['allergies'] as List?)?.isNotEmpty == true ? ' · ALLERGIES: ${(p['allergies'] as List).map((a) => a['allergen']).join(', ')}' : ''}'),
-            trailing: const Icon(Icons.monitor_heart_outlined),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => OfflineVitalsScreen(manager: manager, patientId: p['id'] as String))),
+            // Only people who may record vital signs get the vitals screen; the server refuses anyone else's readings anyway.
+            trailing: manager.session.can('vitals.record') ? const Icon(Icons.monitor_heart_outlined) : null,
+            onTap: manager.session.can('vitals.record') ? () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => OfflineVitalsScreen(manager: manager, patientId: p['id'] as String))) : null,
           ),
         const SizedBox(height: 16),
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [

@@ -17,7 +17,7 @@ Future<void> show(WidgetTester t, OfflineRig o) async {
 }
 
 Future<OfflineRig> readyRig() async {
-  final o = await signedInOfflineRig();
+  final o = await signedInOfflineRig(permissions: const ['patients.view', 'vitals.record']);
   o.rig.server.routes['GET facilities'] = (r) => json({'data': [{'id': 'f1', 'name': 'Main Hospital'}]});
   await o.manager.init();
   await o.manager.requestDevice(name: 'Ward phone', facilityId: 'f1');
@@ -80,10 +80,10 @@ void main() {
 
     await t.pageBack();
     await t.pumpAndSettle();
-    expect(find.text('1 reading(s) waiting to be sent'), findsOneWidget);
+    expect(find.text('1 item(s) waiting to be sent'), findsOneWidget);
     await t.tap(find.text('Sync now'));
     await t.pumpAndSettle();
-    expect(find.text('0 reading(s) waiting to be sent'), findsOneWidget);
+    expect(find.text('0 item(s) waiting to be sent'), findsOneWidget);
   });
 
   testWidgets('a patient with no open visit on the phone cannot take a reading, and says why', (t) async {

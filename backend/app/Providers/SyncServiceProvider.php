@@ -6,6 +6,7 @@ use App\Modules\Clinical\Models\VitalSign;
 use App\Modules\Patients\Models\Patient;
 use App\Modules\Patients\Models\PatientAllergy;
 use App\Modules\Scheduling\Models\Appointment;
+use App\Modules\Scheduling\Models\Queue;
 use App\Modules\Scheduling\Models\QueueEntry;
 use App\Modules\Sync\Services\SyncRecorder;
 use Illuminate\Support\ServiceProvider;
@@ -25,6 +26,7 @@ class SyncServiceProvider extends ServiceProvider
         VitalSign::saved(fn ($m) => $rec()->vital($m));
         \App\Modules\Clinical\Models\Encounter::saved(fn ($m) => $rec()->encounter($m));
         QueueEntry::saved(fn ($m) => $rec()->queueEntry($m));
+        Queue::saved(fn ($m) => $rec()->queue($m));
         Appointment::saved(fn ($m) => $rec()->appointment($m));
     }
 }

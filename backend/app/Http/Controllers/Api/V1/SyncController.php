@@ -85,7 +85,7 @@ class SyncController extends Controller
             'patient' => Gate::allows('patients.view'),
             'vital_sign' => Gate::allows('clinical-notes.view'),
             'encounter' => Gate::any(['encounters.manage', 'clinical-notes.view']),
-            'queue_entry', 'appointment' => Gate::any(['queues.manage', 'appointments.view', 'appointments.manage']),
+            'queue_entry', 'queue', 'appointment' => Gate::any(['queues.manage', 'appointments.view', 'appointments.manage']),
             default => false,
         };
     }
@@ -168,6 +168,12 @@ class SyncController extends Controller
                 $items[] = ['type' => $type, 'data' => $d];
             }
         };
+        // The queues of the device's facilities travel once, with the first page: an offline check-in has to name one.
+        if (! ($in['after'] ?? null)) {
+            foreach (\App\Modules\Scheduling\Models\Queue::query()->whereIn('facility_id', $facilities)->orderBy('id')->get() as $q) {
+                $add('queue', $rec->queuePayload($q));
+            }
+        }
         foreach (\App\Modules\Patients\Models\Patient::query()->whereIn('id', $page)->orderBy('id')->get() as $p) {
             $add('patient', $rec->patientPayload($p));
             foreach (\App\Modules\Clinical\Models\Encounter::query()->where('patient_id', $p->id)->where('status', 'open')->whereIn('facility_id', $facilities)->get() as $e) {

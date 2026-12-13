@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Offline registration and check-in
+- Staff app: register a new patient and check in a booked appointment without a connection; the MRN and queue ticket are shown after the next sync; lookalike patients are never forced. Front-desk staff can now see the Offline tile. 138 app tests, a live test against the real API, and 25 sync tests on the backend.
+- Backend: queues of a device's facilities travel in the snapshot and change feed. Fixed: a newly created queue reached phones with no status, so they dropped it.
+
 ### Flutter staff app: Phones screen for administrators
 - Administrators with `sync.devices.manage` can approve, decline or remove phones (with a recorded reason) from a Phones screen, replacing the API-only step. 113 app tests (9 new). Checked against the real API, which caught one wrong field name.
 

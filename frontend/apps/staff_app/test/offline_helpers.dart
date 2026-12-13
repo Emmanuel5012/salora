@@ -10,15 +10,21 @@ Map<String, dynamic> patientJson(String id, String first, String last) => {'id':
 
 Map<String, dynamic> encounterJson(String id, String patientId) => {'id': id, 'patient_id': patientId, 'facility_id': 'f1', 'type': 'outpatient', 'status': 'open', 'started_at': '2027-03-02T07:00:00Z'};
 
+Map<String, dynamic> queueJson(String id, String name, {String facility = 'f1', String status = 'open'}) => {'id': id, 'facility_id': facility, 'name': name, 'status': status};
+
+Map<String, dynamic> appointmentJson(String id, String patientId, {String status = 'confirmed', String startsAt = '2027-03-02T09:00:00Z', String facility = 'f1'}) =>
+    {'id': id, 'patient_id': patientId, 'facility_id': facility, 'type': 'consultation', 'status': status, 'starts_at': startsAt, 'ends_at': '2027-03-02T09:30:00Z', 'checked_in_at': null};
+
 /// A server that holds a working set and answers the sync routes the way the real one does.
-void installSyncRoutes(FakeServer s, {List<Map<String, dynamic>>? snapshotItems, int cursor = 10, void Function(Map<String, dynamic> body)? onPush}) {
+/// [answer] lets a test decide what the server says to one mutation (default: applied).
+void installSyncRoutes(FakeServer s, {List<Map<String, dynamic>>? snapshotItems, int cursor = 10, void Function(Map<String, dynamic> body)? onPush, Map<String, dynamic> Function(Map<String, dynamic> mutation)? answer}) {
   final items = snapshotItems ?? [{'type': 'patient', 'data': patientJson('p1', 'Ada', 'Okafor')}, {'type': 'encounter', 'data': encounterJson('e1', 'p1')}];
   s.routes['GET sync/snapshot'] = (r) => json({'data': items, 'cursor': cursor, 'next_after': null, 'has_more': false});
   s.routes['GET sync/changes'] = (r) => json({'data': [], 'next_cursor': cursor, 'has_more': false});
   s.routes['POST sync/mutations'] = (r) {
     final body = jsonDecodeMap(r.body);
     onPush?.call(body);
-    return json({'data': [for (final m in body['mutations'] as List) {'client_mutation_id': m['client_mutation_id'], 'status': 'applied', 'vital_sign_id': 'v-${m['client_mutation_id']}'}]});
+    return json({'data': [for (final m in (body['mutations'] as List).cast<Map<String, dynamic>>()) answer != null ? {'client_mutation_id': m['client_mutation_id'], ...answer(m)} : {'client_mutation_id': m['client_mutation_id'], 'status': 'applied', 'vital_sign_id': 'v-${m['client_mutation_id']}'}]});
   };
 }
 
@@ -50,11 +56,11 @@ class OfflineRig {
 }
 
 /// A rig whose user is signed in (ada@example.test, Grace Hospital) and whose server supports device enrolment.
-Future<OfflineRig> signedInOfflineRig({bool supported = true, DateTime? now}) async {
+Future<OfflineRig> signedInOfflineRig({bool supported = true, DateTime? now, List<String>? permissions}) async {
   final o = OfflineRig(supported: supported, now: now);
   final s = o.rig.server;
   s.routes['POST auth/login'] = (r) => json({'data': {'token': 't', 'token_type': 'Bearer', 'requires_mfa': false}});
-  s.routes['GET auth/me'] = (r) => json(me());
+  s.routes['GET auth/me'] = (r) => json(permissions == null ? me() : me(memberships: [{'organization_id': 'org1', 'organization_name': 'Grace Hospital', 'status': 'active', 'roles': ['Nurse'], 'permissions': permissions}]));
   s.routes['POST auth/logout'] = (r) => json({'data': {'message': 'Logged out.'}});
   s.routes['POST sync/devices'] = (r) => json({'data': {'id': 'd1', 'status': 'requested'}}, 201);
   s.routes['GET sync/my-devices'] = (r) => json({'data': [{'id': 'd1', 'status': o.deviceStatus}]});

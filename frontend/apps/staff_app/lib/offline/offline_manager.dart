@@ -48,6 +48,7 @@ class OfflineManager extends ChangeNotifier {
   final DateTime Function() _clock;
 
   static const _credsKey = 'salora.sync.credentials';
+  static const _pendingFacilityKey = 'salora.sync.pending_facility';
   static const _pendingKey = 'salora.sync.pending_device';
   static const _countKey = 'salora.offline.outbox_count';
 
@@ -128,6 +129,7 @@ class OfflineManager extends ChangeNotifier {
     await _guard(() async {
       final res = await session.api.post('sync/devices', body: {'name': name, 'platform': defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android', 'facility_ids': [facilityId]});
       await secrets.write(_pendingKey, (res['data'] as Map<String, dynamic>)['id'] as String);
+      await secrets.write(_pendingFacilityKey, facilityId);
       message = 'Requested. Ask your administrator to approve this device, then check again.';
       _set(OfflineState.awaitingApproval);
     });
@@ -152,9 +154,10 @@ class OfflineManager extends ChangeNotifier {
       }
       final res = await session.api.post('sync/devices/$id/token');
       final token = (res['data'] as Map<String, dynamic>)['token'] as String;
-      _creds = {'token': token, 'organization_id': session.current!.organizationId, 'device_id': id, 'user_email': session.userEmail ?? ''};
+      _creds = {'token': token, 'organization_id': session.current!.organizationId, 'device_id': id, 'user_email': session.userEmail ?? '', 'facility_id': await secrets.read(_pendingFacilityKey) ?? ''};
       await secrets.write(_credsKey, jsonEncode(_creds));
       await secrets.delete(_pendingKey);
+      await secrets.delete(_pendingFacilityKey);
       message = 'Approved. Choose a PIN to protect patient data on this phone.';
       _set(OfflineState.needsPin);
     });
@@ -244,8 +247,8 @@ class OfflineManager extends ChangeNotifier {
     return report;
   }
 
-  /// Saves a reading on the device. Refused unless the data is unlocked, current and the phone's clock is believable.
-  Future<void> recordVital({required String patientId, required String encounterId, required Map<String, Object?> values, String? notes}) async {
+  /// Every action on the device's data needs it unlocked, current, and the phone's clock believable.
+  void _requireUsable() {
     if (state != OfflineState.ready) throw StateError('Offline data is not available.');
     if (expired) {
       checkExpiry();
@@ -253,12 +256,48 @@ class OfflineManager extends ChangeNotifier {
     }
     final now = _clock().toUtc();
     if (data.clockHighWater == null || now.isAfter(data.clockHighWater!)) data.clockHighWater = now;
-    final service = SyncService(api: deviceApi('', ''), store: store, clock: _clock);
-    await service.enqueueVital(patientId: patientId, encounterId: encounterId, values: values, notes: notes);
+  }
+
+  SyncService get _service => SyncService(api: deviceApi('', ''), store: store, clock: _clock);
+
+  /// The facility this phone was approved for (one facility per phone). Phones set up before this was remembered work it out from the
+  /// data they hold, when that is unambiguous.
+  String? get facilityId {
+    final saved = _creds?['facility_id'];
+    if (saved != null && saved.isNotEmpty) return saved;
+    final seen = <String>{
+      for (final q in data.queues.values) '${q['facility_id']}',
+      for (final e in data.encounters.values) '${e['facility_id']}',
+      for (final a in data.appointments.values) '${a['facility_id']}',
+    }..remove('null');
+    return seen.length == 1 ? seen.first : null;
+  }
+
+  /// Saves a reading on the device. Refused unless the data is unlocked, current and the phone's clock is believable.
+  Future<void> recordVital({required String patientId, required String encounterId, required Map<String, Object?> values, String? notes}) async {
+    _requireUsable();
+    await _service.enqueueVital(patientId: patientId, encounterId: encounterId, values: values, notes: notes);
     await _remember();
     notifyListeners();
   }
 
+  /// Saves a new patient on the device; the MRN is given by the server when it accepts the registration.
+  Future<void> registerPatient({required String firstName, String? middleName, required String lastName, required String dateOfBirth, required String sex, String? phone}) async {
+    _requireUsable();
+    final facility = facilityId;
+    if (facility == null) throw StateError('This phone does not know its facility yet. Sync once while online, then try again.');
+    await _service.enqueueRegistration(facilityId: facility, firstName: firstName, middleName: middleName, lastName: lastName, dateOfBirth: dateOfBirth, sex: sex, phone: phone);
+    await _remember();
+    notifyListeners();
+  }
+
+  /// Saves "this appointment arrived" on the device.
+  Future<void> checkIn({required String appointmentId, required String queueId, String priority = 'normal'}) async {
+    _requireUsable();
+    await _service.enqueueCheckIn(appointmentId: appointmentId, queueId: queueId, priority: priority);
+    await _remember();
+    notifyListeners();
+  }
   Future<void> dismissOutboxItem(String id) async {
     if (state != OfflineState.ready) return;           // never write while locked: the in-memory data is empty then
     store.data.outbox.removeWhere((o) => o.id == id && o.status != 'pending');
@@ -291,6 +330,7 @@ class OfflineManager extends ChangeNotifier {
     await pin.clear();
     await secrets.delete(_credsKey);
     await secrets.delete(_pendingKey);
+    await secrets.delete(_pendingFacilityKey);
     await secrets.delete(_countKey);
     _creds = null;
     _knownOutbox = 0;

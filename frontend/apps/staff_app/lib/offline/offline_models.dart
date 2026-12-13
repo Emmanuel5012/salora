@@ -27,6 +27,19 @@ class OutboxItem {
   Map<String, dynamic> toJson() => {'id': id, 'type': type, 'payload': payload, 'created_at': createdAt.toUtc().toIso8601String(), 'status': status, 'reason': reason, 'patient_name': patientName, 'patient_id': patientId, 'attempts': attempts};
 }
 
+/// What the server answered for something this phone sent ("Registered ... MRN ...", "Checked in ... ticket 7"): the person needs the
+/// number, and the item has left the outbox. Kept for a day, then dropped.
+class OfflineResult {
+  OfflineResult({required this.at, required this.text});
+
+  factory OfflineResult.fromJson(Map<String, dynamic> j) => OfflineResult(at: DateTime.parse(j['at'] as String), text: (j['text'] ?? '') as String);
+
+  final DateTime at;
+  final String text;
+
+  Map<String, dynamic> toJson() => {'at': at.toUtc().toIso8601String(), 'text': text};
+}
+
 /// Everything held on the device for offline work. Kept deliberately small: the server only sends the working set for today, and
 /// [prune] drops whatever is no longer part of it.
 class OfflineData {
@@ -42,7 +55,9 @@ class OfflineData {
       ..encounters = m('encounters')
       ..appointments = m('appointments')
       ..queueEntries = m('queue_entries')
+      ..queues = m('queues')
       ..vitals = m('vitals')
+      ..results = [for (final r in (j['results'] as List? ?? const [])) OfflineResult.fromJson(Map<String, dynamic>.from(r as Map))]
       ..outbox = [for (final o in (j['outbox'] as List? ?? const [])) OutboxItem.fromJson(Map<String, dynamic>.from(o as Map))];
   }
 
@@ -57,8 +72,10 @@ class OfflineData {
   Map<String, Map<String, dynamic>> encounters = {};
   Map<String, Map<String, dynamic>> appointments = {};
   Map<String, Map<String, dynamic>> queueEntries = {};
+  Map<String, Map<String, dynamic>> queues = {};
   Map<String, Map<String, dynamic>> vitals = {};
   List<OutboxItem> outbox = [];
+  List<OfflineResult> results = [];
 
   bool get hasWorkingSet => lastSyncAt != null;
 
@@ -69,6 +86,7 @@ class OfflineData {
     encounters = {};
     appointments = {};
     queueEntries = {};
+    queues = {};
     vitals = {};
   }
 
@@ -90,6 +108,8 @@ class OfflineData {
       return d == null || d.isBefore(now.toUtc().subtract(const Duration(hours: 36)));
     });
     vitals.removeWhere((_, v) => v['entered_in_error'] == true);
+    queues.removeWhere((_, q) => q['status'] != 'open');
+    results.removeWhere((r) => r.at.isBefore(now.toUtc().subtract(const Duration(hours: 24))));
 
     final wanted = <String>{
       for (final e in encounters.values) '${e['patient_id']}',
@@ -120,6 +140,8 @@ class OfflineData {
         'encounters': encounters,
         'appointments': appointments,
         'queue_entries': queueEntries,
+        'queues': queues,
+        'results': [for (final r in results) r.toJson()],
         'vitals': vitals,
         'outbox': [for (final o in outbox) o.toJson()],
       };

@@ -1,6 +1,6 @@
 // Talks to a REAL running API; skipped unless SALORA_LIVE_API (and SALORA_LIVE_PASSWORD, the demo password) are set.
 // Run:  flutter test test/live_sync_smoke_test.dart --dart-define=SALORA_LIVE_API=http://127.0.0.1:8000/api/v1 --dart-define=SALORA_LIVE_PASSWORD=...
-// Needs a freshly seeded demo organization (php artisan salora:seed-demo) and uses its nurse and administrator accounts.
+// Needs a freshly seeded demo organization (php artisan salora:seed-demo) and uses its nurse, administrator and organization-owner accounts.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salora_staff/core/api_client.dart';
 import 'package:salora_staff/offline/offline_store.dart';
@@ -78,5 +78,96 @@ void main() {
     final last = await svc.sync();
     expect(last.wiped, true);
     expect(store.data.patients, isEmpty);
+  }, skip: skip);
+
+  test('offline registration and check-in: the real server issues the MRN and the queue ticket, never duplicates, and never forces a lookalike', () async {
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final admin = await login('hospital-administrator');
+    final owner = await login('organization-owner');       // may register patients and manage queues; someone else (the administrator) approves the phone
+    final facility = (((await owner.get('facilities'))['data'] as List).first as Map)['id'] as String;
+    // A patient created just for this run, so reruns never clash with earlier bookings.
+    final patient = ((await owner.post('patients', body: {'first_name': 'Booked', 'last_name': 'Visitor$stamp', 'date_of_birth': '1975-05-05', 'sex': 'male', 'registered_facility_id': facility}))['data'] as Map)['id'] as String;
+
+    // A confirmed appointment later today (facility time is UTC+1 in the demo organization) and an open queue.
+    final doctorMembership = (((await owner.get('users'))['data'] as List).cast<Map>().firstWhere((u) => u['email'] == 'demo.doctor@salora-demo.example.test'))['membership_id'] as String;
+    final local = DateTime.now().toUtc().add(const Duration(hours: 1));
+    if (local.hour >= 21) {
+      markTestSkipped('Too late in the day to book a slot for today.');
+      return;
+    }
+    final start = local.add(const Duration(minutes: 10));
+    String hm(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+    final today = '${local.year}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
+    final schedule = await admin.post('doctor-schedules', body: {
+      'facility_id': facility, 'provider_membership_id': doctorMembership, 'weekday': local.weekday % 7,
+      'start_time': hm(start), 'end_time': hm(start.add(const Duration(hours: 1))), 'slot_minutes': 30, 'valid_from': today, 'valid_to': today,
+    });
+    expect(schedule['data'], isNotNull);      // overlapping earlier schedules (a rerun on the same data) may create no new slots; open ones are looked up below
+    final tomorrow = local.add(const Duration(days: 1));
+    final slots = ((await owner.get('slots', query: {'facility_id': facility, 'provider_membership_id': doctorMembership, 'from': DateTime.now().toUtc().toIso8601String().substring(0, 19).replaceFirst('T', ' '), 'to': '${tomorrow.year}-${tomorrow.month.toString().padLeft(2, '0')}-${tomorrow.day.toString().padLeft(2, '0')}'}))['data'] as List).cast<Map<String, dynamic>>();
+    expect(slots, isNotEmpty, reason: 'The schedule should have produced open slots later today.');
+    final slot = slots.first;
+    final appt = ((await owner.post('appointments', body: {'patient_id': patient, 'slot_id': slot['id'], 'reason': 'live smoke'}))['data'] as Map)['id'] as String;
+    final queue = ((await owner.post('queues', body: {'facility_id': facility, 'name': 'Live OPD $stamp'}))['data'] as Map)['id'] as String;
+
+    // Phones left behind by an earlier failed run would hit the limit of three per person.
+    for (final d in ((await owner.get('sync/my-devices'))['data'] as List).cast<Map>()) {
+      if (d['name'] == 'live desk phone' && d['status'] != 'revoked') await owner.post('sync/devices/${d['id']}/revoke', body: {'reason': 'live smoke test cleanup'});
+    }
+    // Enrol a phone for the owner; the administrator approves.
+    final device = ((await owner.post('sync/devices', body: {'name': 'live desk phone', 'platform': 'android', 'facility_ids': [facility]}))['data'] as Map)['id'] as String;
+    await admin.post('sync/devices/$device/approve');
+    final token = (((await owner.post('sync/devices/$device/token'))['data'] as Map)['token']) as String;
+    final deviceApi = ApiClient(baseUrl: _api)
+      ..token = token
+      ..organizationId = owner.organizationId;
+    final store = OfflineStore(MemoryVault());
+    final svc = SyncService(api: deviceApi, store: store);
+
+    final first = await svc.sync();
+    expect(first.clean, true, reason: first.problem);
+    expect(store.data.queues[queue]?['name'], 'Live OPD $stamp', reason: 'The queue must reach the phone for a check-in to name it.');
+    expect(store.data.appointments.containsKey(appt), true);
+
+    // Work offline: register a new person, check the appointment in.
+    // A person nobody else in the data resembles (the server would hold a lookalike for review, which is checked further down):
+    // letters taken from the run's number make the name unique, and the phone and birthday differ per run.
+    String letters(int from, int len) => String.fromCharCodes([for (var i = 0; i < len; i++) 97 + (stamp ~/ (from + i + 1)) % 26]);
+    final given = 'Q${letters(3, 5)}';
+    final last = 'Z${letters(11, 7)}';
+    final born = '${1940 + stamp % 55}-${(1 + stamp % 12).toString().padLeft(2, '0')}-${(1 + stamp % 27).toString().padLeft(2, '0')}';
+    final phone = '07${(stamp % 1000000000).toString().padLeft(9, '0')}';
+    await svc.enqueueRegistration(facilityId: facility, firstName: given, lastName: last, dateOfBirth: born, sex: 'female', phone: phone);
+    await svc.enqueueCheckIn(appointmentId: appt, queueId: queue, priority: 'urgent');
+    final sent = await svc.sync();
+    expect(sent.clean, true, reason: sent.problem);
+    expect(sent.sent, 2);
+    expect(store.data.outbox, isEmpty);
+    final said = store.data.results.map((r) => r.text).toList();
+    expect(said.any((t) => RegExp('^Registered $given $last: MRN .+').hasMatch(t)), true, reason: '$said');
+    expect(said.any((t) => RegExp(r'^Checked in .+: queue ticket \d+$').hasMatch(t)), true, reason: '$said');
+
+    // The server really has them.
+    final found = ((await owner.get('patients', query: {'q': last}))['data'] as List).cast<Map<String, dynamic>>();
+    expect(found, hasLength(1));
+    final board = await owner.get('queues/$queue');
+    final entry = (board['entries'] as List).cast<Map<String, dynamic>>().single;
+    expect(entry['appointment_id'], appt);
+    expect(entry['priority'], 'urgent');
+
+    // Registering the same person again is never forced through: the server holds it for a person to decide.
+    await svc.enqueueRegistration(facilityId: facility, firstName: given, lastName: last, dateOfBirth: born, sex: 'female');
+    final again = await svc.sync();
+    expect(again.conflicts, 1);
+    expect(store.data.outbox.single.status, 'conflict');
+    expect(store.data.outbox.single.reason, 'possible_duplicate');
+    expect(((await owner.get('patients', query: {'q': last}))['data'] as List), hasLength(1), reason: 'No second record was created.');
+
+    // A second check-in for the same appointment is refused cleanly.
+    await svc.enqueueCheckIn(appointmentId: appt, queueId: queue);
+    final dupCheckIn = await svc.sync();
+    expect(dupCheckIn.conflicts + dupCheckIn.rejected, greaterThanOrEqualTo(1));
+
+    await owner.post('sync/devices/$device/revoke', body: {'reason': 'live smoke test finished'});
   }, skip: skip);
 }

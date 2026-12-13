@@ -512,6 +512,28 @@ class SyncTest extends TestCase
         $this->as($cashier)->postJson('/api/v1/sync/devices', ['name' => 'X', 'platform' => 'ios', 'facility_ids' => [$this->f1->id]])->assertStatus(403);
     }
 
+    public function test_queues_of_the_devices_facilities_reach_it_in_the_snapshot_and_the_feed_but_other_facilities_do_not(): void
+    {
+        $token = $this->enrol($this->nurse);
+        $f2Reception = $this->member($this->org, 'Receptionist', [$this->f2->id]);
+        $this->as($this->reception)->postJson("/api/v1/queues", ["facility_id" => $this->f1->id, "name" => "OPD"])->assertCreated();
+        $this->as($f2Reception)->postJson("/api/v1/queues", ["facility_id" => $this->f2->id, "name" => "Elsewhere"])->assertCreated();
+
+        $snap = collect($this->device($token)->getJson("/api/v1/sync/snapshot")->json("data"))->where("type", "queue");
+        $this->assertSame(["OPD"], $snap->pluck("data.name")->all(), "Only the queues of the device facilities are sent.");
+        $this->assertSame(["id", "facility_id", "name", "status"], array_keys($snap->first()["data"]), "A queue carries only what a check-in needs.");
+
+        $cursor = $this->device($token)->getJson("/api/v1/sync/snapshot")->json("cursor");
+        $this->as($this->reception)->postJson("/api/v1/queues", ["facility_id" => $this->f1->id, "name" => "Antenatal"])->assertCreated();
+        $this->travel(10)->seconds();
+        $feed = collect($this->device($token)->getJson("/api/v1/sync/changes?cursor={$cursor}")->json("data"))->where("type", "queue");
+        $this->assertSame(["Antenatal"], $feed->pluck("data.name")->all());
+        $this->assertSame(['open'], $feed->pluck('data.status')->all(), 'A queue created a moment ago must arrive as open: a device drops queues that are not open.');
+
+        $page2 = collect($this->device($token)->getJson("/api/v1/sync/snapshot?after=".str_repeat("0", 26))->json("data"))->where("type", "queue");
+        $this->assertCount(0, $page2, "Queues travel once, with the first page, not on every page.");
+    }
+
     public function test_the_snapshot_carries_what_a_device_needs_to_act_and_a_stale_device_recovers_only_by_finishing_it(): void
     {
         $token = $this->enrol($this->nurse);

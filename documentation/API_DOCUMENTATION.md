@@ -240,6 +240,6 @@ Module `sync` (Professional plan and above). Full description in OFFLINE_SYNCHRO
 | `GET /sync/devices`, `POST /sync/devices/{id}/approve` | login, `sync.devices.manage` | `403 self_approval`. |
 | `POST /sync/devices/{id}/revoke` | login (owner or `sync.devices.manage`) | Deletes the device token at once. Reason required. |
 | `GET /sync/conflicts`, `POST /sync/conflicts/{id}/resolve` | login, `sync.conflicts.resolve` | Reason and payloads are encrypted at rest. |
-| `GET /sync/snapshot`, `GET /sync/changes?cursor=` | device (`sync` ability) | `409 full_resync_required`, `403 no_facilities`, `403 device_revoked` (wipe). |
+| `GET /sync/snapshot`, `GET /sync/changes?cursor=` | device (`sync` ability); feed item types: `patient`, `encounter`, `appointment`, `queue_entry`, `queue` (queues of the device's facilities; in the snapshot they come with the first page only), `vital_sign` | `409 full_resync_required`, `403 no_facilities`, `403 device_revoked` (wipe). |
 | `POST /sync/mutations` | device | `device_time` plus up to 50 `{client_mutation_id (uuid), type, payload}`; types `vital.record`, `patient.register`, `appointment.check_in`. Per-mutation `applied` / `duplicate` / `conflict` / `rejected`. `409 clock_skew`. |
 | `GET /sync/my-conflicts` | device | |

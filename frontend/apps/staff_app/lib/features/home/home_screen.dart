@@ -53,7 +53,8 @@ class HomeScreen extends StatelessWidget {
                 onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const QueueListScreen())),
               ),
             ),
-          if (session.can('vitals.record')) const _OfflineTile(),
+          // Offline mode serves vital signs (nurses, doctors), registration and check-in (front desk). The device must be allowed to hold patients.
+          if (session.can('patients.view') && (session.can('vitals.record') || session.can('patients.register') || session.can('queues.manage'))) const _OfflineTile(),
           if (session.can('sync.devices.manage'))
             Card(
               child: ListTile(
@@ -64,7 +65,7 @@ class HomeScreen extends StatelessWidget {
                 onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DeviceScreen())),
               ),
             ),
-          if (!session.can('patients.view') && !session.can('appointments.view') && !session.can('vitals.record') && !session.can('sync.devices.manage'))
+          if (!session.can('patients.view') && !session.can('appointments.view') && !session.can('vitals.record') && !session.can('patients.register') && !session.can('queues.manage') && !session.can('sync.devices.manage'))
             const Padding(
               padding: EdgeInsets.only(top: 24),
               child: Text('Your role has no screens in this app yet. More are coming.'),
@@ -91,7 +92,7 @@ class _OfflineTile extends StatelessWidget {
           title: const Text('Offline mode'),
           subtitle: Text(manager.state == OfflineState.ready 
               ? '${manager.unsentCount} waiting to be sent${manager.needsAttentionCount > 0 ? ' · ${manager.needsAttentionCount} need attention' : ''}'
-              : 'Record vital signs without a connection'),
+              : 'Record vital signs, register patients and check in without a connection'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => OfflineScreen(manager: manager))),
         ),
