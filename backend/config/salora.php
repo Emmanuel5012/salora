@@ -38,6 +38,7 @@ $all = [
     // Finance / insurance (Phase 6)
     'billing.view', 'billing.manage', 'payments.take', 'refunds.approve', 'finance.reports',
     'insurance.manage',
+    'marketplace.manage',
     // Operations (Phase 7)
     'admissions.manage', 'emergency.manage', 'theatre.manage', 'hr.manage',
     // Reporting
@@ -61,7 +62,7 @@ return [
             'critical-results.acknowledge', 'imaging-requests.create', 'imaging-results.view', 'radiology.manage', 'radiology.report',
             // Triage, surgical consent and the safety checklist are clinical acts.
             'emergency.manage', 'theatre.manage'])),
-        'Facility Manager' => ['organization.view', 'facilities.view', 'facilities.manage', 'procurement.approve', 'departments.view', 'departments.manage',
+        'Facility Manager' => ['organization.view', 'facilities.view', 'facilities.manage', 'marketplace.manage', 'procurement.approve', 'departments.view', 'departments.manage',
             'users.view', 'appointments.view', 'appointments.manage', 'reports.view', 'inventory.view'],
         'Medical Director' => array_merge($clinicalRead, ['organization.view', 'facilities.view', 'departments.view', 'users.view',
             'audit.view', 'audit.review_break_glass', 'reports.view', 'facilities.access_all']),
@@ -95,7 +96,7 @@ return [
     'platform_roles' => [
         'super_admin' => ['*'],
         'platform_admin' => ['platform.organizations.view', 'platform.organizations.manage', 'platform.plans.manage',
-            'platform.subscriptions.manage', 'platform.modules.manage'],
+            'platform.subscriptions.manage', 'platform.modules.manage', 'platform.marketplace.manage'],
         'support_admin' => ['platform.organizations.view', 'platform.access_grants.request'],
         'platform_finance_admin' => ['platform.organizations.view', 'platform.plans.manage', 'platform.subscriptions.manage'],
         'security_admin' => ['platform.organizations.view', 'platform.audit.view', 'platform.access_grants.review'],
@@ -109,6 +110,21 @@ return [
         // 'qc_required' => false disables the requirement (a failed latest QC run always blocks).
         'qc_required' => true,
         'qc_max_age_hours' => 24,
+    ],
+
+    // Public marketplace. Nigeria only: states are Nigeria's 36 plus the FCT, phones are Nigerian mobile numbers, currency is NGN.
+    'marketplace' => [
+        'states' => ['Abia', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bayelsa', 'Benue', 'Borno', 'Cross River', 'Delta', 'Ebonyi', 'Edo', 'Ekiti', 'Enugu', 'FCT', 'Gombe', 'Imo', 'Jigawa', 'Kaduna', 'Kano', 'Katsina', 'Kebbi', 'Kogi', 'Kwara', 'Lagos', 'Nasarawa', 'Niger', 'Ogun', 'Ondo', 'Osun', 'Oyo', 'Plateau', 'Rivers', 'Sokoto', 'Taraba', 'Yobe', 'Zamfara'],
+        'facility_types' => ['hospital', 'clinic', 'pharmacy', 'laboratory', 'diagnostic', 'dental', 'other'],
+        'service_categories' => ['consultation', 'diagnostics', 'laboratory', 'imaging', 'pharmacy', 'dental', 'maternity', 'surgery', 'emergency', 'other'],
+        'notice_version' => 'v1',
+        // At most this many booking requests per phone number per facility per day.
+        'max_requests_per_phone_per_day' => 3,
+        // ... and this many in total per facility per day, so a flood cannot bury real requests.
+        'max_requests_per_facility_per_day' => 100,
+        'request_ttl_days' => 14,
+        // Personal details on closed requests are erased after this many days.
+        'purge_after_days' => 90,
     ],
 
     'finance' => [

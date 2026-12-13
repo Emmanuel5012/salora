@@ -153,3 +153,9 @@ Migrations per module under `app/Modules/<Name>/Database/Migrations`. Seeders: p
 - **Theatre:** `surgical_cases` with overlap prevention under a row lock on the theatre; `case_checklists` (WHO sign-in / time-out / sign-out) is append-only with one row per phase per case.
 - **HR:** `staff_profiles` (one per membership; licence number encrypted), `shifts`, `leave_requests`, `attendance_events` (append-only). There is no payroll.
 - Not modelled yet: bed-day charges flowing to billing automatically (use a `bed` billable service and a manual line for now), ward rounds and nursing handover per ward, theatre inventory and implant tracking, anaesthesia records, recovery-room stage, ED resuscitation records, appraisals, training, payroll, leave balances and public holidays. A discharge of type `deceased` does not yet mark the patient record as deceased.
+
+## 13. Phase 8 as built
+
+- `marketplace_profiles` (one per facility, global unique `slug`; public content is copied here deliberately; `status` draft/pending_review/published/rejected/suspended, `verified` set by the platform), `marketplace_services`, `marketplace_providers` (needs recorded consent; no licence number column), `booking_requests` (name, phone, note encrypted; `phone_hash` blind index; globally unique `reference`; `purged_at`).
+- Public queries use `withoutGlobalScopes()` on these tables only and are restricted by `MarketplaceProfile::listed()` (published + active organization + unexpired `marketplace` module).
+- Booking requests are retained 14 days if unanswered and personal details are erased 90 days after closing.

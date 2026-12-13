@@ -206,3 +206,18 @@ Modules: `admissions` (+ `patients`), `emergency` (+ `patients`), `theatre` (+ `
 | `GET /hr/leave-requests`, `POST /hr/leave-requests/{id}/decision` | `hr.manage` | `403 self_approval`; the response says how many planned shifts now clash. |
 | `GET /hr/attendance` | `hr.manage` | |
 | `GET /my/shifts`, `GET/POST /my/leave`, `POST /my/leave/{id}/cancel`, `POST /my/attendance` | any staff member | Self-service. Clocking in and out must alternate (`409`). |
+
+## Phase 8 endpoints (implemented)
+
+Full description in MARKETPLACE_ARCHITECTURE.md. Module `marketplace` (included in the Professional plan).
+
+| Endpoint | Auth | Notes |
+|---|---|---|
+| `GET /public/meta`, `GET /public/facilities`, `GET /public/facilities/{slug}` | none | Published listings only, allow-listed fields. `422` for a state outside Nigeria. |
+| `POST /public/facilities/{slug}/booking-requests` | none | Body: `name`, `phone` (Nigerian mobile), `preferred_date` (today to +60 days), `preferred_window`, optional `provider_id`, `service_id`, `note` (300 chars), `consent: true`. `201` with a reference; `422 invalid_phone`; `429 too_many_requests` (3 per number per facility per day). |
+| `POST /public/booking-requests/lookup` | none | `reference` + `phone`; a wrong pair is `404`, same as an unknown reference. |
+| `GET/PUT /facilities/{id}/marketplace-profile` | `marketplace.manage` | PUT creates or edits; the slug is fixed at creation. |
+| `POST /marketplace-profiles/{id}/submit`, `/unpublish` | `marketplace.manage` | `422 profile_incomplete` lists what is missing. |
+| `POST /marketplace-profiles/{id}/services`, `PATCH .../services/{sid}`, `POST .../providers`, `PATCH .../providers/{pid}` | `marketplace.manage` | A doctor needs `consent_recorded: true`. |
+| `GET /marketplace/booking-requests`, `POST /marketplace/booking-requests/{id}/decision` | `marketplace.manage` | Limited to the caller's facilities. Confirming needs `confirmed_for`. |
+| `GET /platform/marketplace/profiles?status=`, `POST /platform/marketplace/profiles/{id}/review` | `platform.marketplace.manage` | `action`: `approve` (optional `verified`), `reject`, `suspend` (note required), `reinstate`. |

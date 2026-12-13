@@ -29,7 +29,8 @@ Each phase ends with: working code, passing tests, updated docs, and a short rep
 | 5 Pharmacy, inventory, procurement | Done (backend). No interaction data bundled; returns and stock-take sessions not built |
 | 6 Billing, payments, ledger, insurance | Done (backend). No payment provider or insurer connected; no tax, credit notes, deposits or period close |
 | 7 Admissions, emergency, theatre, HR | Done (backend). No payroll, ward rounds, anaesthesia or implant tracking |
-| 8-11 | Not started |
+| 8 Marketplace core (Nigeria) | Done (backend API). No website, no OTP/CAPTCHA, no reviews or payments |
+| 9-11 | Not started |
 
 Every completed phase passes its tests on both SQLite and MySQL 8.0.
 

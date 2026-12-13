@@ -165,3 +165,22 @@ The money paths (payments, refunds, voids, claims, reconcile) came back clean on
 - ED: a patient must be seen (treatment started) before being admitted, discharged or transferred; admitting from the ED also requires the admissions module.
 - HR: approving leave and rostering a shift now serialise on the person.
 - Left as designed: any active staff member can be named surgeon or attending (there is no per-procedure credentialing), a direct admission does not close an open ED visit for the same patient (closing it as admitted then reports `already_admitted`), and procedure names are visible to everyone who can schedule theatre.
+
+## Phase 8 decisions (made autonomously, easy to reverse)
+
+- **ADR-044 Nigeria only.** States are Nigeria's 36 plus the FCT, requester phones must be Nigerian mobile numbers, prices are NGN, coordinates are bounded to roughly Nigeria. Widening this later is a config and validation change.
+- **ADR-045 Facilities list their doctors.** Doctors do not self-register in this phase. The facility records the doctor's consent; the doctor can ask the facility to remove the card. A self-service doctor account is a candidate for a later phase.
+- **ADR-046 Platform approval.** The platform decides publication and verification (a human checking licences); there is no automatic verification and the system does not check licence numbers against any register.
+- **ADR-047 Booking is a request, unverified.** No OTP or CAPTCHA (needs vendor accounts). Mitigations: per-IP and per-phone limits, honeypot, consent, expiry, and facility staff phoning back before confirming.
+- **ADR-048 Public content is duplicated into marketplace tables** instead of reading facility or organization tables, so the public API cannot expose anything the facility did not choose to publish.
+- **ADR-049 Retention.** Unanswered requests expire after 14 days; personal details are erased 90 days after a request is closed. Both are config values (`salora.marketplace`). This is a design choice aligned with data minimisation, not a legal determination.
+
+## Independent review of Phase 8 (fixed)
+
+No public data leak was found (every public query is anchored to a listed profile; responses are allow-lists). Fixed:
+
+- The verified badge could outlive the thing it verified: renaming in draft, editing a suspended listing, or changing the phone, website, address or coordinates of a live listing. Now any name/type change removes the badge in every state (and re-reviews a published listing), contact changes remove it while staying live, and submitting always clears it.
+- A deactivated facility stayed publicly bookable; the public view now also requires the facility to be active. A suspended listing can no longer confirm requests (declining is always possible).
+- Rate limiting: lookups now have their own bucket (10 per minute) so they cannot starve booking; the honeypot returns a convincing success instead of naming the field; per-phone and a new per-facility daily cap are enforced under a lock; client addresses can be taken from a load balancer through `TRUSTED_PROXIES` (unset = trust no proxy). Without that setting every user behind a proxy shares one address, which must be configured at deployment.
+- The facility's request list is paged (`before`, `limit`). Personal data: staff decision notes are erased with the rest, and a confirmed appointment in the future keeps its details until 90 days after the appointment. A doctor card can be deleted outright. Websites must be http(s); the insurer filter accepts only plain names; concurrent first-time saves of a listing return 409, not 500.
+- Left as designed: with no OTP anyone can type someone else's number into the request form (limits and staff call-backs are the mitigation); a facility reserves its slug when first saved (the platform can reject a squatting name at review); the search `q` is an unindexed LIKE, acceptable at directory scale and rate limited.

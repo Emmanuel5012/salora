@@ -35,6 +35,11 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->api(prepend: [AssignRequestId::class]);
+        // Behind a load balancer the client address (used by every rate limit) comes from X-Forwarded-For, but only from proxies we trust.
+        // Set TRUSTED_PROXIES to a comma-separated list of proxy IPs/CIDRs (or '*' only when the proxy is the sole way in). Unset = trust none.
+        if ($proxies = env('TRUSTED_PROXIES')) {
+            $middleware->trustProxies(at: $proxies === '*' ? '*' : array_map('trim', explode(',', $proxies)));
+        }
         $middleware->alias([
             'tenant' => ResolveTenant::class,
             'platform' => RequirePlatformPermission::class,
@@ -55,7 +60,7 @@ return Application::configure(basePath: dirname(__DIR__))
                 return $envelope('validation_failed', 'The given data was invalid.', 422, $e->errors());
             }
         });
-        $exceptions->render(function (LabException|ImagingException|InventoryException|PharmacyException|\App\Modules\Finance\Exceptions\FinanceException|\App\Modules\Operations\Exceptions\OperationsException $e, Request $request) use ($envelope) {
+        $exceptions->render(function (LabException|ImagingException|InventoryException|PharmacyException|\App\Modules\Finance\Exceptions\FinanceException|\App\Modules\Operations\Exceptions\OperationsException|\App\Modules\Marketplace\Exceptions\MarketplaceException $e, Request $request) use ($envelope) {
             if ($request->is('api/*')) {
                 return $envelope($e->errorCode, $e->getMessage(), $e->status, $e->details);
             }

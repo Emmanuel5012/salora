@@ -11,6 +11,9 @@ use App\Http\Controllers\Api\V1\Platform\PlatformOrganizationController;
 use App\Http\Controllers\Api\V1\AppointmentController;
 use App\Http\Controllers\Api\V1\ClinicalNoteController;
 use App\Http\Controllers\Api\V1\AdmissionController;
+use App\Http\Controllers\Api\V1\MarketplaceController;
+use App\Http\Controllers\Api\V1\Platform\PlatformMarketplaceController;
+use App\Http\Controllers\Api\V1\PublicMarketplaceController;
 use App\Http\Controllers\Api\V1\EmergencyController;
 use App\Http\Controllers\Api\V1\HrController;
 use App\Http\Controllers\Api\V1\TheatreController;
@@ -43,6 +46,15 @@ Route::prefix('v1')->group(function () {
     // Payment provider callbacks: no session, authenticated by the provider signature inside the handler.
     Route::post('webhooks/payments/{gateway}', PaymentWebhookController::class)->middleware('throttle:120,1')->where('gateway', '[a-z0-9_-]{2,30}');
 
+    // ---- Phase 8: PUBLIC marketplace (no auth, no tenant). Reads only marketplace_* tables. ----
+    Route::prefix('public')->middleware('throttle:public')->group(function () {
+        Route::get('meta', [PublicMarketplaceController::class, 'meta']);
+        Route::get('facilities', [PublicMarketplaceController::class, 'index']);
+        Route::get('facilities/{slug}', [PublicMarketplaceController::class, 'show'])->where('slug', '[a-z0-9-]{1,80}');
+        Route::post('facilities/{slug}/booking-requests', [PublicMarketplaceController::class, 'requestBooking'])->where('slug', '[a-z0-9-]{1,80}')->middleware('throttle:public-booking');
+        Route::post('booking-requests/lookup', [PublicMarketplaceController::class, 'lookup'])->middleware('throttle:public-lookup');
+    });
+
     Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:auth');
 
     Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
@@ -69,6 +81,8 @@ Route::prefix('v1')->group(function () {
                 Route::put('organizations/{id}/modules/{code}', [PlatformOrganizationController::class, 'toggleModule'])->middleware('platform:platform.modules.manage');
                 Route::post('organizations/{id}/access-requests', [PlatformOrganizationController::class, 'requestAccess'])->middleware('platform:platform.access_grants.request');
                 Route::get('plans', [PlatformOrganizationController::class, 'plans'])->middleware('platform:platform.organizations.view');
+                Route::get('marketplace/profiles', [PlatformMarketplaceController::class, 'index'])->middleware('platform:platform.marketplace.manage');
+                Route::post('marketplace/profiles/{id}/review', [PlatformMarketplaceController::class, 'review'])->middleware('platform:platform.marketplace.manage');
             });
 
             // ---- Tenant-scoped API: tenant comes from the authenticated membership ----
@@ -394,6 +408,21 @@ Route::prefix('v1')->group(function () {
                     Route::post('my/leave/{id}/cancel', [HrController::class, 'cancelLeave']);
                     Route::post('my/attendance', [HrController::class, 'clock']);
                 });
+                // ---- Phase 8: the facility's marketplace listing (module: marketplace) ----
+                Route::middleware('module:marketplace')->group(function () {
+                    Route::get('facilities/{facilityId}/marketplace-profile', [MarketplaceController::class, 'show']);
+                    Route::put('facilities/{facilityId}/marketplace-profile', [MarketplaceController::class, 'upsert']);
+                    Route::post('marketplace-profiles/{id}/submit', [MarketplaceController::class, 'submit']);
+                    Route::post('marketplace-profiles/{id}/unpublish', [MarketplaceController::class, 'unpublish']);
+                    Route::post('marketplace-profiles/{id}/services', [MarketplaceController::class, 'addService']);
+                    Route::patch('marketplace-profiles/{id}/services/{serviceId}', [MarketplaceController::class, 'updateService']);
+                    Route::post('marketplace-profiles/{id}/providers', [MarketplaceController::class, 'addProvider']);
+                    Route::patch('marketplace-profiles/{id}/providers/{providerId}', [MarketplaceController::class, 'updateProvider']);
+                    Route::delete('marketplace-profiles/{id}/providers/{providerId}', [MarketplaceController::class, 'removeProvider']);
+                    Route::get('marketplace/booking-requests', [MarketplaceController::class, 'requests']);
+                    Route::post('marketplace/booking-requests/{id}/decision', [MarketplaceController::class, 'decide']);
+                });
+
                 Route::get('audit-logs', [AuditLogController::class, 'index']);
 
                 Route::get('access-grants', [AccessGrantController::class, 'index']);
