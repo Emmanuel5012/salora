@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../app.dart' show OfflineScope;
 import '../../core/session.dart';
+import '../appointments/appointment_list_screen.dart';
 import '../devices/device_screen.dart';
 import '../patients/patient_search_screen.dart';
 import '../../offline/offline_manager.dart';
@@ -41,6 +42,16 @@ class HomeScreen extends StatelessWidget {
                 subtitle: const Text('Search by name, MRN or phone number'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PatientSearchScreen())),
+              ),
+            ),
+          if (session.can('appointments.view'))
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.event_available_outlined),
+                title: const Text('Appointments'),
+                subtitle: const Text('Book, confirm and check in'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AppointmentListScreen())),
               ),
             ),
           if (session.can('appointments.view'))

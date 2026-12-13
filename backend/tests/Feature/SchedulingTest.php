@@ -337,6 +337,24 @@ class SchedulingTest extends TestCase
         ]);
     }
 
+    public function test_the_appointment_list_names_the_patient_only_for_staff_who_may_see_patients(): void
+    {
+        $slot = $this->slotAt('2027-03-02 10:00:00');
+        $patient = $this->makePatient($this->org, $this->facility);
+        $reception = $this->receptionist();
+        $this->book($reception, $slot, $patient)->assertCreated();
+
+        $row = $this->actingAsMember($reception, $this->org)->getJson('/api/v1/appointments')->assertOk()->json('data.0');
+        $this->assertSame($patient->id, $row['patient']['id']);
+        $this->assertSame($patient->fullName(), $row['patient']['name']);
+        $this->assertSame(['id', 'mrn', 'name', 'date_of_birth', 'sex'], array_keys($row['patient']), 'Only the identity card is added, nothing clinical.');
+
+        $manager = $this->member($this->org, 'Facility Manager', [$this->facility->id]);      // may see appointments but not patients
+        $row = $this->actingAsMember($manager, $this->org)->getJson('/api/v1/appointments')->assertOk()->json('data.0');
+        $this->assertNull($row['patient']);
+        $this->assertSame($patient->id, $row['patient_id']);
+    }
+
     public function test_roles_without_scheduling_permission_are_refused(): void
     {
         $slot = $this->slotAt('2027-03-03 09:00:00');

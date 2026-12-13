@@ -45,7 +45,14 @@ class AppointmentController extends Controller
             $query->where('starts_at', '<=', $data['to']);
         }
 
-        return response()->json($query->cursorPaginate(50));
+        $page = $query->cursorPaginate(50);
+        // A list of appointments must say WHO is coming. Names are added only for staff who may see patients at all (one lookup, not one per row).
+        $people = Gate::allows('patients.view')
+            ? Patient::query()->whereIn('id', $page->pluck('patient_id'))->get()->mapWithKeys(fn ($p) => [$p->id => ['id' => $p->id, 'mrn' => $p->mrn, 'name' => $p->fullName(), 'date_of_birth' => $p->date_of_birth?->format('Y-m-d'), 'sex' => $p->sex]])
+            : collect();
+        $page->through(fn ($a) => $a->toArray() + ['patient' => $people[$a->patient_id] ?? null]);
+
+        return response()->json($page);
     }
 
     public function show(string $id): JsonResponse

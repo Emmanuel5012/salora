@@ -3,6 +3,7 @@
 // Needs a freshly seeded demo organization (php artisan salora:seed-demo) and uses its nurse, administrator and organization-owner accounts.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salora_staff/core/api_client.dart';
+import 'package:salora_staff/features/appointments/appointment_repository.dart';
 import 'package:salora_staff/offline/offline_store.dart';
 import 'package:salora_staff/offline/sync_service.dart';
 import 'package:salora_staff/offline/vault.dart';
@@ -169,5 +170,50 @@ void main() {
     expect(dupCheckIn.conflicts + dupCheckIn.rejected, greaterThanOrEqualTo(1));
 
     await owner.post('sync/devices/$device/revoke', body: {'reason': 'live smoke test finished'});
+  }, skip: skip);
+
+  test('the appointment screens\' calls work against the real server: book from open slots, list with names, check in, cancel', () async {
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final admin = await login('hospital-administrator');
+    final owner = await login('organization-owner');
+    final facility = (((await owner.get('facilities'))['data'] as List).first as Map)['id'] as String;
+    final doctorMembership = (((await owner.get('users'))['data'] as List).cast<Map>().firstWhere((u) => u['email'] == 'demo.doctor@salora-demo.example.test'))['membership_id'] as String;
+    final local = DateTime.now().toUtc().add(const Duration(hours: 1));
+    if (local.hour >= 21) {
+      markTestSkipped('Too late in the day to book a slot for today.');
+      return;
+    }
+    final start = local.add(const Duration(minutes: 10));
+    String hm(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+    final today = '${local.year}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
+    await admin.post('doctor-schedules', body: {'facility_id': facility, 'provider_membership_id': doctorMembership, 'weekday': local.weekday % 7, 'start_time': hm(start), 'end_time': hm(start.add(const Duration(hours: 2))), 'slot_minutes': 30, 'valid_from': today, 'valid_to': today});
+    Future<String> newPatient(String first) async => (((await owner.post('patients', body: {'first_name': first, 'last_name': 'Screen$stamp', 'date_of_birth': '1975-05-05', 'sex': 'male', 'registered_facility_id': facility}))['data'] as Map)['id'] as String);
+    final p1 = await newPatient('Booked');
+    final p2 = await newPatient('Cancelled');
+
+    final repo = AppointmentRepository(owner);
+    expect((await repo.facilities()).map((f) => f.id), contains(facility));
+    final slots = await repo.openSlots(facility, DateTime.now());
+    expect(slots.length, greaterThanOrEqualTo(2), reason: 'The schedule should offer open times later today.');
+    await repo.book(patientId: p1, slotId: slots[0].id, reason: 'screen test');
+    await repo.book(patientId: p2, slotId: slots[1].id);
+    expect((await repo.openSlots(facility, DateTime.now())).map((s) => s.id), isNot(contains(slots[0].id)), reason: 'A booked slot is no longer offered.');
+
+    final mine = (await repo.forDay(DateTime.now())).where((a) => a.patientName?.endsWith('Screen$stamp') == true).toList();
+    expect(mine, hasLength(2), reason: 'The list names the patient (the server adds the card).');
+    final booked = mine.firstWhere((a) => a.patientName!.startsWith('Booked'));
+    final toCancel = mine.firstWhere((a) => a.patientName!.startsWith('Cancelled'));
+    expect(booked.status, 'confirmed');
+    expect(booked.reason, 'screen test');
+    expect(booked.mrn, isNotEmpty);
+
+    final queue = ((await owner.post('queues', body: {'facility_id': facility, 'name': 'Screen OPD $stamp'}))['data'] as Map)['id'] as String;
+    await repo.checkIn(booked.id, queueId: queue, priority: 'urgent');
+    await repo.cancel(toCancel.id, 'screen test cancel');
+    final after = (await repo.forDay(DateTime.now())).where((a) => a.patientName?.endsWith('Screen$stamp') == true).toList();
+    expect(after.firstWhere((a) => a.id == booked.id).status, 'checked_in');
+    expect(after.firstWhere((a) => a.id == toCancel.id).status, 'cancelled');
+    final board = await owner.get('queues/$queue');
+    expect((board['entries'] as List).single['priority'], 'urgent');
   }, skip: skip);
 }

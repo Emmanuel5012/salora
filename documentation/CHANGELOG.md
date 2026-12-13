@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Appointments in the staff app
+- Day view of appointments with patient names; book an open slot, confirm, cancel (with reason), mark a no-show, and check an arrival into a queue. Backend: the appointment list now carries a patient card for staff who may see patients. 158 app tests including live checks against the real API.
+
 ### Offline registration and check-in
 - Staff app: register a new patient and check in a booked appointment without a connection; the MRN and queue ticket are shown after the next sync; lookalike patients are never forced. Front-desk staff can now see the Offline tile. 138 app tests, a live test against the real API, and 25 sync tests on the backend.
 - Backend: queues of a device's facilities travel in the snapshot and change feed. Fixed: a newly created queue reached phones with no status, so they dropped it.
