@@ -61,6 +61,57 @@ class PublicMarketplaceController extends Controller
         return response()->json(['data' => $rows->map(fn ($p) => $this->card($p)), 'meta' => ['total' => $total, 'page' => (int) ($f['page'] ?? 1), 'per_page' => $perPage]]);
     }
 
+    /** Which listed pharmacies advertise a medicine, and the coarse status they last reported. Never quantities or prices. */
+    public function medicines(Request $request): JsonResponse
+    {
+        $c = config('salora.marketplace');
+        $f = $request->validate(['q' => ['required', 'string', 'min:2', 'max:80'], 'state' => ['nullable', Rule::in($c['states'])], 'city' => ['nullable', 'string', 'max:80'],
+            'in_stock' => ['nullable', 'boolean'], 'page' => ['nullable', 'integer', 'min:1', 'max:1000'], 'per_page' => ['nullable', 'integer', 'min:1', 'max:20']]);
+        $q = \App\Modules\Marketplace\Models\MarketplaceMedicine::withoutGlobalScopes()->join('marketplace_profiles', 'marketplace_profiles.id', '=', 'marketplace_medicines.profile_id')
+            ->whereIn('marketplace_profiles.id', MarketplaceProfile::withoutGlobalScopes()->listed()->select('marketplace_profiles.id'))
+            ->where('marketplace_medicines.public_name', 'like', '%'.addcslashes($f['q'], '%_\\').'%')
+            ->where('marketplace_medicines.status', '<>', 'unknown');
+        isset($f['state']) && $q->where('marketplace_profiles.state', $f['state']);
+        isset($f['city']) && $q->where('marketplace_profiles.city', $f['city']);
+        ! empty($f['in_stock']) && $q->whereIn('marketplace_medicines.status', ['in_stock', 'low']);
+        $perPage = (int) ($f['per_page'] ?? 10);
+        $total = (clone $q)->count();
+        $rows = $q->orderByRaw("case marketplace_medicines.status when 'in_stock' then 0 when 'low' then 1 else 2 end")->orderBy('marketplace_profiles.display_name')->orderBy('marketplace_medicines.id')
+            ->forPage((int) ($f['page'] ?? 1), $perPage)
+            ->get(['marketplace_medicines.public_name', 'marketplace_medicines.requires_prescription', 'marketplace_medicines.status', 'marketplace_medicines.checked_at', 'marketplace_profiles.slug', 'marketplace_profiles.display_name',
+                'marketplace_profiles.city', 'marketplace_profiles.state', 'marketplace_profiles.phone']);
+
+        return response()->json(['data' => $rows->map(fn ($r) => ['medicine' => $r->public_name, 'requires_prescription' => (bool) $r->requires_prescription, 'availability' => $r->status,
+            'as_of' => \Carbon\Carbon::parse($r->checked_at)->toIso8601String(), 'facility' => ['slug' => $r->slug, 'display_name' => $r->display_name, 'city' => $r->city, 'state' => $r->state, 'phone' => $r->phone]]),
+            'meta' => ['total' => $total, 'page' => (int) ($f['page'] ?? 1), 'per_page' => $perPage, 'notice' => 'Availability is a guide that may be out of date. Please call the pharmacy to confirm before travelling. Prescription medicines need a valid prescription.']]);
+    }
+
+    /** Find a test, scan or other service across listed facilities (this is also how people find a lab to request a booking from). */
+    public function services(Request $request): JsonResponse
+    {
+        $c = config('salora.marketplace');
+        $f = $request->validate(['q' => ['nullable', 'string', 'min:2', 'max:80'], 'category' => ['nullable', Rule::in($c['service_categories'])], 'state' => ['nullable', Rule::in($c['states'])], 'city' => ['nullable', 'string', 'max:80'],
+            'page' => ['nullable', 'integer', 'min:1', 'max:1000'], 'per_page' => ['nullable', 'integer', 'min:1', 'max:20']]);
+        abort_if(empty($f['q']) && empty($f['category']), 422, 'Give a search term or a category.');
+        $q = ServiceListing::withoutGlobalScopes()->join('marketplace_profiles', 'marketplace_profiles.id', '=', 'marketplace_services.profile_id')->where('marketplace_services.is_active', true)
+            ->whereIn('marketplace_profiles.id', MarketplaceProfile::withoutGlobalScopes()->listed()->select('marketplace_profiles.id'));
+        isset($f['category']) && $q->where('marketplace_services.category', $f['category']);
+        isset($f['state']) && $q->where('marketplace_profiles.state', $f['state']);
+        isset($f['city']) && $q->where('marketplace_profiles.city', $f['city']);
+        ! empty($f['q']) && $q->where('marketplace_services.name', 'like', '%'.addcslashes($f['q'], '%_\\').'%');
+        $perPage = (int) ($f['per_page'] ?? 10);
+        $total = (clone $q)->count();
+        $rows = $q->orderBy('marketplace_services.name')->orderBy('marketplace_profiles.display_name')->orderBy('marketplace_services.id')->forPage((int) ($f['page'] ?? 1), $perPage)
+            ->get(['marketplace_services.id', 'marketplace_services.name', 'marketplace_services.category', 'marketplace_services.description', 'marketplace_services.price_from_minor',
+                'marketplace_services.prep_instructions', 'marketplace_services.turnaround_hours', 'marketplace_profiles.slug', 'marketplace_profiles.display_name', 'marketplace_profiles.city', 'marketplace_profiles.state',
+                'marketplace_profiles.accepts_booking_requests']);
+
+        return response()->json(['data' => $rows->map(fn ($r) => ['service' => ['id' => $r->id, 'name' => $r->name, 'category' => $r->category, 'description' => $r->description, 'price_from_minor' => $r->price_from_minor, 'currency' => 'NGN',
+            'prep_instructions' => $r->prep_instructions, 'turnaround_hours' => $r->turnaround_hours],
+            'facility' => ['slug' => $r->slug, 'display_name' => $r->display_name, 'city' => $r->city, 'state' => $r->state, 'accepts_booking_requests' => (bool) $r->accepts_booking_requests]]),
+            'meta' => ['total' => $total, 'page' => (int) ($f['page'] ?? 1), 'per_page' => $perPage]]);
+    }
+
     public function show(string $slug): JsonResponse
     {
         $p = $this->listed($slug);
@@ -70,7 +121,7 @@ class PublicMarketplaceController extends Controller
         return response()->json(['data' => $this->card($p) + [
             'description' => $p->description, 'address_line' => $p->address_line, 'email' => $p->email, 'website' => $p->website, 'opening_hours' => $p->opening_hours,
             'latitude' => $p->latitude, 'longitude' => $p->longitude,
-            'services' => $services->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'category' => $s->category, 'description' => $s->description, 'price_from_minor' => $s->price_from_minor, 'currency' => 'NGN']),
+            'services' => $services->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'category' => $s->category, 'description' => $s->description, 'price_from_minor' => $s->price_from_minor, 'currency' => 'NGN', 'prep_instructions' => $s->prep_instructions, 'turnaround_hours' => $s->turnaround_hours]),
             'providers' => $providers->map(fn ($d) => ['id' => $d->id, 'full_name' => $d->full_name, 'title' => $d->title, 'specialty' => $d->specialty, 'bio' => $d->bio, 'languages' => $d->languages, 'years_experience' => $d->years_experience, 'licence_body' => $d->licence_body]),
         ]]);
     }

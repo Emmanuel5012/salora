@@ -50,6 +50,8 @@ Route::prefix('v1')->group(function () {
     Route::prefix('public')->middleware('throttle:public')->group(function () {
         Route::get('meta', [PublicMarketplaceController::class, 'meta']);
         Route::get('facilities', [PublicMarketplaceController::class, 'index']);
+        Route::get('medicines', [PublicMarketplaceController::class, 'medicines']);
+        Route::get('services', [PublicMarketplaceController::class, 'services']);
         Route::get('facilities/{slug}', [PublicMarketplaceController::class, 'show'])->where('slug', '[a-z0-9-]{1,80}');
         Route::post('facilities/{slug}/booking-requests', [PublicMarketplaceController::class, 'requestBooking'])->where('slug', '[a-z0-9-]{1,80}')->middleware('throttle:public-booking');
         Route::post('booking-requests/lookup', [PublicMarketplaceController::class, 'lookup'])->middleware('throttle:public-lookup');
@@ -419,6 +421,9 @@ Route::prefix('v1')->group(function () {
                     Route::post('marketplace-profiles/{id}/providers', [MarketplaceController::class, 'addProvider']);
                     Route::patch('marketplace-profiles/{id}/providers/{providerId}', [MarketplaceController::class, 'updateProvider']);
                     Route::delete('marketplace-profiles/{id}/providers/{providerId}', [MarketplaceController::class, 'removeProvider']);
+                    Route::get('marketplace-profiles/{id}/medicines', [MarketplaceController::class, 'medicines']);
+                    Route::post('marketplace-profiles/{id}/medicines', [MarketplaceController::class, 'addMedicine']);
+                    Route::delete('marketplace-profiles/{id}/medicines/{medicineId}', [MarketplaceController::class, 'removeMedicine']);
                     Route::get('marketplace/booking-requests', [MarketplaceController::class, 'requests']);
                     Route::post('marketplace/booking-requests/{id}/decision', [MarketplaceController::class, 'decide']);
                 });

@@ -26,7 +26,7 @@ class AppServiceProvider extends ServiceProvider
         }
 
         if ($this->app->runningInConsole()) {
-            $this->commands([VerifyAuditChains::class, CreatePlatformAdmin::class, ImportDiagnoses::class, \App\Modules\Marketplace\Console\MaintainBookingRequests::class]);
+            $this->commands([VerifyAuditChains::class, CreatePlatformAdmin::class, ImportDiagnoses::class, \App\Modules\Marketplace\Console\MaintainBookingRequests::class, \App\Modules\Marketplace\Console\RefreshMedicineAvailability::class]);
         }
 
         RateLimiter::for('auth', fn (Request $request) => [

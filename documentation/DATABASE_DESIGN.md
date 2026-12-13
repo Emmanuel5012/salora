@@ -159,3 +159,7 @@ Migrations per module under `app/Modules/<Name>/Database/Migrations`. Seeders: p
 - `marketplace_profiles` (one per facility, global unique `slug`; public content is copied here deliberately; `status` draft/pending_review/published/rejected/suspended, `verified` set by the platform), `marketplace_services`, `marketplace_providers` (needs recorded consent; no licence number column), `booking_requests` (name, phone, note encrypted; `phone_hash` blind index; globally unique `reference`; `purged_at`).
 - Public queries use `withoutGlobalScopes()` on these tables only and are restricted by `MarketplaceProfile::listed()` (published + active organization + unexpired `marketplace` module).
 - Booking requests are retained 14 days if unanswered and personal details are erased 90 days after closing.
+
+## 14. Phase 9 as built
+
+- `marketplace_medicines` (opt-in list per listing; `public_name` and `requires_prescription` copied when listed; `status` and `checked_at` refreshed by the scheduled job from `stock_balances`). `marketplace_services` gained `prep_instructions` and `turnaround_hours`.

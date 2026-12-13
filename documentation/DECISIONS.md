@@ -184,3 +184,14 @@ No public data leak was found (every public query is anchored to a listed profil
 - Rate limiting: lookups now have their own bucket (10 per minute) so they cannot starve booking; the honeypot returns a convincing success instead of naming the field; per-phone and a new per-facility daily cap are enforced under a lock; client addresses can be taken from a load balancer through `TRUSTED_PROXIES` (unset = trust no proxy). Without that setting every user behind a proxy shares one address, which must be configured at deployment.
 - The facility's request list is paged (`before`, `limit`). Personal data: staff decision notes are erased with the rest, and a confirmed appointment in the future keeps its details until 90 days after the appointment. A doctor card can be deleted outright. Websites must be http(s); the insurer filter accepts only plain names; concurrent first-time saves of a listing return 409, not 500.
 - Left as designed: with no OTP anyone can type someone else's number into the request form (limits and staff call-backs are the mitigation); a facility reserves its slug when first saved (the platform can reject a squatting name at review); the search `q` is an unindexed LIKE, acceptable at directory scale and rate limited.
+
+## Phase 9 decisions (made autonomously, easy to reverse)
+
+- **ADR-050 Availability is copied, coarse and opt-in.** It is a hint that may be an hour old, never a reservation. No exact quantities (they reveal stock-outs to competitors and invite hoarding) and no prices (price lists need their own governance).
+- **ADR-051 Controlled medicines are never advertised.**
+- **ADR-052 Telemedicine and ambulance stay contracts.** Both need vendors and a liability/clinical-governance model that only the organization can decide. No placeholder implementation was written, so nothing can claim to work.
+- **ADR-053 Lab "booking" is a request naming a service**, not a slot reservation. Real slot booking needs facility-specific capacity rules and is left for when a facility asks for it.
+
+## Independent review of Phase 9 (fixed)
+
+No public leak or isolation hole was found. Fixed: the public "needs a prescription" flag and the medicine name were copied once and could go stale, so the hourly refresh now re-reads the formulary (a safety flag must follow the pharmacy's record); withdrawn, deactivated or controlled medicines are set to `unknown` and vanish from search instead of showing "out"; one failing profile no longer aborts the whole refresh job; a duplicate-listing race returns 422 instead of 500; `GET /public/services` needs a search term of at least 2 characters. Left as designed: the status refresh is hourly (the public page shows `as_of` and tells people to call), and the search is an unindexed LIKE behind the public rate limit.

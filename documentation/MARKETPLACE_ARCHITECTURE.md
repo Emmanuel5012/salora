@@ -33,3 +33,15 @@ Facility (permission `marketplace.manage`, module `marketplace`): edit the profi
 ## Not built (decisions needed or vendors required)
 
 Reviews and ratings (need moderation rules), online payments and deposits, live slot availability, medicine availability, lab-test booking and teleconsultation (Phase 9), notifications to the facility or requester (needs an SMS/email provider), photos and logo upload, geographic distance search, multi-language content, SEO pages (belongs in the Next.js site).
+
+## Phase 9: services built, and what was deliberately not
+
+**Built**
+- **Medicine availability.** A pharmacy opts in per formulary medicine (`marketplace.manage`). A scheduled job (`marketplace:refresh-availability`, hourly, also run when a medicine is listed) copies a coarse status from the stock ledger into `marketplace_medicines`: `in_stock` (unexpired stock above the reorder level at the facility's active locations), `low`, `out`. The public API reads only the copy, so it never touches inventory tables, and it never shows quantities, batches or prices. Each row carries `as_of`; the response says availability may be out of date and to call the pharmacy. Controlled medicines cannot be listed. Prescription-only medicines show `requires_prescription`.
+- **Service and test discovery.** `GET /public/services` finds a test, scan or other service across listed facilities (by name and/or category, state, city); services can carry preparation instructions and a turnaround time. **Booking a lab test** is a normal booking request that names the `service_id`; the lab staff confirm by phone like any other request.
+
+**Contracts only (nothing implements them, no routes)**
+- `TeleconsultationProvider`: needs a video vendor and clinical governance for remote care (consent, recording, prescribing rules).
+- `AmbulanceDispatchProvider`: needs a licensed operator, mapping and an agreed liability model. The marketplace intentionally has no ambulance button; the booking form tells people not to use it in an emergency.
+
+**Not built:** home sample collection (needs an operations and safety design), medicine prices and online ordering, reservations of stock, reviews.

@@ -221,3 +221,11 @@ Full description in MARKETPLACE_ARCHITECTURE.md. Module `marketplace` (included 
 | `POST /marketplace-profiles/{id}/services`, `PATCH .../services/{sid}`, `POST .../providers`, `PATCH .../providers/{pid}` | `marketplace.manage` | A doctor needs `consent_recorded: true`. |
 | `GET /marketplace/booking-requests`, `POST /marketplace/booking-requests/{id}/decision` | `marketplace.manage` | Limited to the caller's facilities. Confirming needs `confirmed_for`. |
 | `GET /platform/marketplace/profiles?status=`, `POST /platform/marketplace/profiles/{id}/review` | `platform.marketplace.manage` | `action`: `approve` (optional `verified`), `reject`, `suspend` (note required), `reinstate`. |
+
+## Phase 9 endpoints (implemented)
+
+| Endpoint | Auth | Notes |
+|---|---|---|
+| `GET /public/medicines?q=` | none | `q` required (2+ characters); filters `state`, `city`, `in_stock`. Each row: medicine, `requires_prescription`, `availability` (`in_stock`/`low`/`out`), `as_of`, and the pharmacy's slug, name, city, state, phone. Never quantities or prices. |
+| `GET /public/services?q=&category=` | none | Needs a term or a category. Each row: the service (with `prep_instructions`, `turnaround_hours`, "from" price) and the facility card. |
+| `GET/POST /marketplace-profiles/{id}/medicines`, `DELETE .../medicines/{mid}` | `marketplace.manage` | `422` for controlled medicines, duplicates, or medicines of another organization. |
