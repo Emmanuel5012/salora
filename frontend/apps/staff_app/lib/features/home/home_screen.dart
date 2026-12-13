@@ -1,8 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../app.dart' show OfflineScope;
 import '../../core/session.dart';
 import '../patients/patient_search_screen.dart';
+import '../../offline/offline_manager.dart';
+import '../offline/offline_screen.dart';
 import '../queues/queue_list_screen.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -16,8 +21,8 @@ class HomeScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text(m.organizationName),
         actions: [
-          if (session.memberships.length > 1) IconButton(tooltip: 'Switch organization', icon: const Icon(Icons.swap_horiz), onPressed: session.switchOrganization),
-          IconButton(tooltip: 'Sign out', icon: const Icon(Icons.logout), onPressed: session.logout),
+          if (session.memberships.length > 1) IconButton(tooltip: 'Switch organization', icon: const Icon(Icons.swap_horiz), onPressed: () => _confirmLosingOfflineData(context, 'Switching organization', session.switchOrganization)),
+          IconButton(tooltip: 'Sign out', icon: const Icon(Icons.logout), onPressed: () => _confirmLosingOfflineData(context, 'Signing out', session.logout)),
         ],
       ),
       body: ListView(
@@ -47,6 +52,7 @@ class HomeScreen extends StatelessWidget {
                 onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const QueueListScreen())),
               ),
             ),
+          if (session.can('vitals.record')) const _OfflineTile(),
           if (!session.can('patients.view') && !session.can('appointments.view'))
             const Padding(
               padding: EdgeInsets.only(top: 24),
@@ -56,4 +62,49 @@ class HomeScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Shown only when the build supports offline mode (the web build and most tests do not provide a manager).
+class _OfflineTile extends StatelessWidget {
+  const _OfflineTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final manager = OfflineScope.of(context);
+    if (manager == null) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: manager,
+      builder: (context, _) => Card(
+        child: ListTile(
+          leading: const Icon(Icons.cloud_off_outlined),
+          title: const Text('Offline mode'),
+          subtitle: Text(manager.state == OfflineState.ready 
+              ? '${manager.unsentCount} waiting to be sent${manager.needsAttentionCount > 0 ? ' · ${manager.needsAttentionCount} need attention' : ''}'
+              : 'Record vital signs without a connection'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => OfflineScreen(manager: manager))),
+        ),
+      ),
+    );
+  }
+}
+
+/// Signing out (or changing organization) erases the offline data on this phone. If readings are still waiting to be accepted by the server
+/// they would be lost, so say so first.
+Future<void> _confirmLosingOfflineData(BuildContext context, String what, FutureOr<void> Function() proceed) async {
+  final manager = OfflineScope.of(context);
+  final waiting = manager?.outboxTotal ?? 0;
+  if (waiting == 0) {
+    await proceed();
+    return;
+  }
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (_) => AlertDialog(
+      title: Text('$what will erase $waiting reading(s)'),
+      content: const Text('Readings saved offline have not all been accepted by the server yet. Connect and sync first if you can. If you continue, they are lost for good.'),
+      actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Continue anyway'))],
+    ),
+  );
+  if (ok == true) await proceed();
 }

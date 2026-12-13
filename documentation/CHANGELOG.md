@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Flutter staff app: offline client hardening (after independent review)
+- Lock/erase/sync races closed with a store generation and a single write queue; sign-out and organization switch warn about unsent readings; erasing releases the device on the server; clock-rollback and left-open expiry; working-set pruning; PIN counting before comparison; retry/malformed-answer handling; Android backup off and screen capture blocked. 104 app tests (22 new regression tests); live end-to-end test re-run against a real API.
+
+### Flutter staff app: offline vital signs
+- Offline mode on the phone: request a device (approved by someone else), PIN, encrypted on-device working set, record vital signs without a connection, outbox with plain-words reasons, 72-hour rule, erase on removal / wrong PINs / sign-out / different account. Shared vitals form between online and offline screens. 82 app tests, plus a live end-to-end test against a real API. Not yet run on a phone or emulator.
+
 ### Flutter staff app: queue board and vital signs
 - Queue list and today's board (call, start, complete, leave with confirmation, walk-in with priority), vital-signs entry with plausibility checks and safe handling of a dropped connection, a "Record vital signs" action on the patient screen. 45 app tests. The queue board endpoint now includes each waiting patient's name, MRN, date of birth and sex (for staff who may see patients); patient full names no longer contain a double space when there is no middle name.
 

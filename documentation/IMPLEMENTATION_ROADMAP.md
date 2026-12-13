@@ -32,7 +32,7 @@ Each phase ends with: working code, passing tests, updated docs, and a short rep
 | 8 Marketplace core (Nigeria) | Done (backend API). No website, no OTP/CAPTCHA, no reviews or payments |
 | 9 Marketplace services | Done (backend): medicine availability, service discovery. Telemedicine and ambulance are contracts only |
 | Flutter staff app | Foundation plus queues and vital signs (sign in, MFA, organization, patients, queue board, vitals); tested with fakes and a web build; never run on a phone |
-| 10 Offline sync | Server side done and independently reviewed (devices, feed, snapshot, idempotent mutations, conflicts). No client exists: nothing has been proven on a real device |
+| 10 Offline sync | Server done and reviewed; Flutter client slice built (offline vital signs); verified by tests and a live end-to-end run, never on a phone |
 | 11 Production readiness | Partial: headers, CORS, health, preflight, demo seed, CI file, security/deployment/testing docs. No load test, pen test or deployed environment |
 
 Every completed phase passes its tests on both SQLite and MySQL 8.0.

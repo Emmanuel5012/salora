@@ -1,3 +1,4 @@
+import 'dart:convert' as convert;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'dart:convert';
@@ -16,11 +17,16 @@ http.Response json(Object body, [int status = 200]) => http.Response(jsonEncode(
 /// A pretend server: routes are "METHOD path" (path without the base URL), e.g. "POST auth/login".
 class FakeServer {
   final Map<String, Handler> routes = {};
+
+  /// Routes that answer later (for example after a test lets another action happen first).
+  final Map<String, Future<http.Response> Function(http.Request)> slowRoutes = {};
   final List<http.Request> requests = [];
 
   MockClient get client => MockClient((request) async {
         requests.add(request);
         final path = request.url.path.replaceFirst('/api/v1/', '');
+        final slow = slowRoutes['${request.method} $path'];
+        if (slow != null) return slow(request);
         final handler = routes['${request.method} $path'];
         if (handler == null) return json({'error': {'code': 'not_found', 'message': 'No route in test: ${request.method} $path'}}, 404);
         return handler(request);
@@ -81,3 +87,6 @@ Future<Rig> readyRig(List<String> permissions) async {
 
 /// The app shell the way production builds it: the session is provided ABOVE the navigator, so pushed screens can read it too.
 Widget appWith(Session session, Widget home) => ChangeNotifierProvider<Session>.value(value: session, child: MaterialApp(home: home));
+
+
+Map<String, dynamic> jsonDecodeMap(String s) => convert.jsonDecode(s) as Map<String, dynamic>;

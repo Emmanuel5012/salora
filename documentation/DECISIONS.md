@@ -205,3 +205,10 @@ No public leak or isolation hole was found. Fixed: the public "needs a prescript
 ## Independent review of Phase 10 (fixed)
 
 See "Independent review of the server (fixed)" in OFFLINE_SYNCHRONIZATION.md. Key decisions: a transient failure is never recorded as a result (`retry`); only deterministic outcomes are stored; staleness ends only when a snapshot is finished; the feed has a short settling lag; a device sees no more than its user could fetch online.
+
+## Offline client decisions (Flutter)
+
+- **ADR-057 Offline data is erased by a deliberate sign-out, never by an expired login.** An expired login locks the data behind the PIN (a nurse's 8-hour login can lapse mid-shift); a different account or organization erases it; the app warns before any erase that would lose unsent readings.
+- **ADR-058 One encrypted file, key in the keystore, PIN as an app gate.** Chosen over an encrypted SQL database to avoid native build dependencies; the data set is small (today's patients for one facility). The PIN is an additional gate, not the encryption key.
+- **ADR-059 The offline clock rule uses a high-water mark** so changing the date cannot stretch the 72 hours; the server separately refuses a clock more than 5 minutes off.
+- **ADR-060 Offline mode is phone-only.** The web build has no safe place to keep patient data and shows an explanation instead.

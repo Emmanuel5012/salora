@@ -42,6 +42,11 @@ class Session extends ChangeNotifier {
   /// A message to show on the sign-in screen (for example "Your session ended").
   String? notice;
 
+  /// Run when the person deliberately signs out. The offline feature uses this to erase patient data from the device so the next person to
+  /// sign in cannot see it. An EXPIRED login does not run these: a nurse whose 8 hour login lapsed mid-shift must not lose unsent readings
+  /// (the offline data stays behind its PIN, and is erased if a different person signs in).
+  final List<Future<void> Function()> onSignedOut = [];
+
   bool can(String permission) => current?.permissions.contains(permission) ?? false;
 
   Future<void> restore() async {
@@ -95,6 +100,14 @@ class Session extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    // The hooks run FIRST, while the login is still valid, so they can tell the server (for example to release this phone's offline enrolment).
+    for (final hook in List.of(onSignedOut)) {
+      try {
+        await hook();
+      } catch (_) {
+        // Signing out must always finish.
+      }
+    }
     try {
       if (api.token != null && status != SessionStatus.mfaRequired) await api.post('auth/logout');
     } on ApiException {

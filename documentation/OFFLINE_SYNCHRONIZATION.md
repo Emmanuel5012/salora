@@ -1,6 +1,6 @@
 # Offline Synchronization (Phase 10)
 
-**Status: the SERVER half is built and tested (devices, change feed, snapshot, idempotent mutations, conflict queue). There is NO client.** No Flutter or other app exists, so the protocol has only been exercised by automated tests that play the device's role. Everything that must be true on the device itself (section 6) is an acceptance criterion for the future client and has not been verified by anyone.
+**Status: the server half and a first client slice are built and tested.** The Flutter staff app (`frontend/apps/staff_app`) now has offline vital-signs entry on top of this protocol: enrolment, an encrypted on-device store, a PIN, the 72-hour rule, snapshot/feed/outbox sync and a conflict-aware outbox screen. It was verified by automated tests with a fake server, by a live end-to-end test against the real API (snapshot, offline reading, send, replay, feed, revoke and erase), and by a web build. **It has never run on a phone or emulator** (the Android build could not be completed on the machine used, because downloads from Google's Android Maven server timed out), so everything in section 6 that depends on the real keystore, the real file system, app lifecycle and biometrics is implemented but unverified on a device. Not built in the client: offline registration and check-in (the server supports them), biometrics (PIN only), screenshot blocking, an administrator screen for device approval.
 
 ## Decisions made (answers to section 9)
 
@@ -129,3 +129,28 @@ The first commit of the server was reviewed by a separate reviewer; the defects 
 - **Permissions.** A device only receives what its user could read online (vitals need `clinical-notes.view`, allergies `patient-history.view`, encounters/queue/appointments their own permissions); requesting a device needs `patients.view`. Conflict lists hide vital-sign payloads from users without `clinical-notes.view`, and nobody reviews conflicts from their own device.
 - **Snapshot** now includes open encounters, today's appointments and queue entries (so a device can discover the ids its mutations need). An offline reading must carry `recorded_at` (it is never defaulted to sync time). The owner can always revoke a lost device; a manager needs access to at least one of its facilities. Check-in locks the appointment so two devices cannot both check it in. Registration through sync is audited.
 - **Left as designed or open:** conflicts are resolved by a person re-entering data, with no automatic re-apply; facilities newly granted to a user need a new device approval and snapshot (no backfill); a user can re-collect a device token with a full login (audited, no hardware binding); the working-set window is time-based, not a facility-local calendar day.
+## Client as built (Flutter staff app)
+
+- **Storage:** one AES-256-GCM encrypted file (random 32-byte key in the Android Keystore / iOS Keychain via `flutter_secure_storage`); a damaged or key-less file is destroyed, never trusted. The sync token, the PIN hash (PBKDF2-HMAC-SHA256, salted) and the pending-device id are in the keystore, not in the data file.
+- **PIN:** 6 digits, weak ones refused, 5 wrong tries erase everything; locks after 2 minutes in the background.
+- **Rules enforced on the phone:** data older than 72 hours is not shown until a sync succeeds; signing out, a different account signing in, a server-side removal (`device_revoked` or 401), unreadable data and the Remove button all erase everything. An expired login by itself does not erase unsent readings.
+- **Sync order:** push the outbox (batches of 50, each reading keeps one id for ever), then pull the feed; `full_resync_required` reloads the working set but keeps the outbox; conflicts and rejections stay in an Outbox screen with a plain-words reason until a person clears them; `retry` results are sent again with the same id.
+- **Readings:** the time measured comes from the phone's clock (the server refuses a clock more than 5 minutes off); the form is shared with the online screen, so limits are identical.
+- **Not done:** see the status paragraph above.
+
+### Independent review of the client (fixed)
+
+A separate reviewer read the client; the defects below were fixed with regression tests (`test/offline_regression_test.dart`).
+
+- **Lock, sign-out or erase during a sync.** A sync used to be able to turn "locked" back into "ready" without the PIN, write an empty outbox over a real one, or re-create the erased file. The store now has a generation counter: every lock, load and erase bumps it, a sync captures it when it starts and stops touching anything when it changes, and queued writes from an older generation are dropped.
+- **Concurrent saves** could splice the data file (which would then be destroyed as unreadable, taking the outbox with it). Writes are now queued one at a time, each with a snapshot taken when requested. A reading that cannot be stored is removed from memory again, so tapping Save twice cannot create two.
+- **Sign-out and switching organization** now warn when readings are unsent (the count is remembered even while the phone is locked); the warning is not shown when nothing is waiting.
+- **Erasing releases the phone on the server** (best effort, before the sign-out request) so the 3-device limit is not used up by erased phones.
+- **Locked screens** (outbox, vitals) show "locked", never an empty list, and cannot write. An expired login locks the data instead of leaving it open; a different account signing in on the same run erases it at once.
+- **72-hour rule:** a high-water mark of the phone clock is kept with the data, so setting the date back counts as expired; expiry is rechecked on resume, every 30 seconds on the offline screen, and before each reading.
+- **Working set** is pruned after every sync (open visits, recent queue entries and appointments, patients that still have a reason to be there, five readings per patient); readings marked entered-in-error are removed.
+- **PIN:** the try is counted before the slow comparison and checks are serialised; a damaged counter counts as used up.
+- **Sync results:** `retry` items are reported, keep their id, and go to the back of the line; server answers the app cannot read are reported instead of crashing, and one bad feed row cannot stop the cursor.
+- **Offline vitals screen** repeats the patient's MRN, date of birth and sex on the form, says which open visit a reading goes to, and lists every saved reading for the patient (with notes).
+- **Android:** cloud backup and device-to-device transfer are switched off for the app, and screenshots / the recent-apps thumbnail are blocked (`FLAG_SECURE`); both are written but not yet run on a device. The PIN hash runs 120,000 PBKDF2 rounds in pure Dart on the UI thread; whether that stalls slow phones is unmeasured.
+- **Left as designed or open:** a removal by the server erases unsent readings too (the stated design: an untrusted device keeps nothing); biometrics are not offered; the device approval screen for administrators is not built.
