@@ -83,4 +83,70 @@ class PatientRepository {
         .map((a) => Allergy(allergen: (a['allergen'] ?? '') as String, severity: (a['severity'] ?? '') as String))
         .toList();
   }
+  /// Registers a new patient. When the server finds someone similar it throws [PossibleDuplicates]; the caller shows them and may resubmit
+  /// with [confirmNotDuplicate] only for a possible (not blocking) match, after a person has looked.
+  Future<PatientSummary> register({
+    required String facilityId,
+    required String firstName,
+    String? middleName,
+    required String lastName,
+    required String dateOfBirth,
+    required String sex,
+    String? phone,
+    String? email,
+    bool confirmNotDuplicate = false,
+  }) async {
+    String? clean(String? v) => v == null || v.trim().isEmpty ? null : v.trim();
+    try {
+      final res = await api.post('patients', body: {
+        'first_name': firstName.trim(),
+        if (clean(middleName) != null) 'middle_name': clean(middleName),
+        'last_name': lastName.trim(),
+        'date_of_birth': dateOfBirth.trim(),
+        'sex': sex,
+        if (clean(phone) != null) 'phone': clean(phone),
+        if (clean(email) != null) 'email': clean(email),
+        'registered_facility_id': facilityId,
+        if (confirmNotDuplicate) 'confirm_not_duplicate': true,
+      });
+      final d = Map<String, dynamic>.from(res['data'] as Map);
+      d['name'] ??= '${d['first_name'] ?? ''} ${d['last_name'] ?? ''}'.replaceAll(RegExp(r'\s+'), ' ').trim();
+      return PatientSummary.fromJson(d);
+    } on ApiException catch (e) {
+      if (e.code == 'possible_duplicates' || e.code == 'patient_already_exists') {
+        throw PossibleDuplicates(
+          [for (final c in (e.details?['candidates'] as List? ?? const [])) DuplicateCandidate.fromJson(Map<String, dynamic>.from(c as Map))],
+          blocking: e.code == 'patient_already_exists',
+        );
+      }
+      rethrow;
+    }
+  }
+}
+
+/// A patient the server thinks may be the one being registered.
+class DuplicateCandidate {
+  DuplicateCandidate({required this.patientId, required this.mrn, required this.name, required this.dateOfBirth, required this.reasons});
+
+  factory DuplicateCandidate.fromJson(Map<String, dynamic> j) => DuplicateCandidate(
+        patientId: (j['patient_id'] ?? '') as String,
+        mrn: (j['mrn'] ?? '') as String,
+        name: (j['name'] ?? '') as String,
+        dateOfBirth: (j['date_of_birth'] ?? '') as String,
+        reasons: [for (final r in (j['reasons'] as List? ?? const [])) '$r'],
+      );
+
+  final String patientId;
+  final String mrn;
+  final String name;
+  final String dateOfBirth;
+  final List<String> reasons;
+}
+
+/// Registration found someone who looks like the same person. [blocking]: the identifier matches exactly, so the existing record must be used.
+class PossibleDuplicates implements Exception {
+  PossibleDuplicates(this.candidates, {required this.blocking});
+
+  final List<DuplicateCandidate> candidates;
+  final bool blocking;
 }

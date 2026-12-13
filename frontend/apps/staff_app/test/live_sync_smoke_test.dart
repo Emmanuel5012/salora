@@ -4,6 +4,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salora_staff/core/api_client.dart';
 import 'package:salora_staff/features/appointments/appointment_repository.dart';
+import 'package:salora_staff/features/patients/patient_repository.dart';
 import 'package:salora_staff/offline/offline_store.dart';
 import 'package:salora_staff/offline/sync_service.dart';
 import 'package:salora_staff/offline/vault.dart';
@@ -215,5 +216,35 @@ void main() {
     expect(after.firstWhere((a) => a.id == toCancel.id).status, 'cancelled');
     final board = await owner.get('queues/$queue');
     expect((board['entries'] as List).single['priority'], 'urgent');
+  }, skip: skip);
+
+  test('online registration against the real server: the MRN is issued, a lookalike is held, and only a confirmed override creates a second record', () async {
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final owner = await login('organization-owner');
+    final facility = (((await owner.get('facilities'))['data'] as List).first as Map)['id'] as String;
+    final repo = PatientRepository(owner);
+    String letters(int from, int len) => String.fromCharCodes([for (var i = 0; i < len; i++) 97 + (stamp ~/ (from + i + 1)) % 26]);
+    final given = 'R${letters(5, 5)}';
+    final family = 'Y${letters(13, 7)}';
+    final born = '${1941 + stamp % 55}-${(1 + stamp % 12).toString().padLeft(2, '0')}-${(1 + stamp % 27).toString().padLeft(2, '0')}';
+
+    final first = await repo.register(facilityId: facility, firstName: given, lastName: family, dateOfBirth: born, sex: 'female', phone: '08${(stamp % 1000000000).toString().padLeft(9, '1')}');
+    expect(first.mrn, isNotEmpty);
+    expect(first.name, '$given $family');
+
+    PossibleDuplicates? held;
+    try {
+      await repo.register(facilityId: facility, firstName: given, lastName: family, dateOfBirth: born, sex: 'female');
+    } on PossibleDuplicates catch (d) {
+      held = d;
+    }
+    expect(held, isNotNull, reason: 'The same person must not be registered twice without a person deciding.');
+    expect(held!.blocking, false);
+    expect(held.candidates.map((c) => c.patientId), contains(first.id));
+    expect(held.candidates.first.reasons, isNotEmpty);
+
+    final second = await repo.register(facilityId: facility, firstName: given, lastName: family, dateOfBirth: born, sex: 'female', confirmNotDuplicate: true);
+    expect(second.id, isNot(first.id));
+    expect(((await owner.get('patients', query: {'q': family}))['data'] as List), hasLength(2));
   }, skip: skip);
 }

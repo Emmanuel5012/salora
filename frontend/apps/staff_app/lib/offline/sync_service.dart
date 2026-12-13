@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import '../core/api_client.dart';
+import '../features/patients/registration_rules.dart';
 import 'offline_models.dart';
 import 'offline_store.dart';
 
@@ -89,16 +90,8 @@ class SyncService {
 
   /// Checks a new-patient form the way the server will, so mistakes are caught while the person is still with the patient.
   /// Returns a plain-words problem, or null when it is fine.
-  static String? checkRegistration({required String firstName, required String lastName, required String dateOfBirth, required String sex, DateTime? now}) {
-    if (firstName.trim().isEmpty) return 'Enter the first name.';
-    if (lastName.trim().isEmpty) return 'Enter the last name.';
-    final dob = DateTime.tryParse(dateOfBirth.trim());
-    if (dob == null || dateOfBirth.trim().length != 10) return 'Enter the date of birth as year-month-day, for example 1990-04-23.';
-    if (dob.isAfter(now ?? DateTime.now())) return 'The date of birth cannot be in the future.';
-    if (dob.year < 1900) return 'Check the date of birth: it is before 1900.';
-    if (!const ['male', 'female', 'other', 'unknown'].contains(sex)) return 'Choose male, female, other or unknown.';
-    return null;
-  }
+  static String? checkRegistration({required String firstName, required String lastName, required String dateOfBirth, required String sex, DateTime? now}) =>
+      checkNewPatient(firstName: firstName, lastName: lastName, dateOfBirth: dateOfBirth, sex: sex, now: now);
 
   /// Saves a new patient on the device. The server gives the MRN only when it accepts the registration, and it never creates a patient that
   /// looks like an existing one without a person deciding: that case comes back as something needing attention.

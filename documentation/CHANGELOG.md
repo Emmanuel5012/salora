@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Register a patient in the staff app
+- Online registration with the server's lookalike check shown for a person to decide (open the existing record, or confirm it is someone different); an exact identifier match must use the existing record. The new-patient rules are shared with offline registration. 164 app tests including a live check against the real API.
+
 ### Appointments in the staff app
 - Day view of appointments with patient names; book an open slot, confirm, cancel (with reason), mark a no-show, and check an arrival into a queue. Backend: the appointment list now carries a patient card for staff who may see patients. 158 app tests including live checks against the real API.
 

@@ -7,6 +7,7 @@ import '../../core/session.dart';
 import '../../core/ui.dart';
 import 'patient_detail_screen.dart';
 import 'patient_repository.dart';
+import 'register_patient_screen.dart';
 
 class PatientSearchScreen extends StatefulWidget {
   const PatientSearchScreen({super.key, this.repository, this.pickMode = false});
@@ -72,11 +73,28 @@ class _PatientSearchScreenState extends State<PatientSearchScreen> {
     }
   }
 
+  /// Whether the signed-in person may register patients. A screen shown without a session (some tests) offers nothing.
+  bool _mayRegister(BuildContext context) {
+    try {
+      return Provider.of<Session>(context).can('patients.register');
+    } on ProviderNotFoundException {
+      return false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final today = DateTime.now();
     return Scaffold(
       appBar: AppBar(title: Text(widget.pickMode ? 'Choose a patient' : 'Patients')),
+      // Registering is for people who may register; the server enforces it too. Not offered while choosing a patient for something else.
+      floatingActionButton: !widget.pickMode && _mayRegister(context)
+          ? FloatingActionButton.extended(
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RegisterPatientScreen(repository: widget.repository))),
+              icon: const Icon(Icons.person_add_alt_1),
+              label: const Text('Register'),
+            )
+          : null,
       body: Column(
         children: [
           Padding(
