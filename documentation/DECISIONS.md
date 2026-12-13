@@ -146,3 +146,22 @@ The money paths (payments, refunds, voids, claims, reconcile) came back clean on
 - An insurer that paid less than it approved left the claim open forever and the invoice stuck; `close` returns the unpaid remainder to the patient.
 - Voiding an invoice and submitting a claim locked rows in opposite orders (possible deadlock); the order is now always invoice, then claim.
 - Smaller: date-only `to` filters dropped the last day; claims against an inactive insurer; `valid_to` before `valid_from`; duplicate-policy and duplicate-billing races returned 500 instead of 422/409; the idempotency retry path ignored the payment method.
+
+## Phase 7 decisions (made autonomously, easy to reverse)
+
+- **ADR-038 Bed management is a state machine, not a free field.** Only housekeeping transitions are manual; occupied/cleaning changes come from admitting, transferring and discharging. A discharged bed goes to `cleaning` and must be released by staff.
+- **ADR-039 Clinical text is for clinicians.** Hospital Administrators (and anyone with `admissions.manage` but not `encounters.manage`) manage beds, boards and rosters but receive `null` for reasons, complaints, triage findings and surgical notes.
+- **ADR-040 Emergency care does not wait for identity.** Unknown patients are registered with a description and identified later; admission to a ward needs an identified patient.
+- **ADR-041 The surgical safety checklist is enforced, not advisory.** Consent, sign-in and time-out gate the start; sign-out gates completion; phases are immutable. The items are the WHO checklist's headline items; an organization that wants different wording needs a change request.
+- **ADR-042 HR is operational, not payroll.** Profiles, licence expiry, rosters, leave and attendance only. Salary, tax and pension are out of scope and would need accountants' input.
+- **ADR-043 Facility-scoped HR.** An HR officer assigned to one facility sees and rosters only staff who work there; organization-wide roles see everyone.
+
+## Independent review of Phase 7 (fixed)
+
+- Theatre scheduling checked the surgeon against other surgeons only; a person is now busy if booked in either role, on approved leave, or (for a patient) already in another case. Scheduling locks the theatre, the people and the patient (in a fixed order), so concurrent requests cannot double-book. Only one operation can be live in a theatre. Consent now records who confirmed it and when.
+- Hospital Administrators no longer hold `emergency.manage` or `theatre.manage` (triage, surgical consent and the safety checklist are clinical acts); they keep bed management.
+- An admission can only link the patient's own encounter at the same facility. Ward rename/create/bed-batch collisions return 422 instead of 500, bed creation is atomic, and a ward with occupied beds cannot be closed.
+- Dates beyond the database's range (2038) are refused with 422. A procedure name, laterality and leave type no longer appear in the audit log.
+- ED: a patient must be seen (treatment started) before being admitted, discharged or transferred; admitting from the ED also requires the admissions module.
+- HR: approving leave and rostering a shift now serialise on the person.
+- Left as designed: any active staff member can be named surgeon or attending (there is no per-procedure credentialing), a direct admission does not close an open ED visit for the same patient (closing it as admitted then reports `already_admitted`), and procedure names are visible to everyone who can schedule theatre.

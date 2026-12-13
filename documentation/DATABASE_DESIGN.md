@@ -145,3 +145,11 @@ Migrations per module under `app/Modules/<Name>/Database/Migrations`. Seeders: p
 - **Insurance:** `insurers`, `patient_policies` (encrypted member number + blind index, coverage percent, validity dates), `claims` (draft, submitted, adjudicated, rejected, settled, closed, cancelled), `claim_settlements` (append-only, unique remittance reference per claim).
 - Money is integer minor units everywhere; line totals are quantity (3 decimals) x unit price, rounded half up with bcmath and refused if they round to zero or exceed 100,000,000,000.
 - Not modelled yet: tax (VAT), credit notes, deposits/advance payments, price lists per payer, cash-drawer shifts, multi-currency, month-end period close, a manual journal UI, point-of-sale invoices for anonymous walk-in pharmacy sales.
+
+## 12. Phase 7 as built
+
+- **Beds:** `beds.status` moves available -> occupied by ONE conditional `UPDATE ... WHERE status = 'available'`, so two simultaneous admissions cannot share a bed. `admissions.active_key` holds the patient id while admitted and is unique, so a patient cannot occupy two beds. `bed_events` (assigned/vacated) is append-only and is the bed history.
+- **Emergency:** `ed_visits` allow an unknown patient (`patient_id` null plus a description) that is identified later. `ed_triage_assessments` is append-only (every reassessment is kept; findings are encrypted); the visit holds the latest category.
+- **Theatre:** `surgical_cases` with overlap prevention under a row lock on the theatre; `case_checklists` (WHO sign-in / time-out / sign-out) is append-only with one row per phase per case.
+- **HR:** `staff_profiles` (one per membership; licence number encrypted), `shifts`, `leave_requests`, `attendance_events` (append-only). There is no payroll.
+- Not modelled yet: bed-day charges flowing to billing automatically (use a `bed` billable service and a manual line for now), ward rounds and nursing handover per ward, theatre inventory and implant tracking, anaesthesia records, recovery-room stage, ED resuscitation records, appraisals, training, payroll, leave balances and public holidays. A discharge of type `deceased` does not yet mark the patient record as deceased.

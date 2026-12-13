@@ -169,3 +169,40 @@ Modules: `finance` + `patients` (billing, payments, ledger); `insurance` as well
 | `GET /patient-policies?patient_id`, `POST /patient-policies`, `GET/PATCH /patient-policies/{id}` | Member numbers are encrypted; lists show them masked, the single view shows them in full and is audited. `422 duplicate_policy`. |
 | `GET/POST /claims`, `GET /claims/{id}` | `422 exceeds_cover` (policy coverage % of the invoice, counting open claims), `422 exceeds_balance`, `422 policy_not_valid`, `422 policy_patient_mismatch`, `422 insurer_inactive`. |
 | `POST /claims/{id}/submit`, `/adjudicate`, `/settlements`, `/close`, `/cancel` | Staff record what the payer told them; nothing is sent to any insurer. Adjudicate needs a reason for any unapproved part. A repeated remittance reference is `409 duplicate_settlement`. `close` hands an unpaid approved remainder back to the patient. |
+
+## Phase 7 endpoints (implemented)
+
+Modules: `admissions` (+ `patients`), `emergency` (+ `patients`), `theatre` (+ `patients`), `hr`. The Professional plan now includes all four. Everything is limited to the caller's facilities (`404` otherwise). Clinical free text (admission reason and discharge summary, ED complaint and triage findings, surgical notes) is returned only to users holding `encounters.manage`; administrators and bed managers see `null`.
+
+### Wards, beds, admissions
+
+| Endpoint | Permission | Notes |
+|---|---|---|
+| `GET/POST /wards`, `PATCH /wards/{id}`, `POST /wards/{id}/beds`, `GET /beds` | structure: `facilities.manage`; read: `admissions.manage`, `encounters.manage` or `nursing.manage` | |
+| `POST /beds/{id}/status` | `admissions.manage` | Housekeeping only: cleaning -> available, available/cleaning <-> out_of_service (note required). An occupied bed changes only by transfer or discharge (`409 invalid_bed_transition`). |
+| `GET /admissions`, `GET /admissions/{id}`, `GET /admissions/occupancy` | read permissions above | Viewing an admission is audited; the detail includes bed history. |
+| `POST /admissions` | `admissions.manage` | `409 bed_unavailable`, `409 already_admitted`, `422 ward_inactive`, `422 invalid_staff`. Emergency admissions are made by closing the ED visit. |
+| `POST /admissions/{id}/transfer`, `POST /admissions/{id}/discharge` | `admissions.manage` | Discharge types: `discharged`, `referred`, `lama`, `absconded`, `deceased`. The vacated bed goes to `cleaning`. |
+
+### Emergency
+
+| Endpoint | Notes |
+|---|---|
+| `GET /emergency/board` | Open visits: untriaged first, then red to blue, then longest waiting. |
+| `POST /emergency/visits` | Patient or a short description (`temp_label`) when unidentified; `422 identity_required`. |
+| `POST /emergency/visits/{id}/triage` | Any number of (re)assessments; all are kept. Categories: red, orange, yellow, green, blue. |
+| `POST .../start-treatment`, `.../identify`, `.../close` | `409 triage_required`; `close` outcomes: `admitted` (needs `bed_id`, an identified patient and `admissions.manage`; the admission and the close are one transaction), `discharged`, `transferred`, `lwbs` (never after treatment started), `deceased`. |
+
+### Theatre
+
+`GET/POST /theatres`, `GET/POST /surgical-cases`, `GET /surgical-cases/{id}`, `POST /surgical-cases/{id}/consent | start | complete | cancel`, `POST /surgical-cases/{id}/checklist/{sign_in|time_out|sign_out}`. Scheduling refuses overlaps for the theatre, the surgeon and the anaesthetist (`409 schedule_conflict`); surgery cannot start without consent, a complete sign-in and time-out (`409 checklist_required`) and cannot be completed without the sign-out. Checklist phases are recorded once, in order, and every item must be confirmed.
+
+### Human resources
+
+| Endpoint | Permission | Notes |
+|---|---|---|
+| `GET /hr/staff?licence_expiring_within_days=`, `PUT /hr/staff/{membershipId}/profile` | `hr.manage` | Licence numbers are encrypted. HR sees only staff who work at their facilities. |
+| `GET/POST /hr/shifts`, `POST /hr/shifts/{id}/cancel` | `hr.manage` | `409 shift_overlap`, `409 on_leave`. |
+| `GET /hr/leave-requests`, `POST /hr/leave-requests/{id}/decision` | `hr.manage` | `403 self_approval`; the response says how many planned shifts now clash. |
+| `GET /hr/attendance` | `hr.manage` | |
+| `GET /my/shifts`, `GET/POST /my/leave`, `POST /my/leave/{id}/cancel`, `POST /my/attendance` | any staff member | Self-service. Clocking in and out must alternate (`409`). |

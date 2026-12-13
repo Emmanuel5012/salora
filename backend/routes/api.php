@@ -10,6 +10,10 @@ use App\Http\Controllers\Api\V1\OrganizationController;
 use App\Http\Controllers\Api\V1\Platform\PlatformOrganizationController;
 use App\Http\Controllers\Api\V1\AppointmentController;
 use App\Http\Controllers\Api\V1\ClinicalNoteController;
+use App\Http\Controllers\Api\V1\AdmissionController;
+use App\Http\Controllers\Api\V1\EmergencyController;
+use App\Http\Controllers\Api\V1\HrController;
+use App\Http\Controllers\Api\V1\TheatreController;
 use App\Http\Controllers\Api\V1\FinanceController;
 use App\Http\Controllers\Api\V1\FormularyController;
 use App\Http\Controllers\Api\V1\InsuranceController;
@@ -332,6 +336,63 @@ Route::prefix('v1')->group(function () {
                         Route::post('claims/{id}/close', [InsuranceController::class, 'closeClaim']);
                         Route::post('claims/{id}/cancel', [InsuranceController::class, 'cancelClaim']);
                     });
+                });
+                // ---- Phase 7a: wards, beds, admissions (module: admissions) ----
+                Route::middleware(['module:admissions', 'module:patients'])->group(function () {
+                    Route::get('wards', [AdmissionController::class, 'wards']);
+                    Route::post('wards', [AdmissionController::class, 'createWard']);
+                    Route::patch('wards/{id}', [AdmissionController::class, 'updateWard']);
+                    Route::post('wards/{id}/beds', [AdmissionController::class, 'createBeds']);
+                    Route::get('beds', [AdmissionController::class, 'beds']);
+                    Route::post('beds/{id}/status', [AdmissionController::class, 'setBedStatus']);
+                    Route::get('admissions/occupancy', [AdmissionController::class, 'occupancy']);
+                    Route::get('admissions', [AdmissionController::class, 'index']);
+                    Route::post('admissions', [AdmissionController::class, 'admit']);
+                    Route::get('admissions/{id}', [AdmissionController::class, 'show']);
+                    Route::post('admissions/{id}/transfer', [AdmissionController::class, 'transfer']);
+                    Route::post('admissions/{id}/discharge', [AdmissionController::class, 'discharge']);
+                });
+
+                // ---- Phase 7b: emergency department (modules: emergency + patients; admitting also needs admissions) ----
+                Route::middleware(['module:emergency', 'module:patients'])->group(function () {
+                    Route::get('emergency/board', [EmergencyController::class, 'board']);
+                    Route::post('emergency/visits', [EmergencyController::class, 'register']);
+                    Route::get('emergency/visits/{id}', [EmergencyController::class, 'show']);
+                    Route::post('emergency/visits/{id}/triage', [EmergencyController::class, 'triage']);
+                    Route::post('emergency/visits/{id}/start-treatment', [EmergencyController::class, 'startTreatment']);
+                    Route::post('emergency/visits/{id}/identify', [EmergencyController::class, 'identify']);
+                    Route::post('emergency/visits/{id}/close', [EmergencyController::class, 'close']);
+                });
+
+                // ---- Phase 7c: operating theatre (modules: theatre + patients) ----
+                Route::middleware(['module:theatre', 'module:patients'])->group(function () {
+                    Route::get('theatres', [TheatreController::class, 'theatres']);
+                    Route::post('theatres', [TheatreController::class, 'createTheatre']);
+                    Route::get('surgical-cases', [TheatreController::class, 'cases']);
+                    Route::post('surgical-cases', [TheatreController::class, 'schedule']);
+                    Route::get('surgical-cases/{id}', [TheatreController::class, 'show']);
+                    Route::post('surgical-cases/{id}/consent', [TheatreController::class, 'consent']);
+                    Route::post('surgical-cases/{id}/checklist/{phase}', [TheatreController::class, 'checklist']);
+                    Route::post('surgical-cases/{id}/start', [TheatreController::class, 'start']);
+                    Route::post('surgical-cases/{id}/complete', [TheatreController::class, 'complete']);
+                    Route::post('surgical-cases/{id}/cancel', [TheatreController::class, 'cancel']);
+                });
+
+                // ---- Phase 7d: human resources (module: hr). The "my/..." routes are self-service for any staff member. ----
+                Route::middleware('module:hr')->group(function () {
+                    Route::get('hr/staff', [HrController::class, 'staff']);
+                    Route::put('hr/staff/{membershipId}/profile', [HrController::class, 'upsertProfile']);
+                    Route::get('hr/shifts', [HrController::class, 'shifts']);
+                    Route::post('hr/shifts', [HrController::class, 'createShift']);
+                    Route::post('hr/shifts/{id}/cancel', [HrController::class, 'cancelShift']);
+                    Route::get('hr/leave-requests', [HrController::class, 'leaveRequests']);
+                    Route::post('hr/leave-requests/{id}/decision', [HrController::class, 'decideLeave']);
+                    Route::get('hr/attendance', [HrController::class, 'attendance']);
+                    Route::get('my/shifts', [HrController::class, 'myShifts']);
+                    Route::get('my/leave', [HrController::class, 'myLeave']);
+                    Route::post('my/leave', [HrController::class, 'requestLeave']);
+                    Route::post('my/leave/{id}/cancel', [HrController::class, 'cancelLeave']);
+                    Route::post('my/attendance', [HrController::class, 'clock']);
                 });
                 Route::get('audit-logs', [AuditLogController::class, 'index']);
 
