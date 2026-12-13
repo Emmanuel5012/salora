@@ -10,7 +10,7 @@ The first client of the Salora API. **Early foundation, not a finished app.** Wh
 - **Offline mode (phone app only):** keeps today's patients for one facility on the phone so vital signs can be recorded without a connection, then sends them when online. Set-up is: ask for approval (someone else with permission must approve the phone), collect the device token, choose a 6-digit PIN, load today's patients. Patient data is kept in one AES-256-GCM encrypted file whose key is in the platform keystore; the token and PIN hash are in the keystore too. The data is locked after 2 minutes in the background, unusable after 72 hours without a sync (the phone must connect first), and erased by: an administrator removing the phone, 5 wrong PINs, deliberately signing out, a different account signing in, or removing it from the Offline screen. An expired login alone does not erase unsent readings. Signing out or switching organization warns first if readings are unsent. Readings that the server could not accept (for example the visit was closed meanwhile) stay in an Outbox with a plain-words reason until a person clears them; nothing is silently dropped. The web build has no offline mode.
 - A tested core: API client (error envelope, timeouts, 401 handling), session state, token held in the platform keystore.
 
-**Not built yet:** appointment check-in, booking, notes, pharmacy, billing, offline registration of new patients and offline check-in (the server supports them; the app does not yet), biometric unlock (PIN only), an administrator screen for approving devices (approval is done through the API for now), push notifications, localisation, and any visual design work beyond the default Material 3 theme. It has been run only by automated tests and a web build; it has **not** been run on a phone or emulator, and the Android and iOS builds have not been attempted.
+**Not built yet:** appointment check-in, booking, notes, pharmacy, billing, offline registration of new patients and offline check-in (the server supports them; the app does not yet), biometric unlock (PIN only), push notifications, localisation, and any visual design work beyond the default Material 3 theme. It has been run only by automated tests and a web build; it has **not** been run on a phone or emulator, and the Android and iOS builds have not been attempted.
 
 ## Run
 
@@ -38,15 +38,17 @@ flutter test
 - Nothing patient-related is written to local storage or logs by this version (there is no offline cache yet).
 - Showing or hiding a screen is not authorization. Never rely on it.
 
-## Approving a phone (until there is an admin screen)
+## Approving a phone
 
-A person with the permission `sync.devices.manage` (the Hospital Administrator role has it), who is not the person asking, approves with the API:
+A person with the permission `sync.devices.manage` (the Hospital Administrator role has it), who is not the person asking, opens **Phones** on the home screen. It lists phones that are Waiting, Approved or Removed. **Approve** lets the phone collect its token (the person then taps "Check again" on their phone); **Decline** or **Remove** asks for a reason of at least 5 characters, which is kept in the record. A removed phone erases its patient data the next time it connects, and unsent readings on it are lost. The server refuses to let someone approve their own phone, and the screen shows that message.
+
+The same can be done through the API if needed:
 
 ```
+GET  /api/v1/sync/devices?status=requested
 POST /api/v1/sync/devices/{id}/approve      (Authorization: Bearer <admin token>, X-Organization: <organization id>)
+POST /api/v1/sync/devices/{id}/revoke       {"reason": "..."}
 ```
-
-The nurse then taps "Check again" in the app. `GET /api/v1/sync/devices?status=requested` lists what is waiting.
 
 ## Live check against a real API
 

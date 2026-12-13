@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Flutter staff app: Phones screen for administrators
+- Administrators with `sync.devices.manage` can approve, decline or remove phones (with a recorded reason) from a Phones screen, replacing the API-only step. 113 app tests (9 new). Checked against the real API, which caught one wrong field name.
+
 ### Flutter staff app: offline client hardening (after independent review)
 - Lock/erase/sync races closed with a store generation and a single write queue; sign-out and organization switch warn about unsent readings; erasing releases the device on the server; clock-rollback and left-open expiry; working-set pruning; PIN counting before comparison; retry/malformed-answer handling; Android backup off and screen capture blocked. 104 app tests (22 new regression tests); live end-to-end test re-run against a real API.
 

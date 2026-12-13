@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../app.dart' show OfflineScope;
 import '../../core/session.dart';
+import '../devices/device_screen.dart';
 import '../patients/patient_search_screen.dart';
 import '../../offline/offline_manager.dart';
 import '../offline/offline_screen.dart';
@@ -53,7 +54,17 @@ class HomeScreen extends StatelessWidget {
               ),
             ),
           if (session.can('vitals.record')) const _OfflineTile(),
-          if (!session.can('patients.view') && !session.can('appointments.view'))
+          if (session.can('sync.devices.manage'))
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.phonelink_lock_outlined),
+                title: const Text('Phones'),
+                subtitle: const Text('Approve or remove phones used offline'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DeviceScreen())),
+              ),
+            ),
+          if (!session.can('patients.view') && !session.can('appointments.view') && !session.can('vitals.record') && !session.can('sync.devices.manage'))
             const Padding(
               padding: EdgeInsets.only(top: 24),
               child: Text('Your role has no screens in this app yet. More are coming.'),
