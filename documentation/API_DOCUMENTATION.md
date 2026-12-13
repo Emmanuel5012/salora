@@ -229,3 +229,17 @@ Full description in MARKETPLACE_ARCHITECTURE.md. Module `marketplace` (included 
 | `GET /public/medicines?q=` | none | `q` required (2+ characters); filters `state`, `city`, `in_stock`. Each row: medicine, `requires_prescription`, `availability` (`in_stock`/`low`/`out`), `as_of`, and the pharmacy's slug, name, city, state, phone. Never quantities or prices. |
 | `GET /public/services?q=&category=` | none | Needs a term or a category. Each row: the service (with `prep_instructions`, `turnaround_hours`, "from" price) and the facility card. |
 | `GET/POST /marketplace-profiles/{id}/medicines`, `DELETE .../medicines/{mid}` | `marketplace.manage` | `422` for controlled medicines, duplicates, or medicines of another organization. |
+
+## Phase 10 endpoints (implemented, server side only)
+
+Module `sync` (Professional plan and above). Full description in OFFLINE_SYNCHRONIZATION.md.
+
+| Endpoint | Token | Notes |
+|---|---|---|
+| `POST /sync/devices`, `GET /sync/my-devices`, `POST /sync/devices/{id}/token` | login | Request a device for facilities you work at; collect its `sync`-only token once approved (shown once). |
+| `GET /sync/devices`, `POST /sync/devices/{id}/approve` | login, `sync.devices.manage` | `403 self_approval`. |
+| `POST /sync/devices/{id}/revoke` | login (owner or `sync.devices.manage`) | Deletes the device token at once. Reason required. |
+| `GET /sync/conflicts`, `POST /sync/conflicts/{id}/resolve` | login, `sync.conflicts.resolve` | Reason and payloads are encrypted at rest. |
+| `GET /sync/snapshot`, `GET /sync/changes?cursor=` | device (`sync` ability) | `409 full_resync_required`, `403 no_facilities`, `403 device_revoked` (wipe). |
+| `POST /sync/mutations` | device | `device_time` plus up to 50 `{client_mutation_id (uuid), type, payload}`; types `vital.record`, `patient.register`, `appointment.check_in`. Per-mutation `applied` / `duplicate` / `conflict` / `rejected`. `409 clock_skew`. |
+| `GET /sync/my-conflicts` | device | |

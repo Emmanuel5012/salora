@@ -33,7 +33,7 @@ class DatabaseSeeder extends Seeder
         $plans = [
             ['code' => 'starter', 'name' => 'Starter', 'price_minor' => 0, 'limits' => ['facilities' => 1, 'users' => 25], 'included_modules' => $starter],
             ['code' => 'professional', 'name' => 'Professional', 'price_minor' => 0, 'limits' => ['facilities' => 5, 'users' => 200],
-                'included_modules' => array_merge($starter, ['nursing', 'radiology', 'inventory', 'insurance', 'admissions', 'emergency', 'theatre', 'hr', 'marketplace', 'communication', 'reporting'])],
+                'included_modules' => array_merge($starter, ['nursing', 'radiology', 'inventory', 'insurance', 'admissions', 'emergency', 'theatre', 'hr', 'marketplace', 'sync', 'communication', 'reporting'])],
             ['code' => 'enterprise', 'name' => 'Enterprise', 'price_minor' => 0, 'limits' => ['facilities' => null, 'users' => null],
                 'included_modules' => array_keys(self::MODULES)],
         ];

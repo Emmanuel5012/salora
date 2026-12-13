@@ -44,6 +44,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'tenant' => ResolveTenant::class,
             'platform' => RequirePlatformPermission::class,
             'module' => EnsureModuleEnabled::class,
+            'sync.device' => \App\Http\Middleware\EnsureSyncDevice::class,
             'abilities' => CheckAbilities::class,
             'ability' => CheckForAnyAbility::class,
         ]);
@@ -60,7 +61,7 @@ return Application::configure(basePath: dirname(__DIR__))
                 return $envelope('validation_failed', 'The given data was invalid.', 422, $e->errors());
             }
         });
-        $exceptions->render(function (LabException|ImagingException|InventoryException|PharmacyException|\App\Modules\Finance\Exceptions\FinanceException|\App\Modules\Operations\Exceptions\OperationsException|\App\Modules\Marketplace\Exceptions\MarketplaceException $e, Request $request) use ($envelope) {
+        $exceptions->render(function (LabException|ImagingException|InventoryException|PharmacyException|\App\Modules\Finance\Exceptions\FinanceException|\App\Modules\Operations\Exceptions\OperationsException|\App\Modules\Marketplace\Exceptions\MarketplaceException|\App\Modules\Sync\SyncException $e, Request $request) use ($envelope) {
             if ($request->is('api/*')) {
                 return $envelope($e->errorCode, $e->getMessage(), $e->status, $e->details);
             }

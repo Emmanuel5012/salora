@@ -195,3 +195,9 @@ No public data leak was found (every public query is anchored to a listed profil
 ## Independent review of Phase 9 (fixed)
 
 No public leak or isolation hole was found. Fixed: the public "needs a prescription" flag and the medicine name were copied once and could go stale, so the hourly refresh now re-reads the formulary (a safety flag must follow the pharmacy's record); withdrawn, deactivated or controlled medicines are set to `unknown` and vanish from search instead of showing "out"; one failing profile no longer aborts the whole refresh job; a duplicate-listing race returns 422 instead of 500; `GET /public/services` needs a search term of at least 2 characters. Left as designed: the status refresh is hourly (the public page shows `as_of` and tells people to call), and the search is an unindexed LIKE behind the public rate limit.
+
+## Phase 10 decisions (the user answered the design questions)
+
+- **ADR-054 Scope fixed by the user:** vitals/observations, provisional new-patient registration, appointment check-in, read-only working set; 72 hours maximum offline; organization-owned devices; no on-premise server. Defaults chosen by me and recorded in OFFLINE_SYNCHRONIZATION.md: devices approved by someone holding `sync.devices.manage` other than the requester; at most 3 live devices per user; 30-day device tokens; feed retention 5 days; batch limit 50; 5-minute clock tolerance.
+- **ADR-055 The sync layer adds no business rules.** Each mutation type calls the existing service with the same permission checks; a device is additionally restricted to its approved facilities. Duplicate patients are never forced (`possible_duplicate` conflict); a closed encounter or an invalid check-in is a conflict for a person to review, not an error to discard.
+- **ADR-056 A stale device stays stale until it takes a new snapshot**, so merely calling the API cannot reset the offline clock.

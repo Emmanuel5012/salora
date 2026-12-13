@@ -39,6 +39,7 @@ $all = [
     'billing.view', 'billing.manage', 'payments.take', 'refunds.approve', 'finance.reports',
     'insurance.manage',
     'marketplace.manage',
+    'sync.devices.manage', 'sync.conflicts.resolve',
     // Operations (Phase 7)
     'admissions.manage', 'emergency.manage', 'theatre.manage', 'hr.manage',
     // Reporting
@@ -61,7 +62,7 @@ return [
             'prescriptions.dispense', 'pharmacy.manage', 'inventory.adjust', 'procurement.manage',
             'critical-results.acknowledge', 'imaging-requests.create', 'imaging-results.view', 'radiology.manage', 'radiology.report',
             // Triage, surgical consent and the safety checklist are clinical acts.
-            'emergency.manage', 'theatre.manage'])),
+            'emergency.manage', 'theatre.manage', 'sync.conflicts.resolve'])),
         'Facility Manager' => ['organization.view', 'facilities.view', 'facilities.manage', 'marketplace.manage', 'procurement.approve', 'departments.view', 'departments.manage',
             'users.view', 'appointments.view', 'appointments.manage', 'reports.view', 'inventory.view'],
         'Medical Director' => array_merge($clinicalRead, ['organization.view', 'facilities.view', 'departments.view', 'users.view',
@@ -69,10 +70,10 @@ return [
         'Department Head' => array_merge($clinicalRead, ['facilities.view', 'departments.view', 'users.view', 'reports.view', 'appointments.manage']),
         'Doctor' => array_merge($clinicalRead, ['clinical-notes.write', 'clinical-notes.sign', 'diagnoses.modify', 'vitals.record',
             'prescriptions.write', 'encounters.manage', 'referrals.manage', 'lab-requests.create', 'critical-results.acknowledge', 'imaging-requests.create', 'imaging-results.view', 'patient-history.manage', 'queues.manage', 'break_glass.use', 'facilities.view', 'departments.view',
-            'admissions.manage', 'emergency.manage', 'theatre.manage']),
+            'admissions.manage', 'emergency.manage', 'theatre.manage', 'sync.conflicts.resolve']),
         'Nurse' => ['patients.view', 'prescriptions.view', 'lab-samples.collect', 'critical-results.acknowledge', 'encounters.manage', 'patient-history.view', 'patient-history.manage', 'queues.manage', 'clinical-notes.view', 'vitals.record', 'nursing.manage', 'appointments.view',
-            'lab-results.view', 'break_glass.use', 'facilities.view', 'departments.view', 'admissions.manage', 'emergency.manage', 'theatre.manage'],
-        'Receptionist' => ['patients.view', 'patients.view_identifiers', 'patients.register', 'patients.update', 'appointments.view', 'appointments.manage',
+            'lab-results.view', 'break_glass.use', 'facilities.view', 'departments.view', 'admissions.manage', 'emergency.manage', 'theatre.manage', 'sync.conflicts.resolve'],
+        'Receptionist' => ['patients.view', 'patients.view_identifiers', 'patients.register', 'patients.update', 'appointments.view', 'appointments.manage', 'sync.conflicts.resolve',
             'queues.manage', 'facilities.view', 'departments.view'],
         'Pharmacist' => ['patients.view', 'prescriptions.view', 'patient-history.view', 'prescriptions.dispense', 'pharmacy.manage', 'inventory.view', 'inventory.manage',
             'inventory.adjust', 'procurement.manage', 'formulary.manage',
@@ -125,6 +126,16 @@ return [
         'request_ttl_days' => 14,
         // Personal details on closed requests are erased after this many days.
         'purge_after_days' => 90,
+    ],
+
+    // Offline synchronisation (see documentation/OFFLINE_SYNCHRONIZATION.md).
+    'sync' => [
+        'max_offline_hours' => 72,          // a device silent for longer must discard local data and re-sync
+        'max_clock_skew_seconds' => 300,
+        'max_batch' => 50,
+        'max_devices_per_user' => 3,
+        'token_days' => 30,
+        'retain_days' => 5,                 // change-feed rows older than this are pruned (must exceed max_offline_hours)
     ],
 
     'finance' => [

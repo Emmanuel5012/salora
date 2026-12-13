@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\V1\Platform\PlatformOrganizationController;
 use App\Http\Controllers\Api\V1\AppointmentController;
 use App\Http\Controllers\Api\V1\ClinicalNoteController;
 use App\Http\Controllers\Api\V1\AdmissionController;
+use App\Http\Controllers\Api\V1\SyncController;
 use App\Http\Controllers\Api\V1\MarketplaceController;
 use App\Http\Controllers\Api\V1\Platform\PlatformMarketplaceController;
 use App\Http\Controllers\Api\V1\PublicMarketplaceController;
@@ -63,6 +64,14 @@ Route::prefix('v1')->group(function () {
     Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         // A token issued before MFA is completed may do exactly one thing: verify MFA.
         Route::post('auth/mfa/verify', [MfaController::class, 'verify'])->middleware(['throttle:auth', 'abilities:mfa-pending']);
+
+        // ---- Phase 10: device-side offline sync. Tokens with ONLY the "sync" ability; they cannot call anything else. ----
+        Route::middleware(['abilities:sync', 'tenant', 'module:sync', 'sync.device'])->prefix('sync')->group(function () {
+            Route::get('changes', [SyncController::class, 'changes']);
+            Route::get('snapshot', [SyncController::class, 'snapshot']);
+            Route::post('mutations', [SyncController::class, 'push']);
+            Route::get('my-conflicts', [SyncController::class, 'myConflicts']);
+        });
 
         Route::middleware('abilities:full')->group(function () {
             Route::post('auth/logout', [AuthController::class, 'logout']);
@@ -411,6 +420,18 @@ Route::prefix('v1')->group(function () {
                     Route::post('my/leave/{id}/cancel', [HrController::class, 'cancelLeave']);
                     Route::post('my/attendance', [HrController::class, 'clock']);
                 });
+                // ---- Phase 10: device enrolment and conflict review (normal login token; module: sync) ----
+                Route::middleware('module:sync')->prefix('sync')->group(function () {
+                    Route::post('devices', [SyncController::class, 'requestDevice']);
+                    Route::get('my-devices', [SyncController::class, 'myDevices']);
+                    Route::post('devices/{id}/token', [SyncController::class, 'issueToken']);
+                    Route::get('devices', [SyncController::class, 'devices']);
+                    Route::post('devices/{id}/approve', [SyncController::class, 'approve']);
+                    Route::post('devices/{id}/revoke', [SyncController::class, 'revoke']);
+                    Route::get('conflicts', [SyncController::class, 'conflicts']);
+                    Route::post('conflicts/{id}/resolve', [SyncController::class, 'resolve']);
+                });
+
                 // ---- Phase 8: the facility's marketplace listing (module: marketplace) ----
                 Route::middleware('module:marketplace')->group(function () {
                     Route::get('facilities/{facilityId}/marketplace-profile', [MarketplaceController::class, 'show']);

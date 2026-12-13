@@ -163,3 +163,7 @@ Migrations per module under `app/Modules/<Name>/Database/Migrations`. Seeders: p
 ## 14. Phase 9 as built
 
 - `marketplace_medicines` (opt-in list per listing; `public_name` and `requires_prescription` copied when listed; `status` and `checked_at` refreshed by the scheduled job from `stock_balances`). `marketplace_services` gained `prep_instructions` and `turnaround_hours`.
+
+## 15. Phase 10 as built (server side)
+
+- `sync_devices` (user, name, approved facilities, status, bound Sanctum token id, last contact, clock offset), `sync_changes` (auto-increment id = the cursor; org, facility, entity type and id, encrypted allow-listed JSON snapshot; pruned after 5 days), `sync_mutations` (unique `(organization_id, device_id, client_mutation_id)`: the idempotency record), `sync_conflicts` (encrypted client payload and server state, open/resolved), `sync_state` (per-organization prune watermark).
