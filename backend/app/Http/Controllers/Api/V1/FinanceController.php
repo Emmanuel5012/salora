@@ -75,7 +75,11 @@ class FinanceController extends Controller
             $q->where('status', 'issued')->whereRaw('total_minor - paid_minor - insurer_minor > 0');
         }
 
-        return response()->json(['data' => $q->limit(100)->get()->map(fn ($i) => $this->present($i))]);
+        $rows = $q->limit(100)->get();
+        // Name and MRN only, as the invoice detail already shows to anyone who may view billing (one lookup, not one per row).
+        $people = Patient::query()->whereIn('id', $rows->pluck('patient_id'))->get()->mapWithKeys(fn ($p) => [$p->id => ['id' => $p->id, 'mrn' => $p->mrn, 'name' => $p->fullName()]]);
+
+        return response()->json(['data' => $rows->map(fn ($i) => $this->present($i) + ['patient' => $people[$i->patient_id] ?? null])]);
     }
 
     public function createInvoice(Request $request): JsonResponse

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Billing in the staff app
+- Invoice lists (to collect, drafts, all), building a draft (services, other charges, discount), issuing, voiding, and taking cash, card or transfer payments with a retry-safe idempotency key. Backend: the invoice list names the patient. Checked against the real API (kobo arithmetic, a replayed key recognised, a reused key for a different payment refused, an overpayment refused, a paid invoice not voidable). 229 app tests.
+
 ### Pharmacy in the staff app
 - Prescription queue, pharmacist check (link to formulary, approve or reject, warnings and written reasons) and dispensing with the witness rule for controlled medicines. Backend: the queue and prescription name the patient and show what is left per item; new witness list endpoint; the demo organization now has a stocked dispensary. Checked against the real API (check, partial dispensing, wrong and right witness, allergy refused and then overridden). 211 app tests.
 

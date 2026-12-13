@@ -256,6 +256,22 @@ class FinanceTest extends TestCase
         $this->assertNotNull(AuditLog::query()->where('action', 'invoice.discount_set')->first());
     }
 
+    public function test_the_invoice_list_names_the_patient_with_only_a_name_and_an_mrn(): void
+    {
+        $unpaid = $this->issued(1000000, $this->patient);
+        $paid = $this->issued(500000, $this->other);
+        $this->pay($paid, 500000, 'list-paid-0001')->assertCreated();
+
+        $rows = collect($this->as($this->cashier)->getJson('/api/v1/invoices')->assertOk()->json('data'))->keyBy('id');
+        $this->assertSame($this->patient->fullName(), $rows[$unpaid]['patient']['name']);
+        $this->assertSame(['id', 'mrn', 'name'], array_keys($rows[$unpaid]['patient']), 'Nothing about the person beyond who they are.');
+        $this->assertSame(1000000, $rows[$unpaid]['balance_minor']);
+        $this->assertSame('paid', $rows[$paid]['payment_status']);
+
+        $owing = collect($this->as($this->cashier)->getJson('/api/v1/invoices?unpaid=1')->assertOk()->json('data'))->pluck('id')->all();
+        $this->assertSame([$unpaid], $owing, 'The "to collect" list has only what still has a balance.');
+    }
+
     public function test_an_invoice_must_have_a_positive_total_to_be_issued(): void
     {
         $id = $this->draft();

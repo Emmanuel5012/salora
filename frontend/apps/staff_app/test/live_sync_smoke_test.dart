@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salora_staff/core/api_client.dart';
 import 'package:salora_staff/features/appointments/appointment_repository.dart';
+import 'package:salora_staff/features/billing/billing_repository.dart';
 import 'package:salora_staff/features/auth/password_repository.dart';
 import 'package:salora_staff/features/encounters/encounter_repository.dart';
 import 'package:salora_staff/features/patients/patient_repository.dart';
@@ -427,5 +428,61 @@ void main() {
     expect(message, contains('amoxicillin'));
     await pharmacy.dispense(rx2, locationId: location.id, lines: [DispenseLine(itemId: d.items.single.id, quantity: 5)], overrideReason: 'Confirmed with the prescriber: tolerated before.');
     expect((await pharmacy.detail(rx2)).items.single.remaining, 5);
+  }, skip: skip);
+
+  test('billing against the real server: build, discount, issue, take payments in kobo, a retry never charges twice, an overpayment is refused', () async {
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final owner = await login('organization-owner');
+    final accountant = await login('accountant');
+    final cashier = await login('cashier');
+    final facility = (((await owner.get('facilities'))['data'] as List).first as Map)['id'] as String;
+    final patientId = (((await owner.post('patients', body: {'first_name': 'Billed', 'last_name': 'Person$stamp', 'date_of_birth': '1979-09-09', 'sex': 'male', 'registered_facility_id': facility}))['data'] as Map)['id'] as String);
+
+    final books = BillingRepository(accountant);
+    final till = BillingRepository(cashier);
+
+    final draft = await books.create(patientId: patientId, facilityId: facility);
+    expect(draft.isDraft, true);
+    final services = await books.services();
+    final consult = services.firstWhere((s) => s.name.contains('consultation'));
+    expect(consult.priceMinor, 500000);
+    await books.addService(draft.row.id, consult.id, '2');
+    await books.addManual(draft.row.id, description: 'Wound dressing', category: 'procedure', quantity: '1', unitPriceMinor: 250050);
+    var d = await books.invoice(draft.row.id);
+    expect(d.items.length, 2);
+    expect(d.subtotalMinor, 1250050, reason: '2 x 5,000.00 + 2,500.50, in whole kobo.');
+    await books.setDiscount(draft.row.id, 50050, 'Staff discount for a relative');
+    d = await books.invoice(draft.row.id);
+    expect(d.row.totalMinor, 1200000);
+    expect(d.discountMinor, 50050);
+    await books.issue(draft.row.id);
+    d = await books.invoice(draft.row.id);
+    expect(d.isIssued, true);
+    expect(d.row.number, isNotNull);
+    expect(d.balanceMinor, 1200000);
+
+    // It is in the cashier's "to collect" list with the patient's name.
+    final owing = (await till.invoices(filter: 'unpaid')).firstWhere((r) => r.id == d.row.id);
+    expect(owing.patientName, 'Billed Person$stamp');
+    expect(owing.balanceMinor, 1200000);
+
+    await expectLater(till.pay(d.row.id, method: 'cash', amountMinor: 1200001, idempotencyKey: 'live-over-$stamp'), throwsA(isA<ApiException>().having((e) => e.code, 'code', 'overpayment')));
+    final key = 'live-pay-$stamp';
+    final replay1 = await till.pay(d.row.id, method: 'card_pos', amountMinor: 400000, reference: 'POS-$stamp', idempotencyKey: key);
+    expect(replay1, false);
+    final replay2 = await till.pay(d.row.id, method: 'card_pos', amountMinor: 400000, reference: 'POS-$stamp', idempotencyKey: key);
+    expect(replay2, true, reason: 'The same key again is recognised, not charged again.');
+    d = await till.invoice(d.row.id);
+    expect(d.paidMinor, 400000, reason: 'Recorded once.');
+    expect(d.payments.single.method, 'card_pos');
+    expect(d.balanceMinor, 800000);
+    await expectLater(till.pay(d.row.id, method: 'cash', amountMinor: 399999, idempotencyKey: key), throwsA(isA<ApiException>().having((e) => e.code, 'code', 'idempotency_conflict')), reason: 'The same key for a different payment is refused.');
+
+    await till.pay(d.row.id, method: 'cash', amountMinor: 800000, idempotencyKey: 'live-pay2-$stamp');
+    d = await till.invoice(d.row.id);
+    expect(d.row.paymentStatus, 'paid');
+    expect(d.balanceMinor, 0);
+    expect((await till.invoices(filter: 'unpaid')).where((r) => r.id == d.row.id), isEmpty);
+    await expectLater(books.voidInvoice(d.row.id, 'Raised in error, trying to void'), throwsA(isA<ApiException>().having((e) => e.code, 'code', 'invoice_has_payments')), reason: 'Paid invoices are not voided before a refund.');
   }, skip: skip);
 }

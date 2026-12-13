@@ -38,7 +38,7 @@ void main() {
   });
 
   testWidgets('a role without patient access sees no patients tile', (t) async {
-    final rig = loggedInRig(permissions: const ['billing.view']);
+    final rig = loggedInRig(permissions: const ['hr.manage']);
     await signIn(t, rig);
     expect(find.text('Patients'), findsNothing);
     expect(find.textContaining('no screens in this app yet'), findsOneWidget);

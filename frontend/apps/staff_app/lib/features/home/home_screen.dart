@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../app.dart' show OfflineScope;
 import '../../core/session.dart';
 import '../appointments/appointment_list_screen.dart';
+import '../billing/invoice_list_screen.dart';
 import '../devices/device_screen.dart';
 import '../pharmacy/pharmacy_queue_screen.dart';
 import '../patients/patient_search_screen.dart';
@@ -67,6 +68,16 @@ class HomeScreen extends StatelessWidget {
             ),
           // Offline mode serves vital signs (nurses, doctors), registration and check-in (front desk). The device must be allowed to hold patients.
           if (session.can('patients.view') && (session.can('vitals.record') || session.can('patients.register') || session.can('queues.manage'))) const _OfflineTile(),
+          if (session.can('billing.view'))
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.receipt_long_outlined),
+                title: const Text('Billing'),
+                subtitle: const Text('Invoices and payments'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const InvoiceListScreen())),
+              ),
+            ),
           if (session.can('prescriptions.dispense'))
             Card(
               child: ListTile(
@@ -87,7 +98,7 @@ class HomeScreen extends StatelessWidget {
                 onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DeviceScreen())),
               ),
             ),
-          if (!session.can('patients.view') && !session.can('appointments.view') && !session.can('vitals.record') && !session.can('patients.register') && !session.can('queues.manage') && !session.can('sync.devices.manage') && !session.can('prescriptions.dispense'))
+          if (!session.can('patients.view') && !session.can('appointments.view') && !session.can('vitals.record') && !session.can('patients.register') && !session.can('queues.manage') && !session.can('sync.devices.manage') && !session.can('prescriptions.dispense') && !session.can('billing.view'))
             const Padding(
               padding: EdgeInsets.only(top: 24),
               child: Text('Your role has no screens in this app yet. More are coming.'),
