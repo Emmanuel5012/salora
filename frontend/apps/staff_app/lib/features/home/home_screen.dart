@@ -1,0 +1,48 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/session.dart';
+import '../patients/patient_search_screen.dart';
+
+class HomeScreen extends StatelessWidget {
+  const HomeScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final session = context.watch<Session>();
+    final m = session.current!;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(m.organizationName),
+        actions: [
+          if (session.memberships.length > 1) IconButton(tooltip: 'Switch organization', icon: const Icon(Icons.swap_horiz), onPressed: session.switchOrganization),
+          IconButton(tooltip: 'Sign out', icon: const Icon(Icons.logout), onPressed: session.logout),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text('Hello, ${session.userName ?? ''}', style: Theme.of(context).textTheme.headlineSmall),
+          Text(m.roles.join(' · '), style: Theme.of(context).textTheme.bodyMedium),
+          const SizedBox(height: 16),
+          // Only what this person may use. The server enforces the same rules; this just avoids showing dead ends.
+          if (session.can('patients.view'))
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.people_alt_outlined),
+                title: const Text('Patients'),
+                subtitle: const Text('Search by name, MRN or phone number'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PatientSearchScreen())),
+              ),
+            ),
+          if (!session.can('patients.view'))
+            const Padding(
+              padding: EdgeInsets.only(top: 24),
+              child: Text('Your role has no screens in this app yet. More are coming.'),
+            ),
+        ],
+      ),
+    );
+  }
+}

@@ -90,6 +90,8 @@ class AuthController extends Controller
                 'organization_name' => $m->organization?->name,
                 'status' => $m->status,
                 'roles' => $user->getRoleNames()->values(),
+                // What this person may do in that organization, so a client can show only the screens they can use. Hiding is a convenience: the server checks every call.
+                'permissions' => $user->getAllPermissions()->pluck('name')->sort()->values(),
             ];
         });
 

@@ -89,6 +89,9 @@ class AuthenticationTest extends TestCase
         $me->assertJsonPath('data.email', $doctor->email)
             ->assertJsonPath('data.memberships.0.organization_id', $org->id)
             ->assertJsonPath('data.memberships.0.roles.0', 'Doctor');
+        $permissions = $me->json('data.memberships.0.permissions');
+        $this->assertContains('patients.view', $permissions);
+        $this->assertNotContains('billing.manage', $permissions, 'Only what this role holds in that organization.');
         $this->assertStringNotContainsString('password', $me->getContent());
     }
 

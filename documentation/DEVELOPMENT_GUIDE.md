@@ -63,3 +63,7 @@ backend/tests/Feature                    isolation, authz, auth, audit, access g
 | `php artisan audit:verify` | Recompute every audit hash chain. |
 | `php artisan marketplace:maintain-requests` / `marketplace:refresh-availability` | Scheduled marketplace upkeep. |
 | `php artisan salora:create-platform-admin {email} {name} [--role=]` | First platform operator (prompts for the password). |
+
+## Flutter staff app
+
+`frontend/apps/staff_app` (see its README). Requires Flutter 3.22+ (the installed SDK is 3.22.3 / Dart 3.4.4). `flutter analyze` and `flutter test` run without a device. `/auth/me` now also returns each membership's `permissions` so the app can show only usable screens.

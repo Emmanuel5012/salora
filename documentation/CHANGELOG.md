@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Flutter staff app (foundation)
+- `frontend/apps/staff_app`: sign in, two-step verification, organization choice, role-aware home, patient search and detail; tested core (API client, session, secure token storage). 28 tests plus a clean `flutter analyze` and a release web build. Not yet run on a phone or emulator. `/auth/me` returns per-membership permissions.
+
 ### Phase 11: production readiness (partial: what can be done without hosting)
 - Security headers on every API response (no-store on private data, HSTS over https), explicit CORS allow-list, trusted-proxy support, health endpoints (`/health`, `/health/ready`), `salora:preflight` production checklist, a labelled `salora:seed-demo` demo organization (generated password, refused in production), GitHub Actions workflow for SQLite and MySQL (never run: no remote yet).
 - Documentation: SECURITY_AND_PRIVACY, DEPLOYMENT_GUIDE, TESTING_STRATEGY (each states what is and is not verified). `composer audit --no-dev` is clean.

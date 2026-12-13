@@ -1,0 +1,69 @@
+import 'package:flutter/widgets.dart';
+import 'package:provider/provider.dart';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:salora_staff/core/api_client.dart';
+import 'package:salora_staff/core/config.dart';
+import 'package:salora_staff/core/session.dart';
+import 'package:salora_staff/core/token_store.dart';
+
+typedef Handler = http.Response Function(http.Request request);
+
+http.Response json(Object body, [int status = 200]) => http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json'});
+
+/// A pretend server: routes are "METHOD path" (path without the base URL), e.g. "POST auth/login".
+class FakeServer {
+  final Map<String, Handler> routes = {};
+  final List<http.Request> requests = [];
+
+  MockClient get client => MockClient((request) async {
+        requests.add(request);
+        final path = request.url.path.replaceFirst('/api/v1/', '');
+        final handler = routes['${request.method} $path'];
+        if (handler == null) return json({'error': {'code': 'not_found', 'message': 'No route in test: ${request.method} $path'}}, 404);
+        return handler(request);
+      });
+
+  http.Request last(String route) => requests.lastWhere((r) => '${r.method} ${r.url.path.replaceFirst('/api/v1/', '')}' == route);
+}
+
+Map<String, dynamic> me({List<Map<String, dynamic>>? memberships, bool platform = false}) => {
+      'data': {
+        'id': 'u1',
+        'name': 'Nurse Ada',
+        'email': 'ada@example.test',
+        'is_platform_staff': platform,
+        'memberships': memberships ??
+            [
+              {'organization_id': 'org1', 'organization_name': 'Grace Hospital', 'status': 'active', 'roles': ['Nurse'], 'permissions': ['patients.view', 'patient-history.view']},
+            ],
+      },
+    };
+
+class Rig {
+  Rig() {
+    api = ApiClient(baseUrl: 'https://api.test/api/v1', httpClient: server.client);
+    session = Session(api: api, store: store, config: const AppConfig(apiBaseUrl: 'https://api.test/api/v1'));
+  }
+
+  final server = FakeServer();
+  final store = MemoryTokenStore();
+  late final ApiClient api;
+  late final Session session;
+}
+
+/// What the repository throws when the fake has no answer: looks like a lost connection.
+ApiException networkDown() => ApiException(status: 0, code: 'network', message: 'Cannot reach the server. Check your connection.');
+
+/// Provides a [Session] the way the app does, for widgets tested outside the full app.
+class ChangeNotifierProviderHost extends StatelessWidget {
+  const ChangeNotifierProviderHost({super.key, required this.session, required this.child});
+
+  final Session session;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ChangeNotifierProvider<Session>.value(value: session, child: child);
+}
