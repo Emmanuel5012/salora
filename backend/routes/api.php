@@ -41,7 +41,8 @@ use App\Http\Controllers\Api\V1\UserController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
-    Route::get('health', fn () => response()->json(['data' => ['status' => 'ok']]));
+    Route::get('health', [\App\Http\Controllers\Api\V1\HealthController::class, 'live']);
+    Route::get('health/ready', [\App\Http\Controllers\Api\V1\HealthController::class, 'ready'])->middleware('throttle:public');
 
     // Payment provider callbacks: no session, authenticated by the provider signature inside the handler.
     Route::post('webhooks/payments/{gateway}', PaymentWebhookController::class)->middleware('throttle:120,1')->where('gateway', '[a-z0-9_-]{2,30}');

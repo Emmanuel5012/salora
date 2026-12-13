@@ -1,0 +1,57 @@
+# Deployment Guide
+
+Status: **written from the code and the development environment; a production deployment has not been performed or load-tested.** Treat this as a checklist to execute and verify, not as a record of a working production system. No Dockerfile for the backend ships yet (only the development services in `infrastructure/docker-compose.dev.yml`).
+
+## 1. Requirements
+
+PHP 8.2+ with `mbstring`, `openssl`, `pdo_mysql`, `bcmath`, `intl`, `fileinfo`; Composer 2; MySQL 8.0 (utf8mb4; triggers are used, so the application user needs `TRIGGER` privilege during migration, and `log_bin_trust_function_creators=1` if binary logging is on); Redis (cache, rate limits, queues) recommended; an S3-compatible object store for uploads (the code currently stores files on the configured Laravel disk); a reverse proxy (Nginx or similar) terminating TLS; a process manager for queue workers and the scheduler.
+
+## 2. Configuration
+
+Copy `.env.example` to the secret store of your platform and set at least:
+
+| Variable | Notes |
+|---|---|
+| `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://...` | |
+| `APP_KEY` | `php artisan key:generate --show`. **Back it up separately.** Losing it loses all encrypted data. |
+| `DB_*` | MySQL 8; a dedicated user. |
+| `CACHE_STORE`, `QUEUE_CONNECTION`, `SESSION_DRIVER` | Use `redis` (or `database`) in production. Never `array`/`sync`. |
+| `TRUSTED_PROXIES` | IP/CIDR list of your load balancer(s). Without it every user shares one address for rate limiting. |
+| `CORS_ALLOWED_ORIGINS` | Comma-separated web origins (admin app, marketplace site). |
+| `FINANCE_GATEWAY`, `FINANCE_WEBHOOK_SECRET` | Leave empty unless a payment gateway adapter exists and has been verified. |
+| `MAIL_*` | There is no notification feature yet; leave unset. |
+
+## 3. First deploy
+
+```
+composer install --no-dev --optimize-autoloader
+php artisan migrate --force
+php artisan db:seed --class=DatabaseSeeder --force     # reference data only: modules and plans (idempotent)
+php artisan config:cache && php artisan route:cache
+php artisan salora:preflight --strict                  # must pass
+php artisan salora:create-platform-admin you@example.com "Your Name"   # first platform operator (prompts for the password; do not script it)
+```
+
+Create customer organizations through the platform API (`POST /api/v1/platform/organizations`). `salora:seed-demo` creates a clearly labelled DEMO organization for evaluation; it refuses to run in production without `--allow-production`, and a demo tenant must not hold real patients.
+
+## 4. Scheduler and workers
+
+Run the scheduler every minute (`* * * * * php artisan schedule:run`). It runs `marketplace:maintain-requests` (daily 02:30: expiry and erasure of personal data) and `marketplace:refresh-availability` (hourly). Also schedule `audit:verify` (daily) and alert on a non-zero exit. No queued jobs exist yet; a worker is not required today.
+
+## 5. Web server
+
+Point the document root at `backend/public`, deny access to everything else, force HTTPS, set a body size limit (uploads are capped in the application too), and pass the real client address in `X-Forwarded-For` from a proxy listed in `TRUSTED_PROXIES`. Use `GET /api/v1/health` (liveness) and `GET /api/v1/health/ready` (database and cache) for monitors.
+
+## 6. Backups and restore
+
+- MySQL: daily full backup plus binary-log shipping (point-in-time recovery), encrypted, stored off the database host, retention per your policy.
+- `APP_KEY` and uploaded files are part of the backup set; a database restored without the key is unreadable where encrypted.
+- **Restore drill before launch:** restore into an empty database, run `php artisan migrate --force` (should be a no-op), `php artisan audit:verify` (chains intact) and `GET /finance/reconcile` as an organization-wide user (ledger agrees with invoices and claims). A backup that has not been restored is not a backup.
+
+## 7. Upgrades and rollback
+
+Deploy to a maintenance window: `php artisan down`, back up, deploy code, `migrate --force`, `salora:preflight`, `php artisan up`. Migrations are forward-only in practice (several create triggers and composite constraints); the rollback plan is restore-from-backup plus the previous release.
+
+## 8. Not yet verified
+
+Multi-node behaviour (cache and locks assume a shared Redis), load and soak testing, failover of MySQL, object-store uploads, log shipping, and the CI workflow in `.github/workflows/ci.yml` (written, never run on a hosted runner because the repository has no remote).

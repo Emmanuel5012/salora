@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Phase 11: production readiness (partial: what can be done without hosting)
+- Security headers on every API response (no-store on private data, HSTS over https), explicit CORS allow-list, trusted-proxy support, health endpoints (`/health`, `/health/ready`), `salora:preflight` production checklist, a labelled `salora:seed-demo` demo organization (generated password, refused in production), GitHub Actions workflow for SQLite and MySQL (never run: no remote yet).
+- Documentation: SECURITY_AND_PRIVACY, DEPLOYMENT_GUIDE, TESTING_STRATEGY (each states what is and is not verified). `composer audit --no-dev` is clean.
+- Not done and not claimable: load testing, penetration test, a deployed environment, backup/restore drill, Dockerfile for production.
+
+### Phase 9: marketplace medicine availability and service discovery
+- Pharmacies opt in per medicine; a scheduled job copies a coarse in-stock/low/out status into the marketplace tables (no quantities, prices or internal ids); public service and test search; telemedicine and ambulance are contracts only.
+
+### Phase 8: public marketplace core (Nigeria only)
+- Facility listings reviewed by the platform, verified badge, public search with allow-listed responses, doctors listed with consent, booking requests (not appointments) with encrypted personal data, per-IP and per-phone limits, expiry and erasure of old requests.
+
+### Phase 7: admissions, emergency, theatre and HR
+- Wards and beds with race-safe allocation and append-only bed history; emergency department with unknown-patient registration, triage and priority board; operating theatre scheduling with conflict prevention and an enforced WHO safety checklist; HR profiles with licence expiry, rosters, leave with approval, attendance.
+
 ### Phase 6: billing, payments, ledger and insurance claims
 - Invoices built from the price snapshots taken by lab, imaging and pharmacy (plus a service catalogue and audited manual lines); one billable item can be on only one live invoice; issue freezes, void reverses.
 - Double-entry general ledger with a starter hospital chart; append-only entries, unique idempotency keys, reversals for corrections, trial balance, receivables ageing, collections, and a reconcile report that proves ledger = invoices = claims.

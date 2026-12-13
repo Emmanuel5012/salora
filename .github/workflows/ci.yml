@@ -1,0 +1,44 @@
+# Runs the backend test suite on SQLite (fast) and on MySQL 8 (the production database).
+# Written but NOT yet executed on GitHub in this repository (no remote existed when it was written).
+name: backend-tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  sqlite:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: backend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.2', extensions: 'mbstring, pdo_sqlite, bcmath, intl, fileinfo' }
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - run: composer audit --no-dev
+      - run: php artisan test
+
+  mysql:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: backend } }
+    services:
+      mysql:
+        image: mysql:8.0
+        env: { MYSQL_ALLOW_EMPTY_PASSWORD: 'yes', MYSQL_DATABASE: salora_test }
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=10
+    env:
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: salora_test
+      DB_USERNAME: root
+      DB_PASSWORD: ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.2', extensions: 'mbstring, pdo_mysql, bcmath, intl, fileinfo' }
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - run: php artisan test

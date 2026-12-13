@@ -34,7 +34,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->api(prepend: [AssignRequestId::class]);
+        $middleware->api(prepend: [AssignRequestId::class, \App\Http\Middleware\SecurityHeaders::class]);
         // Behind a load balancer the client address (used by every rate limit) comes from X-Forwarded-For, but only from proxies we trust.
         // Set TRUSTED_PROXIES to a comma-separated list of proxy IPs/CIDRs (or '*' only when the proxy is the sole way in). Unset = trust none.
         if ($proxies = env('TRUSTED_PROXIES')) {

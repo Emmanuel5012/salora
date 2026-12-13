@@ -53,3 +53,13 @@ backend/tests/Feature                    isolation, authz, auth, audit, access g
 - New permission: add to `config/salora.php`, add to the relevant role templates, run `RoleTemplateSync::syncForOrganization` for existing organizations (a `salora:sync-roles` command is planned).
 - New endpoint: validate, `Gate::authorize(...)`, use scoped queries, return `data` or the `error` envelope. Add tests including a second-tenant attempt.
 - Money in integer minor units. Never silently delete or overwrite clinical, financial, stock or audit records.
+
+## Operational commands (Phase 11)
+
+| Command | Purpose |
+|---|---|
+| `php artisan salora:preflight [--strict]` | Production checklist; exits non-zero on failure. |
+| `php artisan salora:seed-demo` | Create the labelled DEMO organization (refuses in production). Prints a one-time generated password. |
+| `php artisan audit:verify` | Recompute every audit hash chain. |
+| `php artisan marketplace:maintain-requests` / `marketplace:refresh-availability` | Scheduled marketplace upkeep. |
+| `php artisan salora:create-platform-admin {email} {name} [--role=]` | First platform operator (prompts for the password). |

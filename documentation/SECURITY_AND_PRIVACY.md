@@ -1,0 +1,50 @@
+# Security and Privacy
+
+This describes what the software does and what it does not. It is not a legal opinion. The design reference is the Nigeria Data Protection Act 2023 and its regulations; **nothing here certifies compliance**. An organization deploying Salora must take its own legal advice (lawful basis, DPO, registration, breach notification, cross-border transfer, retention schedules) and have the deployment independently assessed.
+
+## 1. What the software enforces
+
+**Tenant isolation.** Every tenant row carries `organization_id`. The tenant is taken only from the authenticated user's membership (the `X-Organization` header can only select among their own memberships). A global scope fails closed (no tenant = no rows). Composite foreign keys `(organization_id, id)` make a cross-tenant reference impossible at the database level. Platform staff are not tenant members and never receive hospital data through platform routes; support access needs an organization-approved, time-limited grant.
+
+**Authentication.** Sanctum bearer tokens with rotation on refresh, device sessions that can be listed and revoked, lockout after 5 failures for 15 minutes, per-IP and per-account rate limits, in-house TOTP MFA (enrolment, confirmation; MFA-pending tokens can only complete MFA). Passwords are hashed (bcrypt, 12 rounds). Break-glass access is read-only, needs a written justification, is time-limited (4 h) and is flagged for review.
+
+**Authorization.** Spatie roles and permissions per organization (16 role templates), checked on the server for every route. Facility scope is enforced on every facility-bound query: staff see only the facilities they are assigned to unless they hold `facilities.access_all`. Records the caller may not see answer `404`, not `403`. Clinical free text is shown only to users with `encounters.manage`.
+
+**Audit.** A per-organization, hash-chained, append-only audit log (database triggers reject UPDATE and DELETE); `php artisan audit:verify` recomputes the chains. PHI values are masked as `[phi]` in audit entries: the log proves that a field changed, who changed it and when, without becoming a second copy of the data. Reading sensitive records (clinical notes, admissions, policies, break-glass use) is audited.
+
+**Data at rest.** PHI text fields (notes, complaints, reasons, indications, member numbers, licence numbers, requester names and phones) use application-level encryption (`APP_KEY`, AES-256-CBC via Laravel). Exact lookups on encrypted identifiers use an HMAC blind index. Database disk encryption, backups encryption and TLS to the database are **deployment responsibilities** (section 4).
+
+**Integrity of records.** Clinical notes, lab results, imaging reports, stock movements, dispensing records, journal entries, payments, checklists, bed history and attendance are append-only or versioned and protected by database triggers where the history must not be rewritten. Money is integer minor units with a double-entry ledger; a reconcile report proves the books agree with the invoices and claims.
+
+**Transport and browser hardening.** The API sends `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a deny-all CSP, a restrictive Permissions-Policy, HSTS over HTTPS, and `Cache-Control: no-store` on every non-public response. CORS allows only origins listed in `CORS_ALLOWED_ORIGINS`; credentials are never allowed cross-origin. Error responses use one envelope and never include stack traces when `APP_DEBUG=false`.
+
+**Abuse controls.** Rate limits on login, the authenticated API and the public marketplace (per IP; lookups and booking requests have separate limits); caps per phone number and per facility per day on public booking requests; a honeypot field; payment callbacks authenticated by signature with idempotent processing.
+
+## 2. Public marketplace privacy
+
+The public API reads only marketplace tables through explicit allow-lists, so it cannot expose clinical or patient data. Listings are opt-in and reviewed by the platform; doctors are listed only with recorded consent and licence numbers are never published. Booking requests create no patient record; personal details are encrypted, expire after 14 days if unanswered, and are erased 90 days after closing (`marketplace:maintain-requests`). The booking form carries a consent statement (notice version `v1`) and warns against entering medical details or using it in an emergency. See MARKETPLACE_ARCHITECTURE.md.
+
+## 3. What the software does NOT do (known gaps)
+
+- **No SMS/OTP or CAPTCHA** on public booking requests (needs vendor accounts); anyone can type another person's number into the form. Mitigations are rate limits, caps and staff call-backs.
+- **MFA is optional** per user and not yet enforceable per role or per organization.
+- **Password reset, invitations and email verification are not built.** There is no notification delivery of any kind (email, SMS, push).
+- **Secrets storage:** secrets live in environment variables. Rotating `APP_KEY` makes existing encrypted data and blind indexes unreadable until re-encrypted; no rotation tool exists.
+- **Allergy and interaction checking** is by ingredient name only, with no bundled interaction data; it is decision support, not a substitute for clinical judgement.
+- **No data-subject tooling:** no export of "all data about this person", no erasure workflow (clinical records are retained by design; legal retention rules are the organization's to define), no consent-management UI beyond the recorded patient consents.
+- **No malware scanning** of uploaded files (uploads are type-checked by content and size-limited only).
+- **No intrusion detection, WAF or DDoS protection** at the application layer; put the API behind a reverse proxy/WAF.
+- **Offline/mobile clients do not exist yet**; device encryption and remote wipe requirements for them are in OFFLINE_SYNCHRONIZATION.md.
+- **Penetration test and security review by an independent third party have not been done.** Automated checks so far: an adversarial code review of every phase by a separate reviewer, `composer audit --no-dev` (clean when last run), and the test suite (tenant-isolation and authorization tests on every module).
+
+## 4. Deployment responsibilities
+
+TLS everywhere (including to MySQL and Redis); encrypted database storage and encrypted, tested backups; least-privilege database user; secrets in a secret manager, never in the repository; restrict the admin and platform routes by network where possible; set `TRUSTED_PROXIES` correctly; keep PHP, Laravel and dependencies patched (`composer audit` in CI); centralised log shipping with PHI-free logs (keep request bodies out of logs); run `php artisan salora:preflight` on every deploy. See DEPLOYMENT_GUIDE.md.
+
+## 5. Incident response (outline an organization should complete)
+
+Detect (audit anomalies, `audit:verify` failure, failed-login spikes) -> contain (revoke tokens/sessions, suspend the organization or listing, rotate secrets) -> assess what personal data was involved using the audit log -> notify the regulator and affected people within the legal deadline (the organization's decision and responsibility) -> recover from backup -> review. The audit chain and append-only tables exist to make the "what was touched" question answerable.
+
+## 6. Reporting a vulnerability
+
+Define a security contact address and disclosure policy before launch; none is set in this repository.
