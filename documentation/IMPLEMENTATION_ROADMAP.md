@@ -59,3 +59,8 @@ Every completed phase passes its tests on both SQLite and MySQL 8.0.
 - **Third-party dependencies**: payment, SMS, video, insurer APIs need vendor accounts; none are assumed to be operational.
 - **Local environment**: PHP 8.2 vs the 8.3 preference; Redis absent locally (use Docker).
 - **Data seeding**: marketplace demo data must be flagged `is_demo` and excluded from production.
+
+
+## Phase 12 (proposed): private domains, independent hosting and central marketplace integration
+
+Design is written: `DEPLOYMENT_ARCHITECTURE.md`, `INTEGRATION_API.md`, `INTEGRATION_SEQUENCES.md`, the test plan in `TESTING_STRATEGY.md`. **No implementation has started and the open decisions in `DEPLOYMENT_ARCHITECTURE.md` section 14 are unanswered.** Delivery phases (section 16 of that document): 1 foundations (instances, environments, domains, host routing, certificate monitor), 2 gateway core, 3 publication, 4 booking synchronization, 5 outbound connector and dedicated deployment, 6 administration interfaces, 7 packages, entitlements, tenant export and migration.

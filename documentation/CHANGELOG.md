@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Design: private domains, independent hosting and marketplace integration
+- Added `DEPLOYMENT_ARCHITECTURE.md`, `INTEGRATION_API.md` (the `/integration/v1` contract), `INTEGRATION_SEQUENCES.md` (13 sequence diagrams, all parsed with the Mermaid parser), a proposed database extension, a test plan with named scenarios, and proposed decisions. Design only: nothing implemented, nothing verified, nine open decisions listed for the owner.
+
 ### Marketplace website (Next.js)
 - `marketplace-web/`: the public site for Nigeria: search hospitals, clinics, pharmacies and laboratories, listing pages, medicine and test search, booking request with an unverified-request warning, request status, privacy and about pages, robots and sitemap, security headers. No cookies, analytics or third-party scripts. 57 tests (including accessibility checks) and a smoke script, and a real booking sent and checked through the running site against a demo API.
 - Backend: `salora:seed-demo` publishes two labelled DEMO listings (a verified hospital with services, a doctor and medicines, and an unverified clinic).

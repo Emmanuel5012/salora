@@ -167,3 +167,30 @@ Migrations per module under `app/Modules/<Name>/Database/Migrations`. Seeders: p
 ## 15. Phase 10 as built (server side)
 
 - `sync_devices` (user, name, approved facilities, status, bound Sanctum token id, last contact, clock offset), `sync_changes` (auto-increment id = the cursor; org, facility, entity type and id, encrypted allow-listed JSON snapshot; pruned after 5 days), `sync_mutations` (unique `(organization_id, device_id, client_mutation_id)`: the idempotency record), `sync_conflicts` (encrypted client payload and server state, open/resolved), `sync_state` (per-organization prune watermark).
+
+
+## 16. Deployment and integration tables (proposed, not built)
+
+The tables, columns and constraints are specified in `DEPLOYMENT_ARCHITECTURE.md` section 9. This section records how they relate to what exists. `organization_domains` is renamed `tenant_domains` (it is empty and unused). Everything else is new except where noted.
+
+```mermaid
+erDiagram
+  organizations ||--o{ tenant_domains : has
+  organizations ||--o{ integration_connections : has
+  organizations }o--|| deployment_instances : runs_on
+  deployment_instances ||--o{ deployment_environments : has
+  deployment_environments ||--o{ tenant_domains : serves
+  deployment_environments ||--o{ integration_connections : hosts
+  facilities ||--o{ tenant_domains : "optional mapping"
+  integration_connections ||--o{ integration_credentials : authenticates_with
+  integration_connections ||--o{ integration_events : "outbox and inbox"
+  integration_connections ||--o{ integration_webhooks : delivers_to
+  integration_connections ||--o{ integration_sync_checkpoints : tracks
+  integration_connections ||--o{ integration_conflicts : raises
+  integration_events ||--o{ integration_delivery_logs : attempts
+  integration_connections ||--o{ provider_public_profiles : publishes
+  provider_public_profiles ||--o{ provider_service_publications : lists
+  booking_requests ||--o{ booking_request_history : records
+```
+
+Conventions that carry over: ULID primary keys; `organization_id` with composite foreign keys wherever a row belongs to a tenant; append-only tables (`integration_delivery_logs`, `booking_request_history`) protected by the same database trigger used elsewhere, and `integration_events` allowed to change only status, attempts and acknowledgement fields; secrets stored as hashes or encrypted, never in logs. `provider_public_profiles` and `provider_service_publications` are **central** data (the published public copy) and are read by the public API without any tenant context, exactly as the existing `marketplace_*` tables are.
