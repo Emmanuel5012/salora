@@ -34,7 +34,32 @@ class PharmacyController extends Controller
                 ->orWhere(fn ($w) => $w->whereNull('dispensing_facility_id')->whereIn('encounter_id', Encounter::query()->whereIn('facility_id', $ids)->select('id'))));
         }
 
-        return response()->json(['data' => $query->limit(100)->get()->map(fn ($p) => $p->only(['id', 'patient_id', 'status', 'dispensing_facility_id', 'created_at']))]);
+        $rows = $query->limit(100)->get();
+        // The pharmacist needs to see WHO the prescription is for (names only for staff who may see patients; one lookup, not one per row).
+        $people = Gate::allows('patients.view')
+            ? Patient::query()->whereIn('id', $rows->pluck('patient_id'))->get()->mapWithKeys(fn ($p) => [$p->id => ['id' => $p->id, 'mrn' => $p->mrn, 'name' => $p->fullName(), 'date_of_birth' => $p->date_of_birth?->format('Y-m-d'), 'sex' => $p->sex]])
+            : collect();
+        $counts = PrescriptionItem::query()->whereIn('prescription_id', $rows->pluck('id'))->selectRaw('prescription_id, count(*) as n')->groupBy('prescription_id')->pluck('n', 'prescription_id');
+
+        return response()->json(['data' => $rows->map(fn ($p) => $p->only(['id', 'patient_id', 'status', 'dispensing_facility_id', 'created_at']) + ['patient' => $people[$p->patient_id] ?? null, 'item_count' => (int) ($counts[$p->id] ?? 0)])]);
+    }
+
+    /**
+     * Who can witness a controlled-medicine supply at this stock location: other active pharmacy staff at its facility. A pharmacist cannot read
+     * the user list, so the app asks here. Only the name and the membership id are returned; the witness proves presence with their own password.
+     */
+    public function witnesses(Request $request): JsonResponse
+    {
+        Gate::authorize('prescriptions.dispense');
+        $data = $request->validate(['location_id' => ['required', Rule::exists('stock_locations', 'id')->where('organization_id', $this->tenant->id())]]);
+        $location = StockLocation::query()->where('is_active', true)->findOrFail($data['location_id']);
+        abort_unless($this->tenant->membership()->canAccessFacility($location->facility_id), 404);
+
+        $people = \App\Modules\Identity\Models\OrganizationMembership::query()->with('user')->where('status', 'active')->where('user_id', '<>', $request->user()->id)->get()
+            ->filter(fn ($m) => $m->user && $m->user->status === 'active' && $m->canAccessFacility($location->facility_id) && $m->user->can('pharmacy.manage'))
+            ->map(fn ($m) => ['membership_id' => $m->id, 'name' => $m->user->name])->sortBy('name')->values();
+
+        return response()->json(['data' => $people]);
     }
 
     public function show(Request $request, string $id): JsonResponse
@@ -43,7 +68,23 @@ class PharmacyController extends Controller
         $rx = $this->prescription($id);
         $this->audit->record('prescription.viewed_by_pharmacy', ['entity_type' => 'prescription', 'entity_id' => $rx->id]);
 
-        return response()->json(['data' => $rx->load('items')->toArray() + ['warnings' => $rx->status === 'issued' ? $this->pharmacy->screen($rx) : []]]);
+        $rx->load('items');
+        $meds = Medication::query()->whereIn('id', $rx->items->pluck('medication_id')->filter())->get()->keyBy('id');
+        $given = DispensationItem::query()->whereIn('prescription_item_id', $rx->items->pluck('id'))->selectRaw('prescription_item_id, sum(quantity) as q')->groupBy('prescription_item_id')->pluck('q', 'prescription_item_id');
+        $patient = Gate::allows('patients.view') ? Patient::query()->find($rx->patient_id) : null;
+
+        return response()->json(['data' => $rx->toArray() + [
+            'warnings' => $rx->status === 'issued' ? $this->pharmacy->screen($rx) : [],
+            'patient' => $patient ? ['id' => $patient->id, 'mrn' => $patient->mrn, 'name' => $patient->fullName(), 'date_of_birth' => $patient->date_of_birth?->format('Y-m-d'), 'sex' => $patient->sex] : null,
+            // What the pharmacist needs per item: the formulary medicine it maps to, whether it is controlled, and how much is still to give.
+            'item_state' => $rx->items->map(function ($i) use ($meds, $given) {
+                $m = $meds[$i->medication_id] ?? null;
+                $remaining = $i->quantity === null ? null : max(0, (float) $i->quantity - (float) ($given[$i->id] ?? 0));
+
+                return ['id' => $i->id, 'mapped' => $m !== null, 'is_controlled' => (bool) ($m?->is_controlled), 'medication' => $m ? $m->only(['id', 'generic_name', 'brand_name', 'form', 'strength']) : null,
+                    'dispensed' => (float) ($given[$i->id] ?? 0), 'remaining' => $remaining];
+            })->values(),
+        ]]);
     }
 
     public function verify(Request $request, string $id): JsonResponse

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Pharmacy in the staff app
+- Prescription queue, pharmacist check (link to formulary, approve or reject, warnings and written reasons) and dispensing with the witness rule for controlled medicines. Backend: the queue and prescription name the patient and show what is left per item; new witness list endpoint; the demo organization now has a stocked dispensary. Checked against the real API (check, partial dispensing, wrong and right witness, allergy refused and then overridden). 211 app tests.
+
 ### Lab results in the staff app
 - Read-only list of a patient's laboratory requests and the verified report with abnormal values marked. Widget-tested only; not yet checked against the real API.
 

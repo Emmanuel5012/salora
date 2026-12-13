@@ -369,6 +369,62 @@ class PharmacyTest extends TestCase
         $this->assertStringNotContainsString($pw, AuditLog::query()->get()->map(fn ($l) => $l->getRawOriginal('changes'))->implode(' '), 'Passwords never reach the audit log.');
     }
 
+    public function test_the_queue_and_the_prescription_name_the_patient_and_show_what_is_left_to_give(): void
+    {
+        $this->stock($this->paracetamol, 50);
+        $this->stock($this->morphine, 20);
+        [$rx, $items] = $this->prescribe($this->encounter(), [
+            ['medication_name' => 'Paracetamol 500mg', 'medication_id' => $this->paracetamol, 'quantity' => 10],
+            ['medication_name' => 'Morphine', 'medication_id' => $this->morphine, 'quantity' => 4],
+            ['medication_name' => 'Free text cough syrup', 'quantity' => 1],
+        ]);
+
+        $row = $this->as($this->pharmacist)->getJson('/api/v1/pharmacy/prescriptions')->assertOk()->json('data.0');
+        $this->assertSame($this->patient->fullName(), $row['patient']['name']);
+        $this->assertSame(['id', 'mrn', 'name', 'date_of_birth', 'sex'], array_keys($row['patient']), 'Only the identity card, nothing clinical.');
+        $this->assertSame(3, $row['item_count']);
+
+        $shown = $this->as($this->pharmacist)->getJson("/api/v1/pharmacy/prescriptions/{$rx}")->assertOk()->json('data');
+        $this->assertSame($this->patient->fullName(), $shown['patient']['name']);
+        $byId = array_column($shown['item_state'], null, 'id');
+        $this->assertTrue($byId[$items[0]]['mapped']);
+        $this->assertFalse($byId[$items[0]]['is_controlled']);
+        $this->assertSame('Paracetamol', $byId[$items[0]]['medication']['generic_name']);
+        $this->assertSame(10.0, (float) $byId[$items[0]]['remaining']);
+        $this->assertTrue($byId[$items[1]]['is_controlled']);
+        $this->assertFalse($byId[$items[2]]['mapped'], 'A free-text item must be linked to the formulary before approval.');
+        $this->assertNull($byId[$items[2]]['medication']);
+
+        $this->verify($rx, ['mappings' => [['prescription_item_id' => $items[2], 'medication_id' => $this->ibuprofen]]])->assertOk();
+        $this->stock($this->ibuprofen, 5);
+        $witness = ['witness_membership_id' => $this->membershipId($this->org, $this->pharmacist2), 'witness_password' => self::PASSWORD];
+        $this->dispense($rx, [['prescription_item_id' => $items[0], 'quantity' => 4], ['prescription_item_id' => $items[1], 'quantity' => 1] + $witness])->assertCreated();
+        $after = array_column($this->as($this->pharmacist)->getJson("/api/v1/pharmacy/prescriptions/{$rx}")->json('data.item_state'), null, 'id');
+        $this->assertSame(6.0, (float) $after[$items[0]]['remaining']);
+        $this->assertSame(4.0, (float) $after[$items[0]]['dispensed']);
+        $this->assertSame(3.0, (float) $after[$items[1]]['remaining']);
+    }
+
+    public function test_the_witness_list_is_other_active_pharmacy_staff_at_the_location_and_nobody_else(): void
+    {
+        $outsider = $this->member($this->org, 'Pharmacist', []);                               // no facility
+        $f2 = $this->makeFacility($this->org, 'F2');
+        $elsewhere = $this->member($this->org, 'Pharmacist', [$f2->id]);
+        $suspended = $this->member($this->org, 'Pharmacist', [$this->f1->id]);
+        DB::table('organization_memberships')->where('id', $this->membershipId($this->org, $suspended))->update(['status' => 'suspended']);
+
+        $names = array_column($this->as($this->pharmacist)->getJson('/api/v1/pharmacy/witnesses?location_id='.$this->shelf)->assertOk()->json('data'), 'name');
+        // The organization owner holds every permission at every facility, so the server accepts them as a witness too: the list says exactly what the server would accept.
+        $this->assertEqualsCanonicalizing([$this->pharmacist2->name, 'Pharmacy Org Owner'], $names, 'Not the pharmacist themself, not a nurse, not someone at another facility, not a suspended person.');
+        $row = collect($this->as($this->pharmacist)->getJson('/api/v1/pharmacy/witnesses?location_id='.$this->shelf)->json('data'))->firstWhere('name', $this->pharmacist2->name);
+        $this->assertSame(['membership_id', 'name'], array_keys($row), 'Nothing else about the person is sent.');
+        $this->assertSame($this->membershipId($this->org, $this->pharmacist2), $row['membership_id']);
+
+        $this->as($this->nurse)->getJson('/api/v1/pharmacy/witnesses?location_id='.$this->shelf)->assertForbidden();
+        $this->as($this->pharmacist)->getJson('/api/v1/pharmacy/witnesses')->assertStatus(422);
+        $this->as($elsewhere)->getJson('/api/v1/pharmacy/witnesses?location_id='.$this->shelf)->assertNotFound();      // a location at a facility they do not work at
+    }
+
     public function test_prescriptions_can_be_cancelled_until_dispensing_starts(): void
     {
         $this->stock($this->paracetamol, 50);

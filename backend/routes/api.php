@@ -313,6 +313,7 @@ Route::prefix('v1')->group(function () {
 
                     Route::get('pharmacy/prescriptions', [PharmacyController::class, 'queue']);
                     Route::get('pharmacy/prescriptions/{id}', [PharmacyController::class, 'show']);
+                    Route::get('pharmacy/witnesses', [PharmacyController::class, 'witnesses']);
                     Route::post('pharmacy/prescriptions/{id}/verify', [PharmacyController::class, 'verify']);
                     Route::post('pharmacy/prescriptions/{id}/dispense', [PharmacyController::class, 'dispense']);
                     Route::post('pharmacy/sales', [PharmacyController::class, 'sell']);

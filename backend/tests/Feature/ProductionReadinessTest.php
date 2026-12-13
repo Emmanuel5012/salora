@@ -97,6 +97,11 @@ class ProductionReadinessTest extends TestCase
         $this->assertSame(8, DB::table('users')->where('email', 'like', '%@salora-demo.example.test')->count(), 'Reserved example domain only.');
         $this->assertSame(3, DB::table('patients')->where('organization_id', $org->id)->count());
         $this->assertSame(4, DB::table('beds')->where('organization_id', $org->id)->count());
+        // A stocked dispensary, every name labelled DEMO, one controlled medicine, real stock through the ledger.
+        $this->assertSame(3, DB::table('medications')->where('organization_id', $org->id)->where('generic_name', 'like', 'DEMO %')->count());
+        $this->assertSame(1, DB::table('medications')->where('organization_id', $org->id)->where('is_controlled', true)->count());
+        $this->assertSame(1, DB::table('stock_locations')->where('organization_id', $org->id)->where('name', 'DEMO Dispensary')->count());
+        $this->assertEquals(750.0, (float) DB::table('stock_balances')->where('organization_id', $org->id)->sum('quantity'), '500 + 200 + 50 received through the stock ledger.');
         $hash = DB::table('users')->where('email', 'demo.cashier@salora-demo.example.test')->value('password');
         $this->assertTrue(\Illuminate\Support\Facades\Hash::check($password, $hash));
         $this->assertStringNotContainsString($password, file_get_contents(__FILE__), 'Never hardcoded.');

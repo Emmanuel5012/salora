@@ -10,6 +10,7 @@ import 'package:salora_staff/features/appointments/appointment_repository.dart';
 import 'package:salora_staff/features/auth/password_repository.dart';
 import 'package:salora_staff/features/encounters/encounter_repository.dart';
 import 'package:salora_staff/features/patients/patient_repository.dart';
+import 'package:salora_staff/features/pharmacy/pharmacy_repository.dart';
 import 'package:salora_staff/offline/offline_store.dart';
 import 'package:salora_staff/offline/sync_service.dart';
 import 'package:salora_staff/offline/vault.dart';
@@ -344,5 +345,87 @@ void main() {
     await expectLater(ApiClient(baseUrl: _api).post('auth/login', body: {'email': email, 'password': first, 'device_name': 'live'}), throwsA(isA<ApiException>()));
     final again = await ApiClient(baseUrl: _api).post('auth/login', body: {'email': email, 'password': second, 'device_name': 'live'});
     expect(((again['data'] as Map)['token'] as String), isNotEmpty);
+  }, skip: skip);
+
+  test('pharmacy against the real server: check, warnings, partial dispensing, the witness rule for a controlled medicine, and allergies stopping the supply', () async {
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final owner = await login('organization-owner');
+    final doctor = await login('doctor');
+    final pharmacist = await login('pharmacist');
+    final facility = (((await owner.get('facilities'))['data'] as List).first as Map)['id'] as String;
+    final pharmacy = PharmacyRepository(pharmacist);
+
+    final meds = {for (final m in await pharmacy.medications('DEMO')) m.label.split(' ').take(2).join(' '): m};
+    final para = meds['DEMO Paracetamol']!;
+    final amox = meds['DEMO Amoxicillin']!;
+    final morph = meds['DEMO Morphine']!;
+    expect(morph.isControlled, true);
+    final location = (await pharmacy.locations()).singleWhere((l) => l.name == 'DEMO Dispensary');
+
+    Future<String> newPatient(String first) async => (((await owner.post('patients', body: {'first_name': first, 'last_name': 'Pharm$stamp', 'date_of_birth': '1982-06-01', 'sex': 'female', 'registered_facility_id': facility}))['data'] as Map)['id'] as String);
+    Future<String> prescribe(String patient, List<Map<String, Object?>> items, {String? allergyOverride}) async {
+      final enc = ((await doctor.post('encounters', body: {'patient_id': patient, 'facility_id': facility}))['data'] as Map)['id'] as String;
+      final res = await doctor.post('encounters/$enc/prescriptions', body: {'items': [for (final i in items) {'dose': '1 unit', 'route': 'oral', 'frequency': 'twice daily', ...i}], if (allergyOverride != null) 'allergy_override_reason': allergyOverride});
+      return (res['data'] as Map)['id'] as String;
+    }
+
+    // A clean prescription with a controlled medicine.
+    final p1 = await newPatient('Clean');
+    final rx1 = await prescribe(p1, [
+      {'medication_name': 'DEMO Paracetamol 500 mg', 'medication_id': para.id, 'quantity': 10},
+      {'medication_name': 'DEMO Morphine 10 mg/mL', 'medication_id': morph.id, 'quantity': 4},
+    ]);
+    final queue = await pharmacy.queue(status: 'issued');
+    final row = queue.firstWhere((r) => r.id == rx1);
+    expect(row.patientName, 'Clean Pharm$stamp', reason: 'The queue names the patient.');
+    expect(row.itemCount, 2);
+
+    var d = await pharmacy.detail(rx1);
+    expect(d.status, 'issued');
+    expect(d.items.map((i) => i.isControlled), [false, true]);
+    expect(d.items.every((i) => i.mapped), true);
+    expect(d.items.first.remaining, 10);
+    await expectLater(pharmacy.dispense(rx1, locationId: location.id, lines: [DispenseLine(itemId: d.items.first.id, quantity: 2)]), throwsA(isA<ApiException>().having((e) => e.code, 'code', 'not_verified')), reason: 'Nothing is dispensed before a pharmacist checks.');
+    await pharmacy.verify(rx1, approve: true);
+    d = await pharmacy.detail(rx1);
+    expect(d.status, 'verified');
+    expect((await pharmacy.queue(status: 'verified')).map((r) => r.id), contains(rx1));
+
+    final paraItem = d.items.first.id;
+    final morphItem = d.items.last.id;
+    await expectLater(pharmacy.dispense(rx1, locationId: location.id, lines: [DispenseLine(itemId: paraItem, quantity: 11)]), throwsA(isA<ApiException>().having((e) => e.code, 'code', 'over_dispense')));
+    await pharmacy.dispense(rx1, locationId: location.id, lines: [DispenseLine(itemId: paraItem, quantity: 4)]);
+    d = await pharmacy.detail(rx1);
+    expect(d.items.first.remaining, 6);
+    expect(d.items.first.dispensed, 4);
+
+    // The controlled medicine: no witness, then the witness (a different person, typing their own password).
+    await expectLater(pharmacy.dispense(rx1, locationId: location.id, lines: [DispenseLine(itemId: morphItem, quantity: 2)], controlledItemIds: {morphItem}), throwsA(isA<ApiException>().having((e) => e.code, 'code', 'witness_required')));
+    final witnesses = await pharmacy.witnesses(location.id);
+    expect(witnesses.map((w) => w.name), contains('Demo Organization Owner'));
+    expect(witnesses.map((w) => w.name), isNot(contains('Demo Pharmacist')), reason: 'Nobody witnesses their own supply.');
+    final witness = witnesses.firstWhere((w) => w.name == 'Demo Organization Owner');
+    await expectLater(
+        pharmacy.dispense(rx1, locationId: location.id, lines: [DispenseLine(itemId: morphItem, quantity: 2)], controlledItemIds: {morphItem}, witnessMembershipId: witness.membershipId, witnessPassword: 'not-the-password'),
+        throwsA(isA<ApiException>().having((e) => e.code, 'code', 'invalid_witness')));
+    await pharmacy.dispense(rx1, locationId: location.id, lines: [DispenseLine(itemId: morphItem, quantity: 2)], controlledItemIds: {morphItem}, witnessMembershipId: witness.membershipId, witnessPassword: _pw);
+    d = await pharmacy.detail(rx1);
+    expect(d.items.last.remaining, 2);
+
+    // An allergy: found at the check, needs a written reason, and still stops the supply without one.
+    final p2 = await newPatient('Allergic');
+    await doctor.post('patients/$p2/allergies', body: {'allergen': 'amoxicillin', 'severity': 'severe'});
+    final rx2 = await prescribe(p2, [{'medication_name': 'DEMO Amoxicillin 500 mg', 'medication_id': amox.id, 'quantity': 10}], allergyOverride: 'Prescriber confirms the earlier reaction was a rash only.');
+    d = await pharmacy.detail(rx2);
+    expect(d.warnings.any((w) => w.type == 'allergy' && w.needsOverride), true);
+    expect(d.needsOverride, true);
+    await expectLater(pharmacy.verify(rx2, approve: true), throwsA(isA<ApiException>().having((e) => e.code, 'code', anyOf('override_required', 'acknowledgement_required'))));
+    await pharmacy.verify(rx2, approve: true, acknowledgeWarnings: true, overrideReason: 'Tolerated before; confirmed with the prescriber by phone.');
+    d = await pharmacy.detail(rx2);
+    await expectLater(pharmacy.dispense(rx2, locationId: location.id, lines: [DispenseLine(itemId: d.items.single.id, quantity: 5)]), throwsA(isA<ApiException>().having((e) => e.code, 'code', 'allergy_conflict')), reason: 'The allergy still stops the supply at the bench.');
+    final message = pharmacyProblem(await pharmacy.dispense(rx2, locationId: location.id, lines: [DispenseLine(itemId: d.items.single.id, quantity: 5)]).then<ApiException>((_) => throw StateError('should have been refused'), onError: (Object e) => e as ApiException));
+    expect(message, contains('amoxicillin'));
+    await pharmacy.dispense(rx2, locationId: location.id, lines: [DispenseLine(itemId: d.items.single.id, quantity: 5)], overrideReason: 'Confirmed with the prescriber: tolerated before.');
+    expect((await pharmacy.detail(rx2)).items.single.remaining, 5);
   }, skip: skip);
 }
