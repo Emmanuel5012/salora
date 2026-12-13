@@ -2,7 +2,7 @@
 
 Multi-tenant Hospital Management System, Healthcare Discovery Marketplace and Provider Network.
 
-**Status: Phases 0-5 done on the Laravel backend (platform, patients, scheduling, clinical records, laboratory, radiology, pharmacy, inventory). No Flutter or web UI yet. See documentation/IMPLEMENTATION_ROADMAP.md.**
+**Status: Phases 0-6 done on the Laravel backend (platform, patients, scheduling, clinical records, laboratory, radiology, pharmacy, inventory, billing, payments, ledger, insurance claims). No Flutter or web UI yet. See documentation/IMPLEMENTATION_ROADMAP.md.**
 
 ## Layout
 

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Phase 6: billing, payments, ledger and insurance claims
+- Invoices built from the price snapshots taken by lab, imaging and pharmacy (plus a service catalogue and audited manual lines); one billable item can be on only one live invoice; issue freezes, void reverses.
+- Double-entry general ledger with a starter hospital chart; append-only entries, unique idempotency keys, reversals for corrections, trial balance, receivables ageing, collections, and a reconcile report that proves ledger = invoices = claims.
+- Payments: counter payments with mandatory idempotency keys and receipts; refunds need a second person; online payments through a gateway contract with a signed-callback reference implementation (off by default, no provider connected); callbacks that cannot be applied safely are parked for human review.
+- Insurance: insurers, policies (encrypted member numbers), claims with cover limits, submission, adjudication, partial settlements and close-short; the ledger follows the money.
+- Independent-review fixes: zero-value lines, discount-approval bypass, out-of-order gateway events, stuck intents, short-paid claims, lock ordering, smaller input gaps.
+- 35 new tests.
+
 ### Phase 5: pharmacy, inventory and procurement
 - Inventory: items, batches, locations, suppliers; stock is an append-only **ledger** (`stock_movements`) with derived balances that can never go negative (atomic conditional decrement plus a database trigger); first-expiry-first-out issuing; expired stock never issued; transfers, audited adjustments, expiry reports and write-off, reorder alerts that account for stock on order; reconcile endpoint that recomputes balances from the ledger.
 - Procurement: purchase requests -> approval -> purchase orders -> approval -> goods received notes (immutable) that create batches and receipt movements; separation of duties (nobody approves their own request or order); over-receipt refused.

@@ -124,3 +124,25 @@ A separate reviewer read the Phase 5 code. Tenant isolation and ledger integrity
 - The reconcile report ignored facility scoping; over-the-counter allergy overrides were not audited; goods were valued at the receiver's claimed unit cost (now always the order price); retired stock locations and withdrawn medicines were not refused.
 - A refused dispense used to roll back its own "witness failed" audit entry; it is now written outside the transaction.
 - Two tests were flaky (random ciphertext containing short strings); they are now deterministic.
+
+## Phase 6 decisions (made autonomously, easy to reverse)
+
+- **ADR-031 No payment provider is connected.** `PaymentGateway` is a contract. The only implementation, `generic`, authenticates callbacks with an HMAC-SHA256 of the raw body (`X-Signature`, secret `FINANCE_WEBHOOK_SECRET`) so the callback pipeline is real and tested. It is OFF unless `FINANCE_GATEWAY=generic`. A Paystack or Flutterwave adapter needs the organization's own account and keys, written against the provider's documentation and verified in its sandbox; none of that has been done.
+- **ADR-032 Callbacks never guess.** A verified success is applied only if the amount and currency match the intent and the invoice can still take it. Anything else (amount mismatch, invoice changed or voided, success after a failure or cancellation) is parked as `needs_review` and audited; a person with `refunds.approve` applies or dismisses it. Parked money blocks voiding the invoice and is counted in `reconcile`.
+- **ADR-033 Idempotency.** Counter payments require an `Idempotency-Key`; gateway callbacks are idempotent through the intent's state under a row lock, with a unique index as backstop. Ledger entries carry unique idempotency keys.
+- **ADR-034 Ledger corrections are reversals.** Journal rows cannot be updated or deleted. Void, refund and claim adjustments post counter-entries.
+- **ADR-035 Separation of duties.** Refunds are decided by someone other than the requester; discounts over 10% need `refunds.approve` (configurable). Cashiers take payments but cannot create invoices; accountants build invoices but cannot take payments. Left as designed: one Insurance Officer can create, submit, adjudicate and settle a claim (small organizations rarely have two), and an Accountant holds both `billing.manage` and `refunds.approve`.
+- **ADR-036 Insurance is bookkeeping, not integration.** No eligibility checks, e-claims submission or remittance import. Staff record the payer's decisions; the ledger follows the money.
+- **ADR-037 Billing reads the other modules' price snapshots.** It shows billing staff the test, study or medicine name on each line (needed for an itemised bill), not results or clinical notes. Walk-in pharmacy sales with no patient cannot be invoiced (they are paid at the counter and are not in the ledger yet).
+- **Not yet built in Phase 6:** see section 11 of DATABASE_DESIGN (tax, credit notes, deposits, payer price lists, shifts, multi-currency, period close), plus real gateway adapters, automatic refund payouts, invoice PDFs, patient statements and notifications.
+
+## Independent review of Phase 6 (fixed)
+
+The money paths (payments, refunds, voids, claims, reconcile) came back clean on row locking and ledger consistency. Fixed:
+
+- A line that rounds to zero (e.g. 0.001 x 100) made issuing the invoice crash with a 500; such lines, and absurdly large ones, are now refused.
+- A discount agreed at 10% survived removing an item and became 30%, bypassing the approval rule. Changing the lines now clears the discount, and issuing re-checks the rule for the issuer.
+- A success callback arriving after a failure (or after cancelling the checkout) was dropped silently; it is now parked for review, and a resolve endpoint exists. Parked or pending payments block voiding; abandoned checkouts can be cancelled.
+- An insurer that paid less than it approved left the claim open forever and the invoice stuck; `close` returns the unpaid remainder to the patient.
+- Voiding an invoice and submitting a claim locked rows in opposite orders (possible deadlock); the order is now always invoice, then claim.
+- Smaller: date-only `to` filters dropped the last day; claims against an inactive insurer; `valid_to` before `valid_from`; duplicate-policy and duplicate-billing races returned 500 instead of 422/409; the idempotency retry path ignored the payment method.

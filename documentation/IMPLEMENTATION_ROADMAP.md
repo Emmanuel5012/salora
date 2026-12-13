@@ -27,7 +27,8 @@ Each phase ends with: working code, passing tests, updated docs, and a short rep
 | 3 Clinical records | Done (backend) |
 | 4 Laboratory and radiology | Done (backend). Analyzer and PACS are contracts only |
 | 5 Pharmacy, inventory, procurement | Done (backend). No interaction data bundled; returns and stock-take sessions not built |
-| 6-11 | Not started |
+| 6 Billing, payments, ledger, insurance | Done (backend). No payment provider or insurer connected; no tax, credit notes, deposits or period close |
+| 7-11 | Not started |
 
 Every completed phase passes its tests on both SQLite and MySQL 8.0.
 

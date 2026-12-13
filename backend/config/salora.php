@@ -108,6 +108,16 @@ return [
         'qc_max_age_hours' => 24,
     ],
 
+    'finance' => [
+        'currency' => 'NGN',
+        // Discounts above this share of the subtotal need someone holding refunds.approve.
+        'discount_approval_percent' => 10,
+        // Online payments are OFF unless an operator enables a gateway. No provider adapter ships; 'generic' is a signed-webhook reference.
+        'gateway' => env('FINANCE_GATEWAY'),
+        'webhook_secret' => env('FINANCE_WEBHOOK_SECRET'),
+        'gateways' => ['generic' => \App\Modules\Finance\Gateways\SignedWebhookGateway::class],
+    ],
+
     'auth' => [
         'max_failed_logins' => 5,
         'lockout_minutes' => 15,

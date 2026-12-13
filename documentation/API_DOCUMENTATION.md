@@ -135,3 +135,37 @@ Modules: `inventory` (stock and procurement), `pharmacy` + `inventory` + `patien
 | `POST /pharmacy/sales`, `GET /pharmacy/dispensations` | Over-the-counter: `422 prescription_required` for prescription-only or controlled items. Totals are derived from the price snapshot on each dispensed line. |
 
 Prescriptions now accept `items[].medication_id` and `dispensing_facility_id`; statuses are `issued`, `verified`, `rejected`, `completed`, `cancelled`.
+
+## Phase 6 endpoints (implemented)
+
+Modules: `finance` + `patients` (billing, payments, ledger); `insurance` as well for insurers, policies and claims (not in the starter plan). All amounts are integer minor units (kobo). Everything is limited to the caller's facilities; other facilities' records answer `404`.
+
+### Billing and payments
+
+| Endpoint | Permission | Notes |
+|---|---|---|
+| `GET/POST /billable-services`, `PATCH /billable-services/{id}` | `billing.view` / `billing.manage` | Catalogue for consultations, procedures, beds. |
+| `GET/POST /invoices`, `GET /invoices/{id}` | `billing.view` / `billing.manage` | Detail includes items, payments, claims, `balance_minor`, `payment_status` and the patient's name and MRN (billing staff need to know who is paying). |
+| `POST /invoices/{id}/items` | `billing.manage` | `type`: `service`, `manual`, or a price snapshot from another module: `lab_request_item`, `imaging_request`, `dispensation_item` (must be the same patient and facility, not cancelled, priced). `409 already_billed`, `422 no_price`, `422 line_total_zero`, `422 line_too_large`. |
+| `DELETE /invoices/{id}/items/{itemId}`, `PUT /invoices/{id}/discount` | `billing.manage` | Draft only. A discount needs a reason (10+ chars); above `finance.discount_approval_percent` (10%) it needs `refunds.approve`. Changing the lines clears the discount. |
+| `POST /invoices/{id}/issue`, `POST /invoices/{id}/void` | `billing.manage` | Issuing numbers the invoice and posts to the ledger. Void posts a reversing entry; refused with payments (`409 invoice_has_payments`), claims, or a pending/parked online payment. |
+| `POST /invoices/{id}/payments` | `payments.take` | Requires an `Idempotency-Key` header. A retry returns the original receipt (`200`, `replayed: true`); the same key with different details is `409 idempotency_conflict`. `422 overpayment`. |
+| `POST /invoices/{id}/payment-intents`, `GET /invoices/{id}/payment-intents` | `payments.take` / `billing.view` | `404 gateway_not_configured` unless `FINANCE_GATEWAY` is set. |
+| `POST /payment-intents/{id}/cancel` | `payments.take` | Abandon a pending checkout. |
+| `POST /payment-intents/{id}/resolve` | `refunds.approve` | For a callback that could not be applied (`needs_review`): `apply` (records it if it still fits) or `dismiss` (money returned outside the system); a note is required. |
+| `POST /webhooks/payments/{gateway}` | none (signature) | Unauthenticated by design. `401 invalid_signature`, `503 gateway_not_configured`. Outcomes: `paid`, `duplicate`, `failed`, `needs_review`, `ignored`. |
+| `GET /payments`, `POST /payments/{id}/refunds` | `billing.view` / `payments.take` | A refund is a request until someone else approves it. |
+| `GET /refunds`, `POST /refunds/{id}/decision` | `billing.view` or `refunds.approve` | `403 self_approval` when the requester decides. Approval posts to the ledger; the money itself is returned outside this system. |
+
+### Finance reports (`finance.reports`)
+
+`GET /finance/trial-balance?from&to`, `GET /finance/receivables-aging`, `GET /finance/collections?from&to`, `GET /finance/reconcile`. Reports are limited to the caller's facilities; reconcile needs organization-wide access and proves that the ledger agrees with the invoice and claim balances, that every entry balances, and lists gateway payments nobody has applied yet.
+
+### Insurance (`insurance.manage`; `billing.view` can read insurers and claims)
+
+| Endpoint | Notes |
+|---|---|
+| `GET/POST /insurers`, `PATCH /insurers/{id}` | `hmo`, `insurer`, `corporate`, `government`. |
+| `GET /patient-policies?patient_id`, `POST /patient-policies`, `GET/PATCH /patient-policies/{id}` | Member numbers are encrypted; lists show them masked, the single view shows them in full and is audited. `422 duplicate_policy`. |
+| `GET/POST /claims`, `GET /claims/{id}` | `422 exceeds_cover` (policy coverage % of the invoice, counting open claims), `422 exceeds_balance`, `422 policy_not_valid`, `422 policy_patient_mismatch`, `422 insurer_inactive`. |
+| `POST /claims/{id}/submit`, `/adjudicate`, `/settlements`, `/close`, `/cancel` | Staff record what the payer told them; nothing is sent to any insurer. Adjudicate needs a reason for any unapproved part. A repeated remittance reference is `409 duplicate_settlement`. `close` hands an unpaid approved remainder back to the patient. |

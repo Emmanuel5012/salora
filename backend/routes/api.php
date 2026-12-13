@@ -10,7 +10,10 @@ use App\Http\Controllers\Api\V1\OrganizationController;
 use App\Http\Controllers\Api\V1\Platform\PlatformOrganizationController;
 use App\Http\Controllers\Api\V1\AppointmentController;
 use App\Http\Controllers\Api\V1\ClinicalNoteController;
+use App\Http\Controllers\Api\V1\FinanceController;
 use App\Http\Controllers\Api\V1\FormularyController;
+use App\Http\Controllers\Api\V1\InsuranceController;
+use App\Http\Controllers\Api\V1\PaymentWebhookController;
 use App\Http\Controllers\Api\V1\ImagingController;
 use App\Http\Controllers\Api\V1\InventoryController;
 use App\Http\Controllers\Api\V1\PharmacyController;
@@ -32,6 +35,9 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
     Route::get('health', fn () => response()->json(['data' => ['status' => 'ok']]));
+
+    // Payment provider callbacks: no session, authenticated by the provider signature inside the handler.
+    Route::post('webhooks/payments/{gateway}', PaymentWebhookController::class)->middleware('throttle:120,1')->where('gateway', '[a-z0-9_-]{2,30}');
 
     Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:auth');
 
@@ -279,6 +285,54 @@ Route::prefix('v1')->group(function () {
                     Route::get('pharmacy/dispensations', [PharmacyController::class, 'dispensations']);
                 });
 
+                // ---- Phase 6a: billing and payments (modules: finance + patients) ----
+                Route::middleware(['module:finance', 'module:patients'])->group(function () {
+                    Route::get('billable-services', [FinanceController::class, 'services']);
+                    Route::post('billable-services', [FinanceController::class, 'createService']);
+                    Route::patch('billable-services/{id}', [FinanceController::class, 'updateService']);
+
+                    Route::get('invoices', [FinanceController::class, 'invoices']);
+                    Route::post('invoices', [FinanceController::class, 'createInvoice']);
+                    Route::get('invoices/{id}', [FinanceController::class, 'showInvoice']);
+                    Route::post('invoices/{id}/items', [FinanceController::class, 'addItem']);
+                    Route::delete('invoices/{id}/items/{itemId}', [FinanceController::class, 'removeItem']);
+                    Route::put('invoices/{id}/discount', [FinanceController::class, 'discount']);
+                    Route::post('invoices/{id}/issue', [FinanceController::class, 'issue']);
+                    Route::post('invoices/{id}/void', [FinanceController::class, 'void']);
+                    Route::post('invoices/{id}/payments', [FinanceController::class, 'pay']);
+                    Route::post('invoices/{id}/payment-intents', [FinanceController::class, 'createIntent']);
+                    Route::get('invoices/{id}/payment-intents', [FinanceController::class, 'intents']);
+                    Route::post('payment-intents/{id}/cancel', [FinanceController::class, 'cancelIntent']);
+                    Route::post('payment-intents/{id}/resolve', [FinanceController::class, 'resolveIntent']);
+                    Route::get('payments', [FinanceController::class, 'listPayments']);
+                    Route::post('payments/{id}/refunds', [FinanceController::class, 'requestRefund']);
+                    Route::get('refunds', [FinanceController::class, 'refunds']);
+                    Route::post('refunds/{id}/decision', [FinanceController::class, 'decideRefund']);
+
+                    Route::get('finance/trial-balance', [FinanceController::class, 'trialBalance']);
+                    Route::get('finance/receivables-aging', [FinanceController::class, 'aging']);
+                    Route::get('finance/collections', [FinanceController::class, 'collections']);
+                    Route::get('finance/reconcile', [FinanceController::class, 'reconcile']);
+
+                    // ---- Phase 6b: insurance and HMO claims (module: insurance) ----
+                    Route::middleware('module:insurance')->group(function () {
+                        Route::get('insurers', [InsuranceController::class, 'insurers']);
+                        Route::post('insurers', [InsuranceController::class, 'createInsurer']);
+                        Route::patch('insurers/{id}', [InsuranceController::class, 'updateInsurer']);
+                        Route::get('patient-policies', [InsuranceController::class, 'policies']);
+                        Route::post('patient-policies', [InsuranceController::class, 'createPolicy']);
+                        Route::get('patient-policies/{id}', [InsuranceController::class, 'showPolicy']);
+                        Route::patch('patient-policies/{id}', [InsuranceController::class, 'updatePolicy']);
+                        Route::get('claims', [InsuranceController::class, 'claims']);
+                        Route::post('claims', [InsuranceController::class, 'createClaim']);
+                        Route::get('claims/{id}', [InsuranceController::class, 'showClaim']);
+                        Route::post('claims/{id}/submit', [InsuranceController::class, 'submitClaim']);
+                        Route::post('claims/{id}/adjudicate', [InsuranceController::class, 'adjudicateClaim']);
+                        Route::post('claims/{id}/settlements', [InsuranceController::class, 'settleClaim']);
+                        Route::post('claims/{id}/close', [InsuranceController::class, 'closeClaim']);
+                        Route::post('claims/{id}/cancel', [InsuranceController::class, 'cancelClaim']);
+                    });
+                });
                 Route::get('audit-logs', [AuditLogController::class, 'index']);
 
                 Route::get('access-grants', [AccessGrantController::class, 'index']);
