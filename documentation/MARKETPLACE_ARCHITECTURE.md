@@ -2,7 +2,7 @@
 
 Scope: a public directory of Nigerian healthcare providers (hospitals, clinics, pharmacies, laboratories, diagnostic and dental centres) where members of the public can search and ask for a booking. **Nigeria only**: the 36 states and the FCT, Nigerian mobile numbers, Naira.
 
-Status: the backend API is built (Phase 8). There is no public website or mobile app yet (the Next.js `marketplace-web/` folder is empty).
+Status: the backend API is built (Phase 8) and the public website is built (`marketplace-web/`, Next.js; see its README). There is no public mobile app. The website has been tested and run against the demo data on a development machine; it has not been deployed or load-tested.
 
 ## Principles
 
@@ -45,3 +45,12 @@ Reviews and ratings (need moderation rules), online payments and deposits, live 
 - `AmbulanceDispatchProvider`: needs a licensed operator, mapping and an agreed liability model. The marketplace intentionally has no ambulance button; the booking form tells people not to use it in an emergency.
 
 **Not built:** home sample collection (needs an operations and safety design), medicine prices and online ordering, reservations of stock, reviews.
+
+## The website (`marketplace-web/`)
+
+A Next.js site that renders the public API on the server. Pages: home, search (hospitals and clinics), a facility listing, the booking request form and its confirmation, medicine search, test and service search, request status, privacy notice and how-it-works. Details, run instructions and limits are in `marketplace-web/README.md`.
+
+- **It adds no new data access.** It calls only the public endpoints above. The seed command `salora:seed-demo` now publishes two DEMO listings (a verified hospital with services, a consenting doctor and two medicines whose availability is copied from the stock ledger, and an unverified clinic) so the site can be seen working.
+- **Rate limits and the visitor's address.** The API limits per client address. A website server that calls the API would otherwise be one address for every visitor. The site passes on the visitor's address (from the end of `X-Forwarded-For`, counting only its own trusted proxies: `TRUSTED_PROXY_HOPS`), and the API must list the website server in `TRUSTED_PROXIES`. If this is not configured, all visitors share one allowance (5 booking requests an hour in total) and the site will tell people to wait. Searches are not cached, so each visitor's searches count against their own allowance; listing pages are cached for two minutes.
+- **No tracking.** No cookies, no analytics, no third-party scripts or fonts.
+- **Emergency wording** appears on every search and form page and in the footer (112), and the form says it is not for emergencies and not to include medical details.

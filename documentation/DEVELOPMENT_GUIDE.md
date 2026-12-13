@@ -67,3 +67,8 @@ backend/tests/Feature                    isolation, authz, auth, audit, access g
 ## Flutter staff app
 
 `frontend/apps/staff_app` (see its README). Requires Flutter 3.22+ (the installed SDK is 3.22.3 / Dart 3.4.4). `flutter analyze` and `flutter test` run without a device. `/auth/me` now also returns each membership's `permissions` so the app can show only usable screens.
+
+
+## Marketplace website
+
+`marketplace-web/` (see its README). `npm install`, `npm run dev`, `npm test`, `npm run typecheck`. Start the API with `php artisan serve` and `php artisan salora:seed-demo` first so there are published listings. `SMOKE_URL=http://localhost:3000 npm run smoke` reads every page of a running site.

@@ -102,6 +102,17 @@ class ProductionReadinessTest extends TestCase
         $this->assertSame(1, DB::table('medications')->where('organization_id', $org->id)->where('is_controlled', true)->count());
         $this->assertSame(1, DB::table('stock_locations')->where('organization_id', $org->id)->where('name', 'DEMO Dispensary')->count());
         $this->assertEquals(750.0, (float) DB::table('stock_balances')->where('organization_id', $org->id)->sum('quantity'), '500 + 200 + 50 received through the stock ledger.');
+        // Two published marketplace listings, visible to the public without any sign-in, every name labelled DEMO.
+        $listed = $this->getJson('/api/v1/public/facilities')->assertOk()->json('data');
+        $this->assertEqualsCanonicalizing(['DEMO Main Hospital', 'DEMO Riverside Clinic'], array_column($listed, 'display_name'));
+        $main = collect($listed)->firstWhere('display_name', 'DEMO Main Hospital');
+        $this->assertTrue($main['verified']);
+        $this->assertFalse(collect($listed)->firstWhere('display_name', 'DEMO Riverside Clinic')['verified']);
+        $detail = $this->getJson('/api/v1/public/facilities/'.$main['slug'])->assertOk()->json('data');
+        $this->assertCount(4, $detail['services']);
+        $this->assertCount(1, $detail['providers']);
+        $medicines = collect($this->getJson('/api/v1/public/medicines?q=DEMO')->assertOk()->json('data'));
+        $this->assertSame(['in_stock', 'in_stock'], $medicines->pluck('availability')->all(), 'Availability is copied from the stock ledger; the controlled medicine is never listed.');
         $hash = DB::table('users')->where('email', 'demo.cashier@salora-demo.example.test')->value('password');
         $this->assertTrue(\Illuminate\Support\Facades\Hash::check($password, $hash));
         $this->assertStringNotContainsString($password, file_get_contents(__FILE__), 'Never hardcoded.');

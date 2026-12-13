@@ -9,7 +9,7 @@ Multi-tenant Hospital Management System, Healthcare Discovery Marketplace and Pr
 ```
 backend/          Laravel API (modular monolith)            [Phases 1-5 built]
 frontend/         Flutter monorepo: apps/ and packages/      [Phase 1+]
-marketplace-web/  Next.js public discovery site (SEO/SSR)    [Phase 8]
+marketplace-web/  Next.js public discovery site (SEO/SSR)    [built; see its README]
 infrastructure/   Docker, CI/CD, deployment                  [Phase 1+]
 documentation/    Architecture, requirements, DB, API docs
 tests/            Cross-cutting tests (E2E, load, security)

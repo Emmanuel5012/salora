@@ -1,0 +1,85 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { getMeta } from '@/lib/api';
+import { operator } from '@/lib/config';
+
+export const metadata: Metadata = { title: 'Privacy notice' };
+export const dynamic = 'force-dynamic';
+
+export default async function PrivacyPage() {
+  let version = '';
+  try {
+    version = (await getMeta()).privacy_notice_version;
+  } catch {
+    version = '';
+  }
+  const op = operator();
+  return (
+    <div className="narrow prose">
+      <h1>Privacy notice</h1>
+      {version && <p className="meta">Version {version}</p>}
+      <p>
+        This notice says what this website does with your information in plain words. It describes how the software is built to work; it is not legal advice, and the organisation that runs this site is responsible for keeping it accurate for its own situation.
+      </p>
+
+      <h2>Who runs this site</h2>
+      {op.name ? (
+        <p>
+          This site is run by <strong>{op.name}</strong>
+          {op.email && (
+            <>
+              . You can write to <a href={`mailto:${op.email}`}>{op.email}</a> about your information.
+            </>
+          )}
+        </p>
+      ) : (
+        <p className="notice">The organisation that runs this site has not been named in its settings yet. It must be set before the site is used by the public.</p>
+      )}
+
+      <h2>Searching</h2>
+      <p>You can search and read every page without giving any personal information. This site has no accounts. It does not use advertising or analytics, and it sets no cookies of its own.</p>
+      <p>Your internet address is used to limit abuse (for example, someone sending hundreds of requests) and may appear in server logs.</p>
+
+      <h2>When you send a booking request</h2>
+      <ul>
+        <li>
+          <strong>What we collect:</strong> your name, your mobile number, the day and time of day you prefer, the service you chose (if any), and the note you write (if any).
+        </li>
+        <li>
+          <strong>Why:</strong> only so the facility can call you about your request. A request is not an appointment and creates no medical record.
+        </li>
+        <li>
+          <strong>Who sees it:</strong> staff of the facility you chose. Nobody else at other facilities.
+        </li>
+        <li>
+          <strong>How it is protected:</strong> your name, number and note are stored encrypted. We keep a scrambled form of your number so we can limit repeat requests and let you check your request.
+        </li>
+        <li>
+          <strong>How long:</strong> a request nobody answers expires after 14 days. Your name, number and note are erased 90 days after a request is closed.
+        </li>
+        <li>
+          <strong>Please do not</strong> put medical details in the note, and do not use this form in an emergency.
+        </li>
+      </ul>
+      <p>
+        We ask you to agree before sending, because the facility will use your number to contact you. This site cannot check that a number belongs to the person using it; facility staff confirm by calling.
+      </p>
+
+      <h2>Checking a request</h2>
+      <p>To check a request you give its reference and the number you used. The number is sent in the body of a request, never in a web address, and is not stored by this website.</p>
+
+      <h2>Your choices</h2>
+      <ul>
+        <li>You can decline to agree and call the facility instead.</li>
+        <li>To ask what is held about you or to have it erased earlier than 90 days, contact the operator above or call the facility, giving your reference.</li>
+      </ul>
+
+      <h2>What this site does not do</h2>
+      <p>It does not give medical advice, take payments, or share your details with advertisers. It does not verify the quality of care; a “verified” mark means the marketplace team checked the listing, not that treatment is guaranteed.</p>
+
+      <p>
+        <Link href="/about">How this site works</Link>
+      </p>
+    </div>
+  );
+}

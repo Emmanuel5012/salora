@@ -1,0 +1,33 @@
+{
+    "name": "salora-marketplace-web",
+    "version": "0.1.0",
+    "private": true,
+    "description": "Public website of the Salora healthcare marketplace (Nigeria): find hospitals, clinics, pharmacies, laboratories, medicines and tests, and ask for a booking.",
+    "scripts": {
+        "dev": "next dev",
+        "build": "next build",
+        "start": "next start",
+        "typecheck": "tsc --noEmit",
+        "test": "vitest run",
+        "test:watch": "vitest",
+        "smoke": "node scripts/smoke.mjs"
+    },
+    "dependencies": {
+        "next": "^16.5.1",
+        "react": "^19.3.1",
+        "react-dom": "^19.3.1"
+    },
+    "devDependencies": {
+        "@testing-library/jest-dom": "^8.0.0",
+        "@testing-library/react": "^16.3.3",
+        "@testing-library/user-event": "^14.6.15",
+        "@types/node": "^26.6.12",
+        "@types/react": "^19.3.3",
+        "@types/react-dom": "^19.3.0",
+        "@vitejs/plugin-react": "^6.3.1",
+        "axe-core": "^4.14.1",
+        "jsdom": "^29.1.1",
+        "typescript": "^7.0.2",
+        "vitest": "^5.1.2"
+    }
+}

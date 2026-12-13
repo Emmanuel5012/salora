@@ -12,6 +12,11 @@ use App\Modules\Inventory\Models\InventoryItem;
 use App\Modules\Inventory\Models\StockLocation;
 use App\Modules\Inventory\Services\InventoryService;
 use App\Modules\Operations\Models\Bed;
+use App\Modules\Marketplace\Models\MarketplaceMedicine;
+use App\Modules\Marketplace\Models\MarketplaceProvider;
+use App\Modules\Marketplace\Models\MarketplaceService as ServiceListing;
+use App\Modules\Marketplace\Services\MarketplaceService as MarketplaceListingService;
+use App\Modules\Marketplace\Services\MedicineAvailabilityService;
 use App\Modules\Pharmacy\Models\Medication;
 use App\Modules\Pharmacy\Models\MedicationIngredient;
 use App\Modules\Operations\Models\Ward;
@@ -33,7 +38,7 @@ class SeedDemo extends Command
 {
     protected $signature = 'salora:seed-demo {--allow-production : run even when APP_ENV=production}';
 
-    protected $description = 'Create a labelled DEMO organization with sample staff, patients, beds, prices and a stocked dispensary.';
+    protected $description = 'Create a labelled DEMO organization with sample staff, patients, beds, prices, a stocked dispensary and published marketplace listings.';
 
     public const ROLES = ['Organization Owner', 'Hospital Administrator', 'Doctor', 'Nurse', 'Pharmacist', 'Cashier', 'Accountant', 'Human Resources Officer'];
 
@@ -73,6 +78,7 @@ class SeedDemo extends Command
                 BillableService::query()->create(['code' => $code, 'name' => $name, 'category' => $cat, 'price_minor' => $price]);
             }
             $this->seedPharmacy($facility, $users['Organization Owner']);
+            $this->seedMarketplace($facility, $users['Organization Owner']);
             foreach ([['Adaeze', 'Demopatient', 'female', '1988-03-14'], ['Tunde', 'Samplecase', 'male', '1975-11-02'], ['Hauwa', 'Fictional', 'female', '2015-07-21']] as [$first, $last, $sex, $dob]) {
                 $patients->register(['first_name' => $first, 'last_name' => $last, 'date_of_birth' => $dob, 'sex' => $sex, 'registered_facility_id' => $facility->id], $users['Organization Owner'], true);
             }
@@ -84,6 +90,47 @@ class SeedDemo extends Command
         $this->table(['Role', 'Email'], array_map(fn ($r) => [$r, $users[$r]->email], self::ROLES));
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Two PUBLISHED marketplace listings (every name starts with DEMO), so the public website has something to show: the main hospital
+     * (verified, with services, a doctor who has consented, and two medicines whose availability is copied from the stock ledger) and a
+     * small unverified clinic in another state. Created through the same service the real flow uses, then approved as the owner.
+     */
+    private function seedMarketplace(Facility $facility, User $owner): void
+    {
+        $market = app(MarketplaceListingService::class);
+        $main = $market->upsert($facility->id, [
+            'display_name' => 'DEMO Main Hospital', 'facility_type' => 'hospital', 'state' => 'Lagos', 'lga' => 'Ikeja', 'city' => 'Ikeja', 'address_line' => '1 Demo Avenue (invented address)',
+            'summary' => 'A demonstration hospital with outpatient, laboratory, imaging and maternity services.',
+            'description' => "This listing is DEMO DATA created for evaluation. The hospital, its address, people and prices are invented.\n\nIt shows how a hospital appears to the public: services with starting prices, a doctor who has agreed to be listed, and the medicines its pharmacy advertises.",
+            'phone' => '08030000001', 'email' => 'info@salora-demo.example.test', 'emergency_services' => true, 'insurers_accepted' => ['DEMO Health Insurance'], 'accepts_booking_requests' => true,
+            'opening_hours' => ['mon' => '08:00-17:00', 'tue' => '08:00-17:00', 'wed' => '08:00-17:00', 'thu' => '08:00-17:00', 'fri' => '08:00-17:00', 'sat' => '09:00-13:00', 'sun' => 'Emergency only'],
+        ]);
+        foreach ([
+            ['DEMO General consultation', 'consultation', 'See a doctor for a general check-up or a new problem.', 500000, 'Bring any previous test results and a list of your medicines.', null],
+            ['DEMO Full blood count', 'laboratory', 'A common blood test.', 350000, 'No fasting needed.', 24],
+            ['DEMO Chest X-ray', 'imaging', 'A standard chest X-ray.', 1200000, 'Remove jewellery from the chest area. Tell staff if you may be pregnant.', 6],
+            ['DEMO Antenatal clinic visit', 'maternity', 'A routine antenatal check.', 800000, null, null],
+        ] as [$name, $category, $description, $price, $prep, $hours]) {
+            ServiceListing::query()->create(['profile_id' => $main->id, 'name' => $name, 'category' => $category, 'description' => $description, 'price_from_minor' => $price, 'prep_instructions' => $prep, 'turnaround_hours' => $hours, 'is_active' => true]);
+        }
+        MarketplaceProvider::query()->create(['profile_id' => $main->id, 'full_name' => 'Demo Doctor (invented)', 'title' => 'Dr', 'specialty' => 'General medicine', 'bio' => 'An invented doctor used to show how a profile looks.', 'languages' => ['English', 'Yoruba'], 'years_experience' => 12, 'licence_body' => 'MDCN', 'consent_recorded' => true, 'is_active' => true]);
+        foreach (Medication::query()->where('is_controlled', false)->get() as $m) {
+            MarketplaceMedicine::query()->create(['profile_id' => $main->id, 'medication_id' => $m->id, 'public_name' => trim($m->generic_name.' '.$m->strength), 'requires_prescription' => true]);
+        }
+        $market->submit($main->id);
+        $market->review($main->id, 'approve', null, true, $owner);
+        app(MedicineAvailabilityService::class)->refreshProfile($main->refresh());
+
+        $clinicFacility = Facility::query()->create(['name' => 'DEMO Riverside Clinic', 'code' => 'DEMO2']);
+        $clinic = $market->upsert($clinicFacility->id, [
+            'display_name' => 'DEMO Riverside Clinic', 'facility_type' => 'clinic', 'state' => 'Rivers', 'city' => 'Port Harcourt', 'summary' => 'A small demonstration clinic (DEMO DATA).',
+            'phone' => '08030000002', 'emergency_services' => false, 'accepts_booking_requests' => true,
+        ]);
+        ServiceListing::query()->create(['profile_id' => $clinic->id, 'name' => 'DEMO Clinic consultation', 'category' => 'consultation', 'description' => 'A general consultation.', 'price_from_minor' => 300000, 'is_active' => true]);
+        $market->submit($clinic->id);
+        $market->review($clinic->id, 'approve', null, false, $owner);
     }
 
     /** A dispensary with three labelled medicines and stock, one of them controlled, so dispensing (and its witness rule) can be tried. */

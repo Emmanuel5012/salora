@@ -55,3 +55,19 @@ Deploy to a maintenance window: `php artisan down`, back up, deploy code, `migra
 ## 8. Not yet verified
 
 Multi-node behaviour (cache and locks assume a shared Redis), load and soak testing, failover of MySQL, object-store uploads, log shipping, and the CI workflow in `.github/workflows/ci.yml` (written, never run on a hosted runner because the repository has no remote).
+
+
+## 9. The public website (`marketplace-web`)
+
+Not yet deployed anywhere. To deploy: Node 20+, `npm ci && npm run build && npm start` behind a reverse proxy with HTTPS.
+
+| Setting | Meaning |
+|---|---|
+| `API_BASE_URL` | The Salora API address, for example `https://api.example.ng/api/v1`. Required in production. Server-side only. |
+| `SITE_URL` | The public address of the website (links, sitemap, canonical addresses). |
+| `OPERATOR_NAME`, `OPERATOR_CONTACT_EMAIL` | Who runs the marketplace; shown on the privacy page. Set before going live. |
+| `TRUSTED_PROXY_HOPS` | How many reverse proxies in front of the website append to `X-Forwarded-For` (0 to 5). `1` for one proxy such as nginx. |
+
+**Rate limits depend on this being right.** In the API's environment set `TRUSTED_PROXIES` to the address of the website server (so the API reads the visitor address the website forwards). The reverse proxy in front of the website must overwrite, not trust, any `X-Forwarded-For` a visitor sends. If either is missing, every visitor shares one rate-limit allowance and booking requests will be refused after a handful per hour across the whole country. Check this with a test from two different networks before opening the site.
+
+The website stores nothing. Requests it makes to the API carry the phone number only in a POST body. Do not log request bodies at the proxy. Keep `MAIL_*` unrelated: the website sends no email.

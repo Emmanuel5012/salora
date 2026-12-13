@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Marketplace website (Next.js)
+- `marketplace-web/`: the public site for Nigeria: search hospitals, clinics, pharmacies and laboratories, listing pages, medicine and test search, booking request with an unverified-request warning, request status, privacy and about pages, robots and sitemap, security headers. No cookies, analytics or third-party scripts. 57 tests (including accessibility checks) and a smoke script, and a real booking sent and checked through the running site against a demo API.
+- Backend: `salora:seed-demo` publishes two labelled DEMO listings (a verified hospital with services, a doctor and medicines, and an unverified clinic).
+
 ### Billing in the staff app
 - Invoice lists (to collect, drafts, all), building a draft (services, other charges, discount), issuing, voiding, and taking cash, card or transfer payments with a retry-safe idempotency key. Backend: the invoice list names the patient. Checked against the real API (kobo arithmetic, a replayed key recognised, a reused key for a different payment refused, an overpayment refused, a paid invoice not voidable). 229 app tests.
 
