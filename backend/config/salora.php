@@ -40,6 +40,8 @@ $all = [
     'insurance.manage',
     'marketplace.manage',
     'sync.devices.manage', 'sync.conflicts.resolve',
+    // Deployment and domains (Phase 12, delivery phase 1)
+    'deployment.view', 'domains.view', 'domains.manage',
     // Operations (Phase 7)
     'admissions.manage', 'emergency.manage', 'theatre.manage', 'hr.manage',
     // Reporting
@@ -97,12 +99,41 @@ return [
     'platform_roles' => [
         'super_admin' => ['*'],
         'platform_admin' => ['platform.organizations.view', 'platform.organizations.manage', 'platform.plans.manage',
-            'platform.subscriptions.manage', 'platform.modules.manage', 'platform.marketplace.manage'],
-        'support_admin' => ['platform.organizations.view', 'platform.access_grants.request'],
+            'platform.subscriptions.manage', 'platform.modules.manage', 'platform.marketplace.manage', 'platform.domains.view', 'platform.domains.manage', 'platform.deployments.manage'],
+        'support_admin' => ['platform.organizations.view', 'platform.access_grants.request', 'platform.domains.view'],
         'platform_finance_admin' => ['platform.organizations.view', 'platform.plans.manage', 'platform.subscriptions.manage'],
         'security_admin' => ['platform.organizations.view', 'platform.audit.view', 'platform.access_grants.review'],
-        'integration_admin' => ['platform.organizations.view', 'platform.integrations.manage'],
+        'integration_admin' => ['platform.organizations.view', 'platform.integrations.manage', 'platform.domains.view', 'platform.deployments.manage'],
     ],
+
+    // What this deployment is and does (documentation/DEPLOYMENT_ARCHITECTURE.md). One codebase for every model.
+    'deployment' => [
+        'model' => env('SALORA_DEPLOYMENT_MODEL', 'shared_saas'),     // shared_saas | dedicated_cloud | on_premises
+        'instance' => env('SALORA_INSTANCE_ID'),
+        // hms = the hospital system; central = marketplace, integration hub, domain registry, platform administration.
+        'roles' => array_values(array_filter(array_map('trim', explode(',', (string) env('SALORA_ROLES', 'hms,central'))))),
+        // Hosts that are this platform's own (exact names, or *.suffix). With enforcement on, any other Host must be an ACTIVE tenant domain.
+        'platform_hosts' => array_values(array_filter(array_map('trim', explode(',', (string) env('SALORA_PLATFORM_HOSTS', ''))))),
+        'enforce_hosts' => (bool) env('SALORA_ENFORCE_HOSTS', false),
+    ],
+
+    'domains' => [
+        // Where a customer domain must point: a CNAME target for a subdomain, or addresses for an apex domain (a deployment environment can override).
+        'edge_hostname' => env('SALORA_EDGE_HOSTNAME'),
+        'edge_addresses' => array_values(array_filter(array_map('trim', explode(',', (string) env('SALORA_EDGE_ADDRESSES', ''))))),
+        'txt_prefix' => '_salora-verification',
+        'verification_ttl_days' => 7,
+        // A removed hostname cannot be claimed by another organization for this long.
+        'cooling_off_days' => 30,
+        'max_per_organization' => 10,
+        // Never registrable as a customer domain (the platform's own and reserved names). Platform hosts are refused as well.
+        'blocked_suffixes' => ['localhost', 'local', 'localdomain', 'internal', 'invalid', 'test', 'example', 'onion', 'arpa'],
+        // Certificate warnings (days before expiry).
+        'certificate_warn_days' => [30, 14, 7],
+    ],
+
+    // The edge (TLS-terminating proxy) asks whether it may issue a certificate for a hostname. It proves who it is with this shared secret.
+    'edge' => ['shared_secret' => env('EDGE_SHARED_SECRET')],
 
     'lab' => [
         // Results must be verified by someone other than the person who entered them. Policy switch for very small labs.

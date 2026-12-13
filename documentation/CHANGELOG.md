@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Domains and deployment foundations (delivery phase 1)
+- Domain registry: register a hostname for an organization (optionally one facility), prove ownership with a TXT record and routing with a CNAME or address at the environment's edge, then a certificate check; a domain becomes **active** only after both proofs and a serving certificate. Suspend, reinstate, remove (30-day cooling-off), one primary per purpose, retry after expiry. Every transition is audited.
+- Host guard: with `SALORA_ENFORCE_HOSTS` on, a request whose Host is neither a platform host nor an active customer domain gets a 404 before any application code. The host is a presentation hint (`GET /api/v1/host/config`), never a way to gain access.
+- Edge eligibility endpoint `GET /api/internal/domains/allowed` (shared secret) for on-demand TLS; certificate monitor (valid, expiring, expired, mismatch, untrusted, unreachable) run by `domains:upkeep`.
+- Deployment roles (`SALORA_ROLES`, `hms` and/or `central`), deployment instances and environments, hospital "Deployment" and domain endpoints, platform domain and deployment endpoints, branding setting. New permissions `deployment.view`, `domains.view`, `domains.manage`, `platform.domains.*`, `platform.deployments.manage`.
+- `organization_domains` replaced by `tenant_domains`; new `deployment_instances`, `deployment_environments`, `organizations.deployment_instance_id`.
+- **Not done and not verified:** real DNS lookups and real certificate issuance against a real edge (staging only), the integration gateway, publication, booking synchronization, the outbound connector, the admin portal. See `DEPLOYMENT_ARCHITECTURE.md` section 16.
+
 ### Design: private domains, independent hosting and marketplace integration
 - Added `DEPLOYMENT_ARCHITECTURE.md`, `INTEGRATION_API.md` (the `/integration/v1` contract), `INTEGRATION_SEQUENCES.md` (13 sequence diagrams, all parsed with the Mermaid parser), a proposed database extension, a test plan with named scenarios, and proposed decisions. Design only: nothing implemented, nothing verified, nine open decisions listed for the owner.
 

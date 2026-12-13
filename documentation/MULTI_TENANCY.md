@@ -15,6 +15,7 @@ Shared database, shared tables. Every tenant-owned table has `organization_id CH
 
 The client can never pick an organization it does not belong to, and request bodies are never used to determine the tenant.
 
+**The domain a request arrives on is not part of this.** With customer domains (`tenant_domains`), the Host header only selects *presentation* (name, colour, logo via `GET /api/v1/host/config`) and, when `SALORA_ENFORCE_HOSTS` is on, whether the request is served at all (an unknown, unverified, suspended or removed host is a 404 before any application code). What a person may see is still decided by who they are signed in as, so a user of organization A who arrives on organization B's domain gets only organization A's data (test `x2`).
 ## How isolation is enforced
 
 | Layer | Mechanism |

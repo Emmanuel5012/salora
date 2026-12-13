@@ -37,6 +37,14 @@ The public API reads only marketplace tables through explicit allow-lists, so it
 - **Offline/mobile clients do not exist yet**; device encryption and remote wipe requirements for them are in OFFLINE_SYNCHRONIZATION.md.
 - **Penetration test and security review by an independent third party have not been done.** Automated checks so far: an adversarial code review of every phase by a separate reviewer, `composer audit --no-dev` (clean when last run), and the test suite (tenant-isolation and authorization tests on every module).
 
+## 3b. Customer domains and the edge
+
+- A hostname becomes active only after **both** proofs (TXT record for ownership, CNAME or address for routing) and a certificate check; nothing else sets it active. The verification token is stored encrypted, shown only while pending, and erased once ownership is proven.
+- A hostname belongs to one organization. A refusal never says who holds it. A removed hostname stays reserved for 30 days.
+- The edge asks `GET /api/internal/domains/allowed` before obtaining a certificate, with a shared secret compared in constant time; with no secret configured the endpoint refuses everything. Restrict it to the edge at the network level too.
+- Host header is never trusted for authorization (see `MULTI_TENANCY.md`).
+- **Known gaps:** real DNS and real certificate issuance are verified only in staging (not yet done); the certificate monitor reports state and warns, it does not renew; DNS-rebinding/CAA policy is not enforced; the integration gateway protections in `DEPLOYMENT_ARCHITECTURE.md` section 6 are not built yet.
+
 ## 3a. Password reset and invitations
 
 Both use the same one-time code (`POST /auth/password/forgot`, `POST /auth/password/reset`; an administrator can resend an invitation with `POST /users/{membershipId}/invite`).

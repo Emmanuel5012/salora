@@ -39,6 +39,11 @@ use App\Http\Controllers\Api\V1\PatientRecordController;
 use App\Http\Controllers\Api\V1\QueueController;
 use App\Http\Controllers\Api\V1\ScheduleController;
 use App\Http\Controllers\Api\V1\UserController;
+use App\Http\Controllers\Api\V1\BrandingController;
+use App\Http\Controllers\Api\V1\DomainController;
+use App\Http\Controllers\Api\V1\Platform\PlatformDeploymentController;
+use App\Http\Controllers\Api\V1\Platform\PlatformDomainController;
+use App\Support\Deployment\Roles;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
@@ -49,7 +54,11 @@ Route::prefix('v1')->group(function () {
     Route::post('webhooks/payments/{gateway}', PaymentWebhookController::class)->middleware('throttle:120,1')->where('gateway', '[a-z0-9_-]{2,30}');
 
     // ---- Phase 8: PUBLIC marketplace (no auth, no tenant). Reads only marketplace_* tables. ----
-    Route::prefix('public')->middleware('throttle:public')->group(function () {
+    // These routes exist only in a deployment with the central role (documentation/DEPLOYMENT_ARCHITECTURE.md section 3).
+    // What a front end needs to dress a page for the domain it was reached on. Presentation only; grants nothing.
+    Route::get('host/config', [\App\Http\Controllers\Api\V1\HostConfigController::class, 'show'])->middleware('throttle:public');
+
+    if (Roles::central()) Route::prefix('public')->middleware('throttle:public')->group(function () {
         Route::get('meta', [PublicMarketplaceController::class, 'meta']);
         Route::get('facilities', [PublicMarketplaceController::class, 'index']);
         Route::get('medicines', [PublicMarketplaceController::class, 'medicines']);
@@ -98,6 +107,12 @@ Route::prefix('v1')->group(function () {
                 Route::get('plans', [PlatformOrganizationController::class, 'plans'])->middleware('platform:platform.organizations.view');
                 Route::get('marketplace/profiles', [PlatformMarketplaceController::class, 'index'])->middleware('platform:platform.marketplace.manage');
                 Route::post('marketplace/profiles/{id}/review', [PlatformMarketplaceController::class, 'review'])->middleware('platform:platform.marketplace.manage');
+                Route::get('domains', [PlatformDomainController::class, 'index'])->middleware('platform:platform.domains.view');
+                Route::post('domains/{id}/suspend', [PlatformDomainController::class, 'suspend'])->middleware('platform:platform.domains.manage');
+                Route::post('domains/{id}/reinstate', [PlatformDomainController::class, 'reinstate'])->middleware('platform:platform.domains.manage');
+                Route::get('deployments', [PlatformDeploymentController::class, 'index'])->middleware('platform:platform.deployments.manage');
+                Route::post('deployments', [PlatformDeploymentController::class, 'store'])->middleware('platform:platform.deployments.manage');
+                Route::put('organizations/{id}/deployment', [PlatformDeploymentController::class, 'assign'])->middleware('platform:platform.deployments.manage');
             });
 
             // ---- Tenant-scoped API: tenant comes from the authenticated membership ----
@@ -105,6 +120,20 @@ Route::prefix('v1')->group(function () {
                 Route::get('organization', [OrganizationController::class, 'show']);
                 Route::patch('organization', [OrganizationController::class, 'update']);
                 Route::get('organization/subscription', [OrganizationController::class, 'subscription']);
+                Route::get('organization/branding', [BrandingController::class, 'show']);
+                Route::put('organization/branding', [BrandingController::class, 'update']);
+
+                // ---- Deployment and domains (delivery phase 1) ----
+                Route::get('deployment', [DomainController::class, 'deployment']);
+                Route::get('domains', [DomainController::class, 'index']);
+                Route::post('domains', [DomainController::class, 'store']);
+                Route::get('domains/{id}', [DomainController::class, 'show']);
+                Route::post('domains/{id}/verify', [DomainController::class, 'verify']);
+                Route::post('domains/{id}/primary', [DomainController::class, 'primary']);
+                Route::post('domains/{id}/suspend', [DomainController::class, 'suspend']);
+                Route::post('domains/{id}/reinstate', [DomainController::class, 'reinstate']);
+                Route::post('domains/{id}/retry', [DomainController::class, 'retry']);
+                Route::delete('domains/{id}', [DomainController::class, 'destroy']);
 
                 Route::get('facilities', [FacilityController::class, 'index']);
                 Route::post('facilities', [FacilityController::class, 'store']);
@@ -466,3 +495,9 @@ Route::prefix('v1')->group(function () {
         });
     });
 });
+
+// The TLS edge asks here before it obtains a certificate for a hostname. Not part of the public contract (not under /v1): it is authenticated
+// by a shared secret and should be reachable only from the edge. Exists only where the central role runs.
+if (Roles::central()) {
+    Route::get('internal/domains/allowed', [\App\Http\Controllers\Api\V1\EdgeController::class, 'allowed'])->middleware('throttle:240,1');
+}

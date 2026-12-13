@@ -110,6 +110,25 @@ Modules: `patients` + `laboratory` / `radiology`. Orders can be placed from an e
 | `POST /imaging-studies/{id}/complete`, `POST /imaging-studies/{id}/files`, `GET /imaging-files/{id}` | JPEG/PNG/PDF/DICOM up to 50 MB, content-sniffed, private disk. Ordering clinicians get images only after a final report. |
 | `POST /imaging-studies/{id}/report`, `POST /imaging-reports/{id}/versions | finalise | amend` | Same discipline as clinical notes: `stale_version`, `report_final`, `not_final`, author-only finalisation, amendments with a reason. |
 
+## Domains and deployment endpoints (implemented, delivery phase 1)
+
+Hospital (tenant context; permissions `deployment.view`, `domains.view`, `domains.manage`; always scoped to the caller's organization, another organization's id is a 404):
+
+| Method and path | Purpose |
+|---|---|
+| `GET /deployment` | Deployment model, roles, instance and environments, domain count |
+| `GET /domains`, `GET /domains/{id}` | Domains with status, certificate state, and DNS instructions while verification is pending |
+| `POST /domains` | `{hostname, purpose: staff_portal|patient_portal|appointments|public_profile, facility_id?, certificate_mode?}` |
+| `POST /domains/{id}/verify` | Runs the next check now; returns `checks` in plain words |
+| `POST /domains/{id}/primary`, `/suspend` (`reason`), `/reinstate`, `/retry`; `DELETE /domains/{id}` | Lifecycle |
+| `GET/PUT /organization/branding` | `display_name`, `primary_color` (#rrggbb), `logo_url` (https) |
+
+Public: `GET /host/config` (presentation for the domain the request arrived on; 404 for any host that is not an active customer domain). Edge: `GET /api/internal/domains/allowed?domain=` with `X-Edge-Secret` (200 or 404; 403 wrong secret; 503 no secret configured).
+
+Platform (`platform.domains.view|manage`, `platform.deployments.manage`): `GET /platform/domains`, `POST /platform/domains/{id}/suspend|reinstate`, `GET/POST /platform/deployments`, `PUT /platform/organizations/{id}/deployment` (a dedicated or hospital-owned instance serves one organization only).
+
+Errors use the usual envelope with these codes: `invalid_hostname`, `hostname_reserved`, `hostname_unavailable` (never says who holds it), `already_registered`, `domain_limit`, `facility_invalid`, `invalid_state`, `verification_failed`, `host_not_recognized`, `instance_single_tenant`.
+
 ## Phase 5 endpoints (implemented)
 
 Modules: `inventory` (stock and procurement), `pharmacy` + `inventory` + `patients` (pharmacy). The starter plan now includes `inventory`.

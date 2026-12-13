@@ -26,7 +26,7 @@ Column lists are given for Phase 1 tables (to be built now); later phases list k
 
 **organization_settings**: id, organization_id, key, value (JSON), unique(organization_id, key). Branding lives here (logo path, colours).
 
-**organization_domains**: id, organization_id, domain (unique), verified_at.
+**organization_domains**: replaced by `tenant_domains` (see section 16); the old table was empty and unused.
 
 **users**: id, name, email (unique), email_verified_at, phone, password (bcrypt/argon2id), is_platform_staff, status, last_login_at, locked_until, failed_login_count, created_at, updated_at, deleted_at. A person is one user across organizations.
 

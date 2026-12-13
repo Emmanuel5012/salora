@@ -34,6 +34,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // First of all: with host enforcement on, an address that is not ours or an active customer domain is a 404 before anything else runs.
+        $middleware->prepend(\App\Http\Middleware\EnforceKnownHost::class);
         $middleware->api(prepend: [AssignRequestId::class, \App\Http\Middleware\SecurityHeaders::class]);
         // Behind a load balancer the client address (used by every rate limit) comes from X-Forwarded-For, but only from proxies we trust.
         // Set TRUSTED_PROXIES to a comma-separated list of proxy IPs/CIDRs (or '*' only when the proxy is the sole way in). Unset = trust none.
@@ -61,7 +63,7 @@ return Application::configure(basePath: dirname(__DIR__))
                 return $envelope('validation_failed', 'The given data was invalid.', 422, $e->errors());
             }
         });
-        $exceptions->render(function (LabException|ImagingException|InventoryException|PharmacyException|\App\Modules\Finance\Exceptions\FinanceException|\App\Modules\Operations\Exceptions\OperationsException|\App\Modules\Marketplace\Exceptions\MarketplaceException|\App\Modules\Sync\SyncException $e, Request $request) use ($envelope) {
+        $exceptions->render(function (LabException|ImagingException|InventoryException|PharmacyException|\App\Modules\Finance\Exceptions\FinanceException|\App\Modules\Operations\Exceptions\OperationsException|\App\Modules\Marketplace\Exceptions\MarketplaceException|\App\Modules\Sync\SyncException|\App\Modules\Platform\Domains\DomainException $e, Request $request) use ($envelope) {
             if ($request->is('api/*')) {
                 return $envelope($e->errorCode, $e->getMessage(), $e->status, $e->details);
             }
