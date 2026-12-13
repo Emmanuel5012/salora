@@ -136,45 +136,45 @@ Response `200`: `{ "kind": "...", "external_id": "...", "outcome": "applied" | "
 
 ### 5.1 What a request contains
 
-Delivered to the hospital as event `booking.requested` (section 6):
+**Implemented (delivery phase 4).** Delivered to the hospital as event `booking.requested` (section 6). The booking's id is the hub's, the `external_id`s are the hospital's own:
 
 ```json
 {
-  "booking_id": "bk_01HQ…",
+  "booking_id": "01m9…",
   "reference": "BK-AB12CD34",
-  "profile_external_id": "main",
-  "service": { "kind": "service", "external_id": "CONSULT-GEN" },
-  "doctor_external_id": null,
+  "requester": { "name": "Ada Okafor", "phone": "08031234567" },
   "preferred_date": "2027-03-03",
   "preferred_window": "morning",
-  "requester": { "name": "Ada Okafor", "phone": "08031234567" },
+  "service": { "external_id": "CONSULT-GEN", "name": "General consultation" },
+  "doctor": null,
   "note": "Please call after 2pm",
-  "consent": { "given_at": "2027-03-02T07:55:00Z", "notice_version": "v1" },
-  "expires_at": "2027-03-16T07:55:00Z"
+  "consent": { "at": "2027-03-02T07:55:00+00:00", "notice_version": "v1" },
+  "expires_at": "2027-03-04T07:55:00+00:00"
 }
 ```
 
-That is all. No date of birth, no address, no medical history, no identifiers. The hospital decides what to do with it inside its own system.
+That is all (a test asserts this exact key set). No date of birth, no address, no medical history, no identifiers. The hospital decides what to do with it inside its own system, and no patient is created by the hub or the visitor's request. The request expires at `expires_at` (the profile's `booking_response_window_hours`, at most 14 days).
 
 ### 5.2 Decisions and updates (hospital to hub)
 
-`POST /bookings/{booking_id}/decision` (scope `bookings:write`), exactly one per booking unless the first is `proposed`:
+`POST /bookings/{booking_id}/decision` (scope `bookings:write`, needs `Idempotency-Key`). One decision per booking, unless the first is a proposal. Unknown fields are refused.
 
-| `outcome` | Required fields | Meaning |
-|---|---|---|
-| `accepted` | `confirmed_start` (UTC), optional `confirmed_end`, `hospital_reference`, `public_message` | The hospital's own scheduler created the booking. The hub records it and updates the visitor's status. |
-| `rejected` | `reason_code` (`no_availability`, `service_not_offered`, `provider_unavailable`, `outside_hours`, `duplicate`, `other`), `public_message` | Not possible. The message is shown to the visitor, so it must not contain personal or clinical details. |
-| `proposed` | `proposed_start`, `public_message` | The hospital offers a different time; the visitor's status shows it and the hospital confirms by phone or by a later `accepted`. |
+| `decision` | Required fields | Optional | Result status |
+|---|---|---|---|
+| `accept` | `confirmed_for` (UTC, from now to 180 days ahead) | `hospital_reference` (1 to 64 of `A-Za-z0-9._/-`), `public_message` (300) | `confirmed`: the hospital's own scheduler created the booking |
+| `reject` | `reason_code` (lowercase, digits, underscore; internal, not shown to the visitor) | `public_message` (shown to the visitor, so no personal or clinical details) | `declined` |
+| `propose` | `proposed_for` | `public_message` | `proposed` (the visitor's page shows it as still open, with the suggested time); a later `accept` or `reject` is allowed |
 
-`POST /bookings/{booking_id}/status` (scope `bookings:write`): after a decision, `status` is one of `rescheduled` (with new times), `cancelled_by_hospital` (with `reason_code`), `arrived`, `completed`, `no_show`. `GET /bookings/{booking_id}` (scope `bookings:read`) returns the booking's current minimal record and its status history (no requester details after the retention period).
+A decision on a request that already has an outcome (or expired, or was cancelled by the visitor) is `409 booking_closed`; the same request retried with the same `Idempotency-Key` returns the first outcome.
 
-Visitor cancellations arrive as event `booking.cancelled_by_visitor`; the hospital acknowledges and updates its own scheduler.
+`POST /bookings/{booking_id}/status` (scope `bookings:write`): `status` is `cancelled_by_hospital` (from new, proposed or confirmed; optional `reason_code`, `public_message`), `completed` or `no_show` (from confirmed only). **Not built:** `rescheduled` and `arrived`. `GET /bookings/{booking_id}` (scope `bookings:read`) returns the minimal current record (status, reference, dates, hospital reference, reason code, expiry), never the visitor's name or phone. A booking of another connection is `404 unknown_booking`.
 
-### 5.3 Payment status
+Visitor cancellations arrive as event `booking.cancelled_by_visitor`, expiry as `booking.expired`; the hospital acknowledges and updates its own scheduler. Every status change is appended to `booking_request_history` (visitors see `status`, time and the public message only).
+### 5.3 Payment status (not implemented)
 
 `POST /payments/status` (scope `payments:write`): `{ "booking_id": "...", "status": "pending" | "paid" | "failed" | "refunded", "amount_minor": 500000, "currency": "NGN", "reference": "..." }`. It carries no card or bank details, and it only records the status the hospital reports; the marketplace takes no payments.
 
-### 5.4 Notifications
+### 5.4 Notifications (not implemented)
 
 `POST /notifications` (scope `notifications:write`): the hospital asks the hub to notify the requester: `{ "booking_id": "...", "template": "booking_confirmed" | "booking_rejected" | "booking_reminder" | "booking_changed", "variables": { "when": "...", "facility_phone": "..." } }`. Only template codes and a short whitelist of variables are accepted (free text is not). **Delivery needs an SMS or email provider that is not integrated yet**: until one is configured the hub records the request and the visitor's status page shows the same information.
 

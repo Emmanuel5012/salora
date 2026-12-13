@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Integration\BookingController;
 use App\Http\Controllers\Integration\ConnectionController;
 use App\Http\Controllers\Integration\EventController;
 use App\Http\Controllers\Integration\ProviderController;
@@ -23,6 +24,11 @@ Route::prefix('v1')->group(function () {
     Route::post('events/ack', [EventController::class, 'ack'])->middleware([Auth::class.':events:read', Idempotent::class]);
     Route::post('credentials/rotate', [ConnectionController::class, 'rotate'])->middleware([Auth::class.':credentials:rotate', Idempotent::class]);
     Route::post('credentials/{key_id}/retire', [ConnectionController::class, 'retire'])->middleware([Auth::class.':credentials:rotate', Idempotent::class]);
+
+    // Bookings (delivery phase 4)
+    Route::get('bookings/{booking_id}', [BookingController::class, 'show'])->middleware(Auth::class.':bookings:read');
+    Route::post('bookings/{booking_id}/decision', [BookingController::class, 'decision'])->middleware([Auth::class.':bookings:write', Idempotent::class]);
+    Route::post('bookings/{booking_id}/status', [BookingController::class, 'status'])->middleware([Auth::class.':bookings:write', Idempotent::class]);
 
     // Publication (delivery phase 3)
     Route::put('provider/profiles/{external_id}', [ProviderController::class, 'putProfile'])->middleware([Auth::class.':profile:write', Idempotent::class]);

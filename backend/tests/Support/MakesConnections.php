@@ -9,7 +9,7 @@ use App\Modules\Platform\Models\Organization;
 /** Helpers for tests of the integration gateway. */
 trait MakesConnections
 {
-    protected const ALL_HOSPITAL_SCOPES = ['profile:write', 'catalogue:write', 'availability:write', 'events:read', 'bookings:write', 'health:write', 'credentials:rotate'];
+    protected const ALL_HOSPITAL_SCOPES = ['profile:write', 'catalogue:write', 'availability:write', 'events:read', 'bookings:read', 'bookings:write', 'health:write', 'credentials:rotate'];
 
     /** @return array{0: IntegrationConnection, 1: string} the connection and its client secret (shown once, as in real life) */
     protected function makeConnection(Organization $org, string $transport = 'pull_connector', ?array $scopes = null, bool $mtls = false, ?string $fingerprint = null): array

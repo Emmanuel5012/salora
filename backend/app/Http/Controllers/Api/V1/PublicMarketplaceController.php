@@ -21,7 +21,7 @@ use Illuminate\Validation\Rule;
  */
 class PublicMarketplaceController extends Controller
 {
-    public function __construct(private readonly BookingRequestService $bookings, private readonly PublicProviderDirectory $external) {}
+    public function __construct(private readonly BookingRequestService $bookings, private readonly PublicProviderDirectory $external, private readonly \App\Modules\Integration\Services\ProviderBookingService $providerBookings) {}
 
     public function meta(): JsonResponse
     {
@@ -161,8 +161,9 @@ class PublicMarketplaceController extends Controller
 
     public function requestBooking(Request $request, string $slug): JsonResponse
     {
-        $p = $this->listed($slug);
-        if (! $p->accepts_booking_requests) {
+        $remote = MarketplaceProfile::withoutGlobalScopes()->listed()->where('slug', $slug)->exists() ? null : $this->external->find($slug);
+        $p = $remote ? null : $this->listed($slug);
+        if ($remote ? ! $this->external->acceptsRequests($remote) : ! $p->accepts_booking_requests) {
             throw new MarketplaceException('not_accepting', 'This facility is not taking online requests. Please call them.', 422);
         }
         $data = $request->validate([
@@ -174,15 +175,15 @@ class PublicMarketplaceController extends Controller
         ]);
         // 'company' is a honeypot field humans never see. A bot that fills it gets a convincing success and nothing is stored.
         if (! empty($data['company'])) {
-            return response()->json(['data' => ['reference' => 'BK-'.\Illuminate\Support\Str::upper(\Illuminate\Support\Str::random(8)), 'status' => 'new', 'facility' => $p->display_name, 'message' => 'Your request was sent.']], 201);
+            return response()->json(['data' => ['reference' => 'BK-'.\Illuminate\Support\Str::upper(\Illuminate\Support\Str::random(8)), 'status' => 'new', 'facility' => $remote?->display_name ?? $p->display_name, 'message' => 'Your request was sent.']], 201);
         }
         $phone = BookingRequestService::normalizePhone($data['phone']);
         if ($phone === null) {
             throw new MarketplaceException('invalid_phone', 'Enter a Nigerian mobile number, for example 0803 123 4567.', 422);
         }
-        $r = $this->bookings->create($p, ['phone' => $phone] + $data);
+        $r = $remote ? $this->providerBookings->create($remote, ['phone' => $phone] + $data) : $this->bookings->create($p, ['phone' => $phone] + $data);
 
-        return response()->json(['data' => ['reference' => $r->reference, 'status' => 'new', 'facility' => $p->display_name,
+        return response()->json(['data' => ['reference' => $r->reference, 'status' => 'new', 'facility' => $remote?->display_name ?? $p->display_name,
             'message' => 'Your request was sent. The facility will contact you on the number you gave. This is not a confirmed appointment. Do not use this form in an emergency.']], 201);
     }
 
@@ -191,7 +192,18 @@ class PublicMarketplaceController extends Controller
     {
         $data = $request->validate(['reference' => ['required', 'string', 'max:16'], 'phone' => ['required', 'string', 'max:20']]);
         $phone = BookingRequestService::normalizePhone($data['phone']);
-        $found = $phone ? $this->bookings->lookup($data['reference'], $phone) : null;
+        $found = $phone ? ($this->bookings->lookup($data['reference'], $phone) ?? $this->providerBookings->lookup($data['reference'], $phone)) : null;
+        abort_if($found === null, 404, 'No request matches that reference and phone number.');
+
+        return response()->json(['data' => $found]);
+    }
+
+    /** The requester withdraws a request, proving it with the reference and phone number. POST so the number is never in a URL. */
+    public function cancel(Request $request): JsonResponse
+    {
+        $data = $request->validate(['reference' => ['required', 'string', 'max:16'], 'phone' => ['required', 'string', 'max:20']]);
+        $phone = BookingRequestService::normalizePhone($data['phone']);
+        $found = $phone ? $this->providerBookings->cancelByVisitor($data['reference'], $phone) : null;
         abort_if($found === null, 404, 'No request matches that reference and phone number.');
 
         return response()->json(['data' => $found]);

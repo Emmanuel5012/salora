@@ -68,6 +68,7 @@ Route::prefix('v1')->group(function () {
         Route::get('facilities/{slug}', [PublicMarketplaceController::class, 'show'])->where('slug', '[a-z0-9-]{1,80}');
         Route::post('facilities/{slug}/booking-requests', [PublicMarketplaceController::class, 'requestBooking'])->where('slug', '[a-z0-9-]{1,80}')->middleware('throttle:public-booking');
         Route::post('booking-requests/lookup', [PublicMarketplaceController::class, 'lookup'])->middleware('throttle:public-lookup');
+        Route::post('booking-requests/cancel', [PublicMarketplaceController::class, 'cancel'])->middleware('throttle:public-lookup');
     });
 
     Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:auth');

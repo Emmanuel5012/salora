@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Booking synchronization (delivery phase 4)
+- Public requests to externally hosted providers (`POST /public/facilities/{slug}/booking-requests` now serves them too) are stored encrypted in `provider_booking_requests` and queued as a `booking.requested` event in the same transaction; the visitor gets a reference immediately.
+- Integration endpoints `GET /bookings/{id}`, `POST /bookings/{id}/decision` (accept, reject, propose) and `POST /bookings/{id}/status` (cancelled_by_hospital, completed, no_show): one decision per booking, idempotent retries, a booking of another connection is a 404.
+- Visitor: `POST /public/booking-requests/lookup` finds either kind of request and shows history for provider requests; `POST /public/booking-requests/cancel` withdraws one and tells the hospital (`booking.cancelled_by_visitor`).
+- Expiry (`booking.expired` event) and retention purge run in the existing `marketplace:maintain-requests`; `booking_request_history` is append-only.
+- **Not done:** payment status, notifications (no provider exists), reschedule, history rows for local requests, a staff-facing decision screen.
+
 ### Publication (delivery phase 3)
 - `provider_public_profiles` and `provider_service_publications`; integration endpoints `PUT/DELETE /provider/profiles/{id}`, `PUT/DELETE /provider/items/{kind}/{id}`, `POST /provider/items:batch`, `PUT /provider/availability`. Only allow-listed public fields are stored: unknown fields are refused, never silently kept; known-dangerous names (licence numbers, bank details, anything patient-related) are `field_not_publishable`; a doctor needs recorded consent.
 - Versioned writes (applied, unchanged, stale). A new profile waits for platform review (`GET /platform/provider-profiles`, `POST .../{id}/review`); the hospital is told by a `profile.review_decided` event. Changing identity or contact fields of an approved profile returns it to review and removes the verified mark.

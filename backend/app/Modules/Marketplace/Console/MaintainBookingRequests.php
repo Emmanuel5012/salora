@@ -13,7 +13,8 @@ class MaintainBookingRequests extends Command
 
     public function handle(BookingRequestService $bookings): int
     {
-        $this->info('Expired: '.$bookings->expireStale().'; personal details erased: '.$bookings->purgeOld());
+        $provider = app(\App\Modules\Integration\Services\ProviderBookingService::class);
+        $this->info('Expired: '.($bookings->expireStale() + $provider->expireStale()).'; personal details erased: '.($bookings->purgeOld() + $provider->purgeOld()));
 
         return self::SUCCESS;
     }
