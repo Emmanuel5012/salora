@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
 import '../vitals/vitals_screen.dart';
+import '../encounters/encounter_list_screen.dart';
 import 'patient_repository.dart';
 
 class PatientDetailScreen extends StatefulWidget {
@@ -84,6 +85,14 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
               icon: const Icon(Icons.monitor_heart_outlined),
               label: const Text('Record vital signs'),
               onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => VitalsScreen(patient: p, facilityId: (widget.facilityId ?? p.registeredFacilityId)!))),
+            ),
+          ],
+          if (context.watch<Session>().can('clinical-notes.view')) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.local_hospital_outlined),
+              label: const Text('Visits and notes'),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => EncounterListScreen(patient: p, facilityId: widget.facilityId))),
             ),
           ],
           if (_allergies != null) ...[

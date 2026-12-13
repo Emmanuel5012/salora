@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Visits and clinical notes in the staff app
+- Start, view, complete and cancel visits; add, edit (as new versions), sign and amend notes under the clinical rules; checked against the real API including stale edits, signed notes and completed visits. 177 app tests.
+
 ### Register a patient in the staff app
 - Online registration with the server's lookalike check shown for a person to decide (open the existing record, or confirm it is someone different); an exact identifier match must use the existing record. The new-patient rules are shared with offline registration. 164 app tests including a live check against the real API.
 

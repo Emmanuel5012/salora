@@ -4,6 +4,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salora_staff/core/api_client.dart';
 import 'package:salora_staff/features/appointments/appointment_repository.dart';
+import 'package:salora_staff/features/encounters/encounter_repository.dart';
 import 'package:salora_staff/features/patients/patient_repository.dart';
 import 'package:salora_staff/offline/offline_store.dart';
 import 'package:salora_staff/offline/sync_service.dart';
@@ -246,5 +247,48 @@ void main() {
     final second = await repo.register(facilityId: facility, firstName: given, lastName: family, dateOfBirth: born, sex: 'female', confirmNotDuplicate: true);
     expect(second.id, isNot(first.id));
     expect(((await owner.get('patients', query: {'q': family}))['data'] as List), hasLength(2));
+  }, skip: skip);
+
+  test('visits and notes against the real server: start, write, edit a draft, sign, amend, complete; a signed note is never edited in place', () async {
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final owner = await login('organization-owner');
+    final doctor = await login('doctor');
+    final facility = (((await owner.get('facilities'))['data'] as List).first as Map)['id'] as String;
+    final patientId = (((await owner.post('patients', body: {'first_name': 'Visit', 'last_name': 'Subject$stamp', 'date_of_birth': '1980-03-03', 'sex': 'female', 'registered_facility_id': facility}))['data'] as Map)['id'] as String);
+
+    final repo = EncounterRepository(doctor);
+    final visit = await repo.start(patientId: patientId, facilityId: facility, chiefComplaint: 'Cough for three days');
+    expect(visit.isOpen, true);
+    expect((await repo.forPatient(patientId)).map((e) => e.id), [visit.id]);
+
+    final created = await repo.addNote(visit.id, type: 'soap', content: 'S: cough');
+    expect(created.signed, false);
+    await repo.addVersion(created.id, content: 'S: cough for 3 days', baseVersionNo: created.latestVersionNo);
+    var shown = await repo.note(created.id);
+    expect(shown.content, 'S: cough for 3 days');
+    expect(shown.latestVersionNo, 2);
+    // Someone working from the old version cannot overwrite the newer one.
+    await expectLater(repo.addVersion(created.id, content: 'stale edit', baseVersionNo: 1), throwsA(isA<ApiException>()));
+
+    await repo.sign(created.id);
+    shown = await repo.note(created.id);
+    expect(shown.signed, true);
+    await expectLater(repo.addVersion(created.id, content: 'edit after signing', baseVersionNo: shown.latestVersionNo), throwsA(isA<ApiException>()), reason: 'A signed note is amended, never edited in place.');
+    await repo.amend(created.id, content: 'S: cough for 3 days, no fever', reason: 'Fever status was missing');
+    shown = await repo.note(created.id);
+    expect(shown.content, 'S: cough for 3 days, no fever');
+    expect(shown.amendmentReasons, contains('Fever status was missing'));
+    expect(shown.versions.length, greaterThanOrEqualTo(3), reason: 'The signed version is kept.');
+
+    final detail = await repo.detail(visit.id);
+    expect(detail.chiefComplaint, 'Cough for three days');
+    expect(detail.notes.single.id, created.id);
+
+    await repo.complete(visit.id, 'follow_up', followUp: 'Review in a week');
+    final done = await repo.detail(visit.id);
+    expect(done.summary.status, 'completed');
+    expect(done.summary.disposition, 'follow_up');
+    expect(done.followUp, 'Review in a week');
+    await expectLater(repo.addNote(visit.id, type: 'soap', content: 'late note'), throwsA(isA<ApiException>()), reason: 'A completed visit takes no new notes.');
   }, skip: skip);
 }
