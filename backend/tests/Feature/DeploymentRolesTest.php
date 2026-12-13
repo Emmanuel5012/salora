@@ -54,6 +54,7 @@ class DeploymentRolesTest extends TestCase
         $this->assertFalse(Roles::central());
         $this->assertFalse($this->hasRoute('api/v1/public/meta'));
         $this->assertFalse($this->hasRoute('api/internal/domains/allowed'));
+        $this->assertFalse($this->hasRoute('integration/v1/oauth/token'), 'The integration hub is a central-role service.');
         $this->assertTrue($this->hasRoute('api/v1/domains'), 'The hospital still manages its own domains.');
     }
 
@@ -63,6 +64,7 @@ class DeploymentRolesTest extends TestCase
         $this->assertFalse(Roles::hms());
         $this->assertTrue(Roles::central());
         $this->assertTrue($this->hasRoute('api/v1/public/meta'));
+        $this->assertTrue($this->hasRoute('integration/v1/oauth/token'));
     }
 
     public function test_r4_an_unknown_role_is_ignored(): void

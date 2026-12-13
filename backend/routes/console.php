@@ -13,3 +13,5 @@ Illuminate\Support\Facades\Schedule::command('sync:prune')->dailyAt('03:00');
 Illuminate\Support\Facades\Schedule::command('domains:upkeep verify-pending')->everyFiveMinutes()->withoutOverlapping();
 Illuminate\Support\Facades\Schedule::command('domains:upkeep check-certificates')->hourly()->withoutOverlapping();
 Illuminate\Support\Facades\Schedule::command('domains:upkeep maintain')->dailyAt('03:30');
+Illuminate\Support\Facades\Schedule::command('integration:upkeep dispatch')->everyMinute()->withoutOverlapping();
+Illuminate\Support\Facades\Schedule::command('integration:upkeep monitor')->everyMinute()->withoutOverlapping();

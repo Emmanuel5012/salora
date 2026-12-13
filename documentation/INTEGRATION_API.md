@@ -1,6 +1,6 @@
 # Integration API: `/integration/v1`
 
-Status: **proposed contract; not implemented.** It is the single contract every hospital deployment uses to connect to the central platform, whether it runs in the shared cloud, in a dedicated cloud, or on the hospital's own servers (see `DEPLOYMENT_ARCHITECTURE.md`). The flows are drawn in `INTEGRATION_SEQUENCES.md`.
+Status: **partly implemented (delivery phase 2): authentication (client secret and `private_key_jwt`, optional mutual TLS), scopes, idempotency, rate limits, `GET /connection`, `POST /heartbeat`, `GET /events`, `POST /events/ack`, credential rotation and retirement, and push delivery with signing and retry. Publication (section 4) is implemented too (delivery phase 3); everything under section 5 (booking, payments, notifications) is still a proposal; `PUT /webhook` is a portal action (`PUT /api/v1/integrations/connections/{id}/webhook`), not an integration endpoint.** Only what a test has run is described as working. It is the single contract every hospital deployment uses to connect to the central platform, whether it runs in the shared cloud, in a dedicated cloud, or on the hospital's own servers (see `DEPLOYMENT_ARCHITECTURE.md`). The flows are drawn in `INTEGRATION_SEQUENCES.md`.
 
 ## 1. Conventions
 
@@ -112,11 +112,11 @@ Not accepted and never stored: patient data of any kind, staff personal data oth
 | `doctor` | `full_name`, `title`, `specialty`, `bio`, `languages`, `years_experience`, `licence_body`, and **`consent_recorded: true` is required**: a doctor without it is refused. Licence numbers are not accepted |
 | `insurer` | `name` (acceptance information; a policy's coverage details are not published) |
 
-Response `200`: `{ "kind": "...", "external_id": "...", "outcome": "applied" | "stale" | "unchanged" }`. Batch: `207` with one result per item.
+Response `200`: `{ "kind": "...", "external_id": "...", "outcome": "applied" | "stale" | "unchanged" }`. Batch (body: a JSON array): `207` with `results`, one per item and in order; an item that fails has `outcome: "error"` with its error and does not stop the others. `DELETE /provider/items/{kind}/{external_id}?profile_external_id=...` withdraws an item. A profile that was withdrawn and is published again returns to review.
 
 ### 4.3 Availability hints
 
-`PUT /provider/availability` (scope `availability:write`): replaces the published hints for the listed targets and dates.
+`PUT /provider/availability` (scope `availability:write`): replaces the published hints for the listed targets and dates. The body also names the `profile_external_id` the targets belong to. A target that was never published is reported in `unknown_targets`, not an error; `as_of` more than 5 minutes in the future is `clock_skew`. The public sees only whether there is room (`has_capacity`), never how many places, and a hint older than 6 hours is shown as "ask the hospital".
 
 ```json
 {

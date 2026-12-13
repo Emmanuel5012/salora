@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Integration\Services\PublicProviderDirectory;
 use App\Modules\Marketplace\Exceptions\MarketplaceException;
 use App\Modules\Marketplace\Models\MarketplaceProfile;
 use App\Modules\Marketplace\Models\MarketplaceProvider;
@@ -20,7 +21,7 @@ use Illuminate\Validation\Rule;
  */
 class PublicMarketplaceController extends Controller
 {
-    public function __construct(private readonly BookingRequestService $bookings) {}
+    public function __construct(private readonly BookingRequestService $bookings, private readonly PublicProviderDirectory $external) {}
 
     public function meta(): JsonResponse
     {
@@ -55,10 +56,17 @@ class PublicMarketplaceController extends Controller
                 ->orWhereExists(fn ($s) => $s->selectRaw('1')->from('marketplace_services')->whereColumn('marketplace_services.profile_id', 'marketplace_profiles.id')->where('marketplace_services.is_active', true)->where('marketplace_services.name', 'like', $like)));
         }
         $perPage = (int) ($f['per_page'] ?? 10);
-        $total = (clone $q)->count();
-        $rows = $q->orderByDesc('verified')->orderBy('display_name')->orderBy('id')->forPage((int) ($f['page'] ?? 1), $perPage)->get();
+        // Local listings and providers hosted elsewhere (published through the integration gateway) form one list, ordered and paged together.
+        $union = (clone $q)->toBase()->select(['marketplace_profiles.id as id', 'marketplace_profiles.verified as verified', 'marketplace_profiles.display_name as display_name', \Illuminate\Support\Facades\DB::raw("'m' as src")])
+            ->unionAll($this->external->query($f)->toBase()->select(['provider_public_profiles.id as id', 'provider_public_profiles.verified as verified', 'provider_public_profiles.display_name as display_name', \Illuminate\Support\Facades\DB::raw("'p' as src")]));
+        $merged = \Illuminate\Support\Facades\DB::query()->fromSub($union, 'u');
+        $total = (clone $merged)->count();
+        $page = $merged->orderByDesc('verified')->orderBy('display_name')->orderBy('id')->forPage((int) ($f['page'] ?? 1), $perPage)->get();
+        $local = MarketplaceProfile::withoutGlobalScopes()->whereIn('id', $page->where('src', 'm')->pluck('id'))->get()->keyBy('id');
+        $remote = \App\Modules\Integration\Models\ProviderPublicProfile::query()->whereIn('id', $page->where('src', 'p')->pluck('id'))->get()->keyBy('id');
+        $cards = $page->map(fn ($r) => $r->src === 'm' ? $this->card($local[$r->id]) : $this->external->card($remote[$r->id]))->values();
 
-        return response()->json(['data' => $rows->map(fn ($p) => $this->card($p)), 'meta' => ['total' => $total, 'page' => (int) ($f['page'] ?? 1), 'per_page' => $perPage]]);
+        return response()->json(['data' => $cards, 'meta' => ['total' => $total, 'page' => (int) ($f['page'] ?? 1), 'per_page' => $perPage]]);
     }
 
     /** Which listed pharmacies advertise a medicine, and the coarse status they last reported. Never quantities or prices. */
@@ -100,20 +108,45 @@ class PublicMarketplaceController extends Controller
         isset($f['city']) && $q->where('marketplace_profiles.city', $f['city']);
         ! empty($f['q']) && $q->where('marketplace_services.name', 'like', '%'.addcslashes($f['q'], '%_\\').'%');
         $perPage = (int) ($f['per_page'] ?? 10);
-        $total = (clone $q)->count();
-        $rows = $q->orderBy('marketplace_services.name')->orderBy('marketplace_profiles.display_name')->orderBy('marketplace_services.id')->forPage((int) ($f['page'] ?? 1), $perPage)
+        $DB = \Illuminate\Support\Facades\DB::class;
+        $union = (clone $q)->toBase()->select(['marketplace_services.id as id', 'marketplace_services.name as name', 'marketplace_profiles.display_name as display_name', $DB::raw("'m' as src")])
+            ->unionAll($this->external->servicesQuery($f)->select(['provider_service_publications.id as id', 'provider_service_publications.name as name', 'provider_public_profiles.display_name as display_name', $DB::raw("'p' as src")]));
+        $merged = $DB::query()->fromSub($union, 'u');
+        $total = (clone $merged)->count();
+        $page = $merged->orderBy('name')->orderBy('display_name')->orderBy('id')->forPage((int) ($f['page'] ?? 1), $perPage)->get();
+        $local = ServiceListing::withoutGlobalScopes()->join('marketplace_profiles', 'marketplace_profiles.id', '=', 'marketplace_services.profile_id')->whereIn('marketplace_services.id', $page->where('src', 'm')->pluck('id'))
             ->get(['marketplace_services.id', 'marketplace_services.name', 'marketplace_services.category', 'marketplace_services.description', 'marketplace_services.price_from_minor',
                 'marketplace_services.prep_instructions', 'marketplace_services.turnaround_hours', 'marketplace_profiles.slug', 'marketplace_profiles.display_name', 'marketplace_profiles.city', 'marketplace_profiles.state',
-                'marketplace_profiles.accepts_booking_requests']);
+                'marketplace_profiles.accepts_booking_requests'])->keyBy('id');
+        $remote = \App\Modules\Integration\Models\ProviderServicePublication::query()->whereIn('id', $page->where('src', 'p')->pluck('id'))->get()->keyBy('id');
+        $profiles = \App\Modules\Integration\Models\ProviderPublicProfile::query()->whereIn('id', $remote->pluck('profile_id'))->get()->keyBy('id');
 
-        return response()->json(['data' => $rows->map(fn ($r) => ['service' => ['id' => $r->id, 'name' => $r->name, 'category' => $r->category, 'description' => $r->description, 'price_from_minor' => $r->price_from_minor, 'currency' => 'NGN',
-            'prep_instructions' => $r->prep_instructions, 'turnaround_hours' => $r->turnaround_hours],
-            'facility' => ['slug' => $r->slug, 'display_name' => $r->display_name, 'city' => $r->city, 'state' => $r->state, 'accepts_booking_requests' => (bool) $r->accepts_booking_requests]]),
-            'meta' => ['total' => $total, 'page' => (int) ($f['page'] ?? 1), 'per_page' => $perPage]]);
+        $data = $page->map(function ($row) use ($local, $remote, $profiles) {
+            if ($row->src === 'm') {
+                $r = $local[$row->id];
+
+                return ['service' => ['id' => $r->id, 'name' => $r->name, 'category' => $r->category, 'description' => $r->description, 'price_from_minor' => $r->price_from_minor, 'currency' => 'NGN',
+                    'prep_instructions' => $r->prep_instructions, 'turnaround_hours' => $r->turnaround_hours],
+                    'facility' => ['slug' => $r->slug, 'display_name' => $r->display_name, 'city' => $r->city, 'state' => $r->state, 'accepts_booking_requests' => (bool) $r->accepts_booking_requests]];
+            }
+            $s = $remote[$row->id];
+            $p = $profiles[$s->profile_id];
+
+            return ['service' => ['id' => $s->id, 'name' => $s->name, 'category' => $s->category, 'description' => $s->description, 'price_from_minor' => $s->price_from_minor, 'currency' => 'NGN',
+                'prep_instructions' => $s->details['prep_instructions'] ?? null, 'turnaround_hours' => $s->details['turnaround_hours'] ?? null],
+                'facility' => ['slug' => $p->public_slug, 'display_name' => $p->display_name, 'city' => $p->city, 'state' => $p->state, 'accepts_booking_requests' => $this->external->acceptsRequests($p)]];
+        })->values();
+
+        return response()->json(['data' => $data, 'meta' => ['total' => $total, 'page' => (int) ($f['page'] ?? 1), 'per_page' => $perPage]]);
     }
 
     public function show(string $slug): JsonResponse
     {
+        if ($remote = $this->external->find($slug)) {
+            if (! MarketplaceProfile::withoutGlobalScopes()->listed()->where('slug', $slug)->exists()) {
+                return response()->json(['data' => $this->external->detail($remote)]);
+            }
+        }
         $p = $this->listed($slug);
         $services = ServiceListing::withoutGlobalScopes()->where('profile_id', $p->id)->where('is_active', true)->orderBy('name')->get();
         $providers = MarketplaceProvider::withoutGlobalScopes()->where('profile_id', $p->id)->where('is_active', true)->where('consent_recorded', true)->orderBy('full_name')->get();

@@ -135,7 +135,7 @@ class MarketplaceService
         $base = Str::limit(Str::slug($name) ?: 'facility', 60, '');
         for ($i = 0; $i < 6; $i++) {
             $slug = $i === 0 ? $base : $base.'-'.Str::lower(Str::random(4));
-            if (! MarketplaceProfile::withoutGlobalScopes()->where('slug', $slug)->exists()) {
+            if (! MarketplaceProfile::withoutGlobalScopes()->where('slug', $slug)->exists() && ! \Illuminate\Support\Facades\DB::table('provider_public_profiles')->where('public_slug', $slug)->exists()) {
                 return $slug;
             }
         }

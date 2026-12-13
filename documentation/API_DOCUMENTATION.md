@@ -129,6 +129,17 @@ Platform (`platform.domains.view|manage`, `platform.deployments.manage`): `GET /
 
 Errors use the usual envelope with these codes: `invalid_hostname`, `hostname_reserved`, `hostname_unavailable` (never says who holds it), `already_registered`, `domain_limit`, `facility_invalid`, `invalid_state`, `verification_failed`, `host_not_recognized`, `instance_single_tenant`.
 
+## Integration administration endpoints (implemented, delivery phase 2)
+
+The machine-facing contract is `INTEGRATION_API.md` (`/integration/v1`). These are the people-facing endpoints.
+
+Hospital (permissions `integrations.view`, `integrations.manage`; own organization only, another's id is a 404): `GET /integrations/connections`, `GET /integrations/connections/{id}/events` (metadata only, never payloads), `PUT /integrations/connections/{id}/webhook` (`url` https on a public hostname, optional `event_types`; the signing secret is returned once, with 201), `POST /integrations/connections/{id}/webhook/secret` (rotation), `POST /integrations/connections/{id}/credentials/rotate`, `POST /integrations/connections/{id}/credentials/{keyId}/retire`, `GET /integrations/conflicts`, `POST /integrations/conflicts/{id}/resolve` (`resolution_note`, optional `retry` to resend a dead-lettered event).
+
+Platform (`platform.integrations.manage`): `GET /platform/integrations/connections`, `POST /platform/integrations/connections` (`organization_id`, `transport`, `scopes`, optional mutual-TLS fingerprint; the client secret is returned once), `PUT .../{id}/scopes`, `POST .../{id}/suspend|reinstate|revoke`, `POST .../{id}/public-key`.
+
+Provider review (`platform.marketplace.manage`): `GET /platform/provider-profiles?status=&q=`, `POST /platform/provider-profiles/{id}/review` (`decision`: approve, reject, suspend; `verified`; `note`, required for a rejection).
+
+Extra error codes: `connection_exists`, `invalid_scope`, `rotation_in_progress`, `last_credential`, `unknown_credential`, `https_required`, `invalid_request`, `replay_detected`.
 ## Phase 5 endpoints (implemented)
 
 Modules: `inventory` (stock and procurement), `pharmacy` + `inventory` + `patients` (pharmacy). The starter plan now includes `inventory`.

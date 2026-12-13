@@ -45,6 +45,14 @@ The public API reads only marketplace tables through explicit allow-lists, so it
 - Host header is never trusted for authorization (see `MULTI_TENANCY.md`).
 - **Known gaps:** real DNS and real certificate issuance are verified only in staging (not yet done); the certificate monitor reports state and warns, it does not renew; DNS-rebinding/CAA policy is not enforced; the integration gateway protections in `DEPLOYMENT_ARCHITECTURE.md` section 6 are not built yet.
 
+## 3c. The integration gateway
+
+- Machine credentials only (no user sessions): client secrets are random 256-bit values stored as SHA-256 hashes and shown once; webhook signing secrets are stored encrypted (the hub must sign with them) and shown once; `private_key_jwt` needs no shared secret (RS256 only, 2048-bit minimum, one-time `jti`, 5-minute lifetime). All secret and signature comparisons are constant-time.
+- A connection is bound to one organization; no endpoint accepts an organization id. Tokens are stateless but re-validated against the live connection and credential on each request. A connection whose token is stolen is cut off by suspension on the next request.
+- Event payloads are encrypted at rest, never written to logs or delivery logs, and never shown in admin views (metadata only). Dead-letter conflicts hold no payload.
+- Webhook targets must be https, a public hostname (no IP literal, no internal name), standard port; redirects are not followed.
+- **Known gaps:** push delivery is untested against a real network receiver; the events table is protected from edits by the model, not a database trigger; mutual TLS depends on a correctly configured trusted proxy; no external penetration test; rate limits are per application node when the cache is not shared (use a shared cache in production).
+
 ## 3a. Password reset and invitations
 
 Both use the same one-time code (`POST /auth/password/forgot`, `POST /auth/password/reset`; an administrator can resend an invitation with `POST /users/{membershipId}/invite`).

@@ -32,6 +32,12 @@ return Application::configure(basePath: dirname(__DIR__))
         api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
+        then: function () {
+            // The integration gateway lives at /integration/v1 (not under /api), and only where the central role runs.
+            if (\App\Support\Deployment\Roles::central()) {
+                \Illuminate\Support\Facades\Route::middleware('api')->prefix('integration')->group(base_path('routes/integration.php'));
+            }
+        },
     )
     ->withMiddleware(function (Middleware $middleware): void {
         // First of all: with host enforcement on, an address that is not ours or an active customer domain is a 404 before anything else runs.
@@ -52,54 +58,59 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->shouldRenderJsonWhen(fn (Request $request) => $request->is('api/*') || $request->expectsJson());
+        $exceptions->shouldRenderJsonWhen(fn (Request $request) => $request->is('api/*', 'integration/*') || $request->expectsJson());
 
         $envelope = fn (string $code, string $message, int $status, array $details = []) => response()->json(['error' => array_filter([
             'code' => $code, 'message' => $message, 'details' => $details ?: null,
         ], fn ($v) => $v !== null)], $status);
 
         $exceptions->render(function (ValidationException $e, Request $request) use ($envelope) {
-            if ($request->is('api/*')) {
+            if ($request->is('api/*', 'integration/*')) {
                 return $envelope('validation_failed', 'The given data was invalid.', 422, $e->errors());
             }
         });
         $exceptions->render(function (LabException|ImagingException|InventoryException|PharmacyException|\App\Modules\Finance\Exceptions\FinanceException|\App\Modules\Operations\Exceptions\OperationsException|\App\Modules\Marketplace\Exceptions\MarketplaceException|\App\Modules\Sync\SyncException|\App\Modules\Platform\Domains\DomainException $e, Request $request) use ($envelope) {
-            if ($request->is('api/*')) {
+            if ($request->is('api/*', 'integration/*')) {
                 return $envelope($e->errorCode, $e->getMessage(), $e->status, $e->details);
             }
         });
+        $exceptions->render(function (\App\Modules\Integration\IntegrationException $e, Request $request) use ($envelope) {
+            if ($request->is('api/*', 'integration/*')) {
+                return $envelope($e->errorCode, $e->getMessage(), $e->status, $e->details)->withHeaders($e->headers);
+            }
+        });
         $exceptions->render(function (ClinicalException $e, Request $request) use ($envelope) {
-            if ($request->is('api/*')) {
+            if ($request->is('api/*', 'integration/*')) {
                 return $envelope($e->errorCode, $e->getMessage(), $e->status, $e->details);
             }
         });
         $exceptions->render(function (SchedulingException $e, Request $request) use ($envelope) {
-            if ($request->is('api/*')) {
+            if ($request->is('api/*', 'integration/*')) {
                 return $envelope($e->errorCode, $e->getMessage(), $e->status);
             }
         });
         $exceptions->render(function (AuthenticationException $e, Request $request) use ($envelope) {
-            if ($request->is('api/*')) {
+            if ($request->is('api/*', 'integration/*')) {
                 return $envelope('unauthenticated', 'Authentication required.', 401);
             }
         });
         $exceptions->render(function (AuthorizationException|AccessDeniedHttpException|TenantViolation $e, Request $request) use ($envelope) {
-            if ($request->is('api/*')) {
+            if ($request->is('api/*', 'integration/*')) {
                 return $envelope('forbidden', 'You are not authorized to perform this action.', 403);
             }
         });
         $exceptions->render(function (ModelNotFoundException|NotFoundHttpException $e, Request $request) use ($envelope) {
-            if ($request->is('api/*')) {
+            if ($request->is('api/*', 'integration/*')) {
                 return $envelope('not_found', 'The requested resource was not found.', 404);
             }
         });
         $exceptions->render(function (TooManyRequestsHttpException $e, Request $request) use ($envelope) {
-            if ($request->is('api/*')) {
+            if ($request->is('api/*', 'integration/*')) {
                 return $envelope('rate_limited', 'Too many requests.', 429);
             }
         });
         $exceptions->render(function (HttpExceptionInterface $e, Request $request) use ($envelope) {
-            if ($request->is('api/*')) {
+            if ($request->is('api/*', 'integration/*')) {
                 return $envelope('http_error', $e->getMessage() ?: 'Request failed.', $e->getStatusCode());
             }
         });

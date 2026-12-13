@@ -20,6 +20,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(\App\Modules\Platform\Domains\DnsResolver::class, \App\Modules\Platform\Domains\SystemDnsResolver::class);
         $this->app->bind(\App\Modules\Platform\Domains\CertificateChecker::class, fn () => new \App\Modules\Platform\Domains\TlsCertificateChecker(caFile: config('salora.domains.certificate_ca_file')));
         $this->app->singleton(\App\Modules\Platform\Domains\HostDirectory::class);
+        $this->app->singleton(\App\Modules\Integration\Services\InProcessTransport::class);
     }
 
     public function boot(): void
@@ -30,7 +31,7 @@ class AppServiceProvider extends ServiceProvider
         }
 
         if ($this->app->runningInConsole()) {
-            $this->commands([VerifyAuditChains::class, CreatePlatformAdmin::class, ImportDiagnoses::class, \App\Modules\Marketplace\Console\MaintainBookingRequests::class, \App\Modules\Marketplace\Console\RefreshMedicineAvailability::class, \App\Console\Commands\Preflight::class, \App\Console\Commands\SeedDemo::class, \App\Modules\Sync\Console\PruneChanges::class, \App\Modules\Platform\Console\DomainUpkeep::class]);
+            $this->commands([VerifyAuditChains::class, CreatePlatformAdmin::class, ImportDiagnoses::class, \App\Modules\Marketplace\Console\MaintainBookingRequests::class, \App\Modules\Marketplace\Console\RefreshMedicineAvailability::class, \App\Console\Commands\Preflight::class, \App\Console\Commands\SeedDemo::class, \App\Modules\Sync\Console\PruneChanges::class, \App\Modules\Platform\Console\DomainUpkeep::class, \App\Modules\Integration\Console\IntegrationUpkeep::class]);
         }
 
         RateLimiter::for('auth', fn (Request $request) => [

@@ -169,7 +169,9 @@ Migrations per module under `app/Modules/<Name>/Database/Migrations`. Seeders: p
 - `sync_devices` (user, name, approved facilities, status, bound Sanctum token id, last contact, clock offset), `sync_changes` (auto-increment id = the cursor; org, facility, entity type and id, encrypted allow-listed JSON snapshot; pruned after 5 days), `sync_mutations` (unique `(organization_id, device_id, client_mutation_id)`: the idempotency record), `sync_conflicts` (encrypted client payload and server state, open/resolved), `sync_state` (per-organization prune watermark).
 
 
-## 16. Deployment and integration tables (proposed, not built)
+## 16. Deployment and integration tables (domains and gateway tables built; publication and booking tables still proposed)
+
+**Built so far:** `tenant_domains`, `deployment_instances`, `deployment_environments`, `integration_connections` (with `client_id`, `last_sequence`, `queue_depth`), `integration_credentials`, `integration_events` (with `expires_at`, `processed_at`), `integration_webhooks`, `integration_delivery_logs`, `integration_sync_checkpoints`, `integration_conflicts`, and `integration_idempotency_keys` (an addition to the design), `provider_public_profiles` (status also allows `withdrawn`) and `provider_service_publications`. The gateway tables are deliberately not tenant-scoped: access is by connection, and every query filters by it.
 
 The tables, columns and constraints are specified in `DEPLOYMENT_ARCHITECTURE.md` section 9. This section records how they relate to what exists. `organization_domains` is renamed `tenant_domains` (it is empty and unused). Everything else is new except where noted.
 

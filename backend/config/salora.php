@@ -41,7 +41,7 @@ $all = [
     'marketplace.manage',
     'sync.devices.manage', 'sync.conflicts.resolve',
     // Deployment and domains (Phase 12, delivery phase 1)
-    'deployment.view', 'domains.view', 'domains.manage',
+    'deployment.view', 'domains.view', 'domains.manage', 'integrations.view', 'integrations.manage',
     // Operations (Phase 7)
     'admissions.manage', 'emergency.manage', 'theatre.manage', 'hr.manage',
     // Reporting
@@ -99,7 +99,7 @@ return [
     'platform_roles' => [
         'super_admin' => ['*'],
         'platform_admin' => ['platform.organizations.view', 'platform.organizations.manage', 'platform.plans.manage',
-            'platform.subscriptions.manage', 'platform.modules.manage', 'platform.marketplace.manage', 'platform.domains.view', 'platform.domains.manage', 'platform.deployments.manage'],
+            'platform.subscriptions.manage', 'platform.modules.manage', 'platform.marketplace.manage', 'platform.domains.view', 'platform.domains.manage', 'platform.deployments.manage', 'platform.integrations.manage'],
         'support_admin' => ['platform.organizations.view', 'platform.access_grants.request', 'platform.domains.view'],
         'platform_finance_admin' => ['platform.organizations.view', 'platform.plans.manage', 'platform.subscriptions.manage'],
         'security_admin' => ['platform.organizations.view', 'platform.audit.view', 'platform.access_grants.review'],
@@ -134,6 +134,26 @@ return [
 
     // The edge (TLS-terminating proxy) asks whether it may issue a certificate for a hostname. It proves who it is with this shared secret.
     'edge' => ['shared_secret' => env('EDGE_SHARED_SECRET')],
+
+    // The integration gateway (/integration/v1): documentation/INTEGRATION_API.md.
+    'integration' => [
+        'require_https' => (bool) env('INTEGRATION_REQUIRE_HTTPS', env('APP_ENV') === 'production'),
+        'token_ttl_seconds' => 600,
+        // Peer addresses of the TLS-terminating proxies trusted to report a client certificate fingerprint. Empty: the header is never trusted.
+        'mtls_trusted_proxies' => array_values(array_filter(array_map('trim', explode(',', (string) env('INTEGRATION_MTLS_PROXIES', ''))))),
+        'mtls_header' => 'X-Client-Cert-Fingerprint',
+        'rate_limit_per_minute' => (int) env('INTEGRATION_RATE_LIMIT', 300),
+        'token_rate_limit_per_minute' => 20,
+        'signature_tolerance_seconds' => 300,
+        'idempotency_ttl_days' => 7,
+        'retry_minutes' => [1, 2, 4, 8, 16, 32, 60],     // then hourly
+        'give_up_after_hours' => 24,
+        'heartbeat_degraded_minutes' => 5,
+        'heartbeat_offline_minutes' => 15,
+        'pull_redeliver_after_minutes' => 5,             // a pulled event not acknowledged by then is offered again
+        'max_body_bytes' => 1048576,
+        'webhook_timeout_seconds' => 10,
+    ],
 
     'lab' => [
         // Results must be verified by someone other than the person who entered them. Policy switch for very small labs.

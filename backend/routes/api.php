@@ -43,6 +43,8 @@ use App\Http\Controllers\Api\V1\BrandingController;
 use App\Http\Controllers\Api\V1\DomainController;
 use App\Http\Controllers\Api\V1\Platform\PlatformDeploymentController;
 use App\Http\Controllers\Api\V1\Platform\PlatformDomainController;
+use App\Http\Controllers\Api\V1\Platform\PlatformIntegrationController;
+use App\Http\Controllers\Api\V1\IntegrationAdminController;
 use App\Support\Deployment\Roles;
 use Illuminate\Support\Facades\Route;
 
@@ -113,6 +115,15 @@ Route::prefix('v1')->group(function () {
                 Route::get('deployments', [PlatformDeploymentController::class, 'index'])->middleware('platform:platform.deployments.manage');
                 Route::post('deployments', [PlatformDeploymentController::class, 'store'])->middleware('platform:platform.deployments.manage');
                 Route::put('organizations/{id}/deployment', [PlatformDeploymentController::class, 'assign'])->middleware('platform:platform.deployments.manage');
+                Route::get('integrations/connections', [PlatformIntegrationController::class, 'index'])->middleware('platform:platform.integrations.manage');
+                Route::post('integrations/connections', [PlatformIntegrationController::class, 'store'])->middleware('platform:platform.integrations.manage');
+                Route::put('integrations/connections/{id}/scopes', [PlatformIntegrationController::class, 'scopes'])->middleware('platform:platform.integrations.manage');
+                Route::post('integrations/connections/{id}/suspend', [PlatformIntegrationController::class, 'suspend'])->middleware('platform:platform.integrations.manage');
+                Route::post('integrations/connections/{id}/reinstate', [PlatformIntegrationController::class, 'reinstate'])->middleware('platform:platform.integrations.manage');
+                Route::post('integrations/connections/{id}/revoke', [PlatformIntegrationController::class, 'revoke'])->middleware('platform:platform.integrations.manage');
+                Route::post('integrations/connections/{id}/public-key', [PlatformIntegrationController::class, 'publicKey'])->middleware('platform:platform.integrations.manage');
+                Route::get('provider-profiles', [PlatformIntegrationController::class, 'providerProfiles'])->middleware('platform:platform.marketplace.manage');
+                Route::post('provider-profiles/{id}/review', [PlatformIntegrationController::class, 'reviewProfile'])->middleware('platform:platform.marketplace.manage');
             });
 
             // ---- Tenant-scoped API: tenant comes from the authenticated membership ----
@@ -134,6 +145,16 @@ Route::prefix('v1')->group(function () {
                 Route::post('domains/{id}/reinstate', [DomainController::class, 'reinstate']);
                 Route::post('domains/{id}/retry', [DomainController::class, 'retry']);
                 Route::delete('domains/{id}', [DomainController::class, 'destroy']);
+
+                // ---- Connection to the central platform (delivery phase 2) ----
+                Route::get('integrations/connections', [IntegrationAdminController::class, 'index']);
+                Route::get('integrations/connections/{id}/events', [IntegrationAdminController::class, 'events']);
+                Route::put('integrations/connections/{id}/webhook', [IntegrationAdminController::class, 'registerWebhook']);
+                Route::post('integrations/connections/{id}/webhook/secret', [IntegrationAdminController::class, 'rotateWebhookSecret']);
+                Route::post('integrations/connections/{id}/credentials/rotate', [IntegrationAdminController::class, 'rotate']);
+                Route::post('integrations/connections/{id}/credentials/{keyId}/retire', [IntegrationAdminController::class, 'retire']);
+                Route::get('integrations/conflicts', [IntegrationAdminController::class, 'conflicts']);
+                Route::post('integrations/conflicts/{id}/resolve', [IntegrationAdminController::class, 'resolveConflict']);
 
                 Route::get('facilities', [FacilityController::class, 'index']);
                 Route::post('facilities', [FacilityController::class, 'store']);
