@@ -31,7 +31,7 @@ class AppServiceProvider extends ServiceProvider
         }
 
         if ($this->app->runningInConsole()) {
-            $this->commands([VerifyAuditChains::class, CreatePlatformAdmin::class, ImportDiagnoses::class, \App\Modules\Marketplace\Console\MaintainBookingRequests::class, \App\Modules\Marketplace\Console\RefreshMedicineAvailability::class, \App\Console\Commands\Preflight::class, \App\Console\Commands\SeedDemo::class, \App\Modules\Sync\Console\PruneChanges::class, \App\Modules\Platform\Console\DomainUpkeep::class, \App\Modules\Integration\Console\IntegrationUpkeep::class]);
+            $this->commands([VerifyAuditChains::class, CreatePlatformAdmin::class, ImportDiagnoses::class, \App\Modules\Marketplace\Console\MaintainBookingRequests::class, \App\Modules\Marketplace\Console\RefreshMedicineAvailability::class, \App\Console\Commands\Preflight::class, \App\Console\Commands\SeedDemo::class, \App\Modules\Sync\Console\PruneChanges::class, \App\Modules\Platform\Console\DomainUpkeep::class, \App\Modules\Integration\Console\IntegrationUpkeep::class, \App\Modules\Integration\Console\ConnectorRun::class, \App\Modules\Integration\Console\ConnectorPublish::class, \App\Modules\Integration\Console\ConnectorDecide::class]);
         }
 
         RateLimiter::for('auth', fn (Request $request) => [
@@ -45,7 +45,7 @@ class AppServiceProvider extends ServiceProvider
         ]);
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(240)->by('api|'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
         RateLimiter::for('public', fn (Request $request) => Limit::perMinute(60)->by('public|'.$request->ip()));
-        RateLimiter::for('public-booking', fn (Request $request) => [Limit::perHour(5)->by('booking|'.$request->ip()), Limit::perMinute(2)->by('booking-min|'.$request->ip())]);
+        RateLimiter::for('public-booking', fn (Request $request) => [Limit::perHour((int) config('salora.marketplace.booking_rate_per_hour', 5))->by('booking|'.$request->ip()), Limit::perMinute((int) config('salora.marketplace.booking_rate_per_minute', 2))->by('booking-min|'.$request->ip())]);
         RateLimiter::for('public-lookup', fn (Request $request) => Limit::perMinute(10)->by('lookup|'.$request->ip()));
     }
 }

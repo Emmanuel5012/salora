@@ -135,6 +135,17 @@ return [
     // The edge (TLS-terminating proxy) asks whether it may issue a certificate for a hostname. It proves who it is with this shared secret.
     'edge' => ['shared_secret' => env('EDGE_SHARED_SECRET')],
 
+    // The hospital-side connector (outbound only): `php artisan connector:run`. Set these in a hospital's own deployment, never in the hub's.
+    'connector' => [
+        'central_url' => env('CONNECTOR_CENTRAL_URL'),             // e.g. https://hub.example.ng/integration/v1
+        'client_id' => env('CONNECTOR_CLIENT_ID'),
+        'client_secret' => env('CONNECTOR_CLIENT_SECRET'),
+        'allow_insecure_http' => (bool) env('CONNECTOR_ALLOW_INSECURE_HTTP', false),   // only for a local test harness
+        'handler' => env('CONNECTOR_HANDLER', \App\Modules\Integration\Connector\ManualReviewHandler::class),
+        'client_class' => env('CONNECTOR_CLIENT'),
+        'software_version' => env('CONNECTOR_SOFTWARE_VERSION', '1.0.0'),
+    ],
+
     // The integration gateway (/integration/v1): documentation/INTEGRATION_API.md.
     'integration' => [
         'require_https' => (bool) env('INTEGRATION_REQUIRE_HTTPS', env('APP_ENV') === 'production'),
@@ -175,6 +186,9 @@ return [
         // ... and this many in total per facility per day, so a flood cannot bury real requests.
         'max_requests_per_facility_per_day' => 100,
         'request_ttl_days' => 14,
+        // Public booking submissions per visitor address. Raise only in a test harness.
+        'booking_rate_per_hour' => (int) env('MARKETPLACE_BOOKING_RATE_PER_HOUR', 5),
+        'booking_rate_per_minute' => (int) env('MARKETPLACE_BOOKING_RATE_PER_MINUTE', 2),
         // Personal details on closed requests are erased after this many days.
         'purge_after_days' => 90,
     ],

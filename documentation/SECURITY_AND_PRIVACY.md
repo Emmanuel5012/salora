@@ -51,6 +51,7 @@ The public API reads only marketplace tables through explicit allow-lists, so it
 - A connection is bound to one organization; no endpoint accepts an organization id. Tokens are stateless but re-validated against the live connection and credential on each request. A connection whose token is stolen is cut off by suspension on the next request.
 - Event payloads are encrypted at rest, never written to logs or delivery logs, and never shown in admin views (metadata only). Dead-letter conflicts hold no payload.
 - Webhook targets must be https, a public hostname (no IP literal, no internal name), standard port; redirects are not followed.
+- The connector keeps the visitor's name and phone only in the hospital's own database (encrypted) and in the hub's event payload; it does not write them to logs by design (not yet tested on the connector side). Its client secret belongs in the hospital's environment, not in a file in the repository.
 - **Known gaps:** push delivery is untested against a real network receiver; the events table is protected from edits by the model, not a database trigger; mutual TLS depends on a correctly configured trusted proxy; no external penetration test; rate limits are per application node when the cache is not shared (use a shared cache in production).
 
 ## 3a. Password reset and invitations

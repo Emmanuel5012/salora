@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Outbound connector and two-instance harness (delivery phase 5)
+- `php artisan connector:run [--once]` for a hospital's own deployment: heartbeat, send pending decisions, pull events from the hub's checkpoint, handle each event once (local record of processed ids), acknowledge. It only calls out; the hospital needs no open port. Local tables `connector_state`, `connector_processed_events`, `connector_booking_inbox`, `connector_outbox`.
+- Crash safety: a decision is written to the local outbox in the same transaction as the "processed" record and sent with a stable idempotency key, so a crash at any point repeats nothing and loses nothing.
+- `connector:publish <file>` publishes the profile and catalogue; `connector:decide` answers a request waiting in the inbox. The default handler (`ManualReviewHandler`) never decides by itself.
+- Public booking rate limits are now configurable (`MARKETPLACE_BOOKING_RATE_PER_HOUR`, `..._PER_MINUTE`; defaults unchanged).
+- Harness `ConnectorHarnessTest`: two real processes, separate databases, real HTTP.
+- **Not done:** TLS and real-network verification, a real hospital scheduler integration, a service/supervisor recipe, an on-premises installer and runbook, a staff screen for the inbox.
+
 ### Booking synchronization (delivery phase 4)
 - Public requests to externally hosted providers (`POST /public/facilities/{slug}/booking-requests` now serves them too) are stored encrypted in `provider_booking_requests` and queued as a `booking.requested` event in the same transaction; the visitor gets a reference immediately.
 - Integration endpoints `GET /bookings/{id}`, `POST /bookings/{id}/decision` (accept, reject, propose) and `POST /bookings/{id}/status` (cancelled_by_hospital, completed, no_show): one decision per booking, idempotent retries, a booking of another connection is a 404.
