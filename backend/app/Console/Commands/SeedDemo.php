@@ -45,7 +45,7 @@ class SeedDemo extends Command
         }
         (new DatabaseSeeder)->run();     // reference data (modules, plans) is idempotent
 
-        $password = Str::password(20);
+        $password = Str::password(20, true, true, false, false);   // letters and digits only: easy to type on a phone
         $users = [];
         foreach (self::ROLES as $i => $role) {
             $users[$role] = User::query()->create(['name' => "Demo {$role}", 'email' => 'demo.'.Str::slug($role).'@salora-demo.example.test', 'password' => $password]);

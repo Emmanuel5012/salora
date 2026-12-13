@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The app talks to the Salora API; release builds need this permission (debug builds get it from the debug manifest). -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="salora_staff"
+        android:label="Salora Staff"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
