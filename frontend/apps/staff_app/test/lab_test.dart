@@ -1,0 +1,117 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:salora_staff/features/lab/lab_repository.dart';
+import 'package:salora_staff/features/lab/lab_screens.dart';
+import 'package:salora_staff/features/patients/patient_detail_screen.dart';
+import 'package:salora_staff/features/patients/patient_repository.dart';
+
+import 'helpers.dart';
+
+final _patient = PatientSummary(id: 'p1', mrn: 'MRN-1', name: 'Ada Okafor', dateOfBirth: '1990-01-01', sex: 'female', status: 'active');
+
+Map<String, dynamic> req(String id, String status, {String priority = 'routine', String created = '2027-03-02T07:00:00Z'}) => {'id': id, 'patient_id': 'p1', 'facility_id': 'f1', 'priority': priority, 'status': status, 'encounter_id': null, 'created_at': created};
+
+Map<String, dynamic> row(String parameter, Object value, {String? unit, String? flag, String? reference}) => {'id': 'r-$parameter', 'parameter': parameter, 'value': value, 'unit': unit, 'flag': flag, 'reference': reference};
+
+void size(WidgetTester t) {
+  t.view.physicalSize = const Size(800, 2400);
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+}
+
+void main() {
+  test('abnormal means anything the server flags other than normal', () {
+    expect(LabResultRow.fromJson(row('Hb', 9.1, flag: 'L')).abnormal, true);
+    expect(LabResultRow.fromJson(row('Hb', 13, flag: 'normal')).abnormal, false);
+    expect(LabResultRow.fromJson(row('Hb', 13, flag: 'N')).abnormal, false);
+    expect(LabResultRow.fromJson(row('Hb', 13)).abnormal, false);
+    expect(LabResultRow.fromJson(row('Hb', 13, flag: '')).abnormal, false);
+  });
+
+  test('values the server sends as numbers or text are both shown', () {
+    expect(LabResultRow.fromJson(row('Hb', 13.5)).value, '13.5');
+    expect(LabResultRow.fromJson(row('Malaria', 'Positive')).value, 'Positive');
+  });
+
+  testWidgets('requests are listed newest first with their stage and urgency; cancelled ones do not open', (t) async {
+    size(t);
+    final rig = await readyRig(['patients.view', 'lab-results.view']);
+    rig.server.routes['GET lab-requests'] = (r) => json({'data': [req('old', 'completed', created: '2027-03-01T07:00:00Z'), req('new', 'collected', priority: 'stat', created: '2027-03-02T07:00:00Z'), req('gone', 'cancelled', created: '2027-02-01T07:00:00Z')]});
+    await t.pumpWidget(appWith(rig.session, LabRequestListScreen(key: UniqueKey(), patient: _patient)));
+    await t.pumpAndSettle();
+    expect(rig.server.last('GET lab-requests').url.queryParameters['patient_id'], 'p1');
+    final titles = [for (final w in t.widgetList<ListTile>(find.byType(ListTile))) ((w.subtitle as Text).data)];
+    expect(titles, ['Sample collected · STAT (immediately)', 'Results ready · Routine', 'Cancelled · Routine']);
+    await t.tap(find.text('Cancelled · Routine'));
+    await t.pumpAndSettle();
+    expect(find.text('Lab report'), findsNothing, reason: 'A cancelled request has no report.');
+  });
+
+  testWidgets('no requests and a failed load are both explained', (t) async {
+    size(t);
+    final rig = await readyRig(['patients.view', 'lab-results.view']);
+    rig.server.routes['GET lab-requests'] = (r) => json({'data': []});
+    await t.pumpWidget(appWith(rig.session, LabRequestListScreen(key: UniqueKey(), patient: _patient)));
+    await t.pumpAndSettle();
+    expect(find.text('No laboratory requests for this patient.'), findsOneWidget);
+
+    final broken = await readyRig(['patients.view', 'lab-results.view']);
+    broken.server.routes['GET lab-requests'] = (r) => json({'error': {'code': 'forbidden', 'message': 'This action is unauthorized.'}}, 403);
+    await t.pumpWidget(appWith(broken.session, LabRequestListScreen(key: UniqueKey(), patient: _patient)));
+    await t.pumpAndSettle();
+    expect(find.textContaining('unauthorized'), findsOneWidget);
+  });
+
+  testWidgets('a report shows verified results with units, abnormal values marked, and the reference range', (t) async {
+    size(t);
+    final rig = await readyRig(['patients.view', 'lab-results.view']);
+    rig.server.routes['GET lab-requests'] = (r) => json({'data': [req('r1', 'completed')]});
+    rig.server.routes['GET lab-requests/r1/report'] = (r) => json({'data': {
+          'request_id': 'r1', 'patient_id': 'p1', 'status': 'completed', 'complete': true,
+          'tests': [
+            {'test': 'Full blood count', 'results': [row('Haemoglobin', 9.1, unit: 'g/dL', flag: 'L', reference: '12.0 - 15.5'), row('White cells', 6.2, unit: '10^9/L', flag: 'normal', reference: '4.0 - 11.0')]},
+            {'test': 'Malaria film', 'results': [row('Parasites', 'Not seen')]},
+          ],
+        }});
+    await t.pumpWidget(appWith(rig.session, LabRequestListScreen(key: UniqueKey(), patient: _patient)));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Results ready · Routine'));
+    await t.pumpAndSettle();
+    expect(find.text('All results are verified.'), findsOneWidget);
+    expect(find.text('Full blood count'), findsOneWidget);
+    expect(find.text('9.1 g/dL  (L)'), findsOneWidget);
+    expect(find.text('6.2 10^9/L'), findsOneWidget);
+    expect(find.text('12.0 - 15.5'), findsOneWidget);
+    expect(find.text('Not seen'), findsOneWidget);
+    final low = t.widget<Text>(find.text('9.1 g/dL  (L)'));
+    expect(low.style?.fontWeight, FontWeight.w700, reason: 'An abnormal value stands out.');
+  });
+
+  testWidgets('a report that is not complete says so, and shows only what is verified', (t) async {
+    size(t);
+    final rig = await readyRig(['patients.view', 'lab-results.view']);
+    rig.server.routes['GET lab-requests/r1/report'] = (r) => json({'data': {'request_id': 'r1', 'patient_id': 'p1', 'status': 'in_progress', 'complete': false, 'tests': []}});
+    await t.pumpWidget(appWith(rig.session, LabReportScreen(key: UniqueKey(), requestId: 'r1', status: 'in_progress')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Some results are not ready yet'), findsOneWidget);
+    expect(find.text('No verified results yet.'), findsOneWidget);
+  });
+
+  testWidgets('the patient screen offers Lab results, Visits and notes only to those who may read them', (t) async {
+    size(t);
+    Future<void> show(List<String> perms) async {
+      final rig = await readyRig(perms);
+      rig.server.routes['GET patients/p1'] = (r) => json({'data': {'id': 'p1', 'mrn': 'MRN-1', 'name': 'Ada Okafor', 'date_of_birth': '1990-01-01', 'sex': 'female', 'status': 'active', 'contacts': [], 'identifiers': []}});
+      rig.server.routes['GET patients/p1/medical-history'] = (r) => json({'data': {'allergies': [], 'conditions': [], 'alerts': []}});
+      await t.pumpWidget(appWith(rig.session, PatientDetailScreen(key: UniqueKey(), patient: _patient)));
+      await t.pumpAndSettle();
+    }
+
+    await show(['patients.view', 'lab-results.view', 'clinical-notes.view']);
+    expect(find.text('Lab results'), findsOneWidget);
+    expect(find.text('Visits and notes'), findsOneWidget);
+    await show(['patients.view']);
+    expect(find.text('Lab results'), findsNothing);
+    expect(find.text('Visits and notes'), findsNothing);
+  });
+}

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Lab results in the staff app
+- Read-only list of a patient's laboratory requests and the verified report with abnormal values marked. Widget-tested only; not yet checked against the real API.
+
+### Password reset and invitations
+- Backend: one-time codes (hashed, single use, 5 attempts, 30 minute reset and 72 hour invitation lifetimes), rate limits, same answer for every address, sessions ended on reset, invitation email when a person is added without a password, resend endpoint. 15 new backend tests.
+- Staff app: Forgot password / invitation code screens. Checked end to end against the real API (the email was read from the server log; no real mail provider has been connected).
+
 ### Visits and clinical notes in the staff app
 - Start, view, complete and cancel visits; add, edit (as new versions), sign and amend notes under the clinical rules; checked against the real API including stale edits, signed notes and completed visits. 177 app tests.
 

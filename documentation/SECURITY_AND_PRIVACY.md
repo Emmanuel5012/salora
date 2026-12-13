@@ -28,7 +28,7 @@ The public API reads only marketplace tables through explicit allow-lists, so it
 
 - **No SMS/OTP or CAPTCHA** on public booking requests (needs vendor accounts); anyone can type another person's number into the form. Mitigations are rate limits, caps and staff call-backs.
 - **MFA is optional** per user and not yet enforceable per role or per organization.
-- **Password reset, invitations and email verification are not built.** There is no notification delivery of any kind (email, SMS, push).
+- **Email verification is not built**, and there is no SMS or push delivery. Password reset and invitations send ONE kind of email (a one-time code) through the configured Laravel mailer; no mail provider has been connected or tested here (see DEPLOYMENT_GUIDE section 2). With the default `log` mailer the code is written to the server log, which is only acceptable for development.
 - **Secrets storage:** secrets live in environment variables. Rotating `APP_KEY` makes existing encrypted data and blind indexes unreadable until re-encrypted; no rotation tool exists.
 - **Allergy and interaction checking** is by ingredient name only, with no bundled interaction data; it is decision support, not a substitute for clinical judgement.
 - **No data-subject tooling:** no export of "all data about this person", no erasure workflow (clinical records are retained by design; legal retention rules are the organization's to define), no consent-management UI beyond the recorded patient consents.
@@ -36,6 +36,18 @@ The public API reads only marketplace tables through explicit allow-lists, so it
 - **No intrusion detection, WAF or DDoS protection** at the application layer; put the API behind a reverse proxy/WAF.
 - **Offline/mobile clients do not exist yet**; device encryption and remote wipe requirements for them are in OFFLINE_SYNCHRONIZATION.md.
 - **Penetration test and security review by an independent third party have not been done.** Automated checks so far: an adversarial code review of every phase by a separate reviewer, `composer audit --no-dev` (clean when last run), and the test suite (tenant-isolation and authorization tests on every module).
+
+## 3a. Password reset and invitations
+
+Both use the same one-time code (`POST /auth/password/forgot`, `POST /auth/password/reset`; an administrator can resend an invitation with `POST /users/{membershipId}/invite`).
+
+- The code is 10 characters from an alphabet without look-alikes (about 50 bits), shown as `XXXXX-XXXXX`. Only a keyed hash (HMAC-SHA256 with the application key) is stored; the code is never logged by the application and is not in any response.
+- It works once. A reset code expires after 30 minutes, an invitation after 72 hours. Asking again replaces the earlier code. Five wrong guesses kill the active code.
+- Asking for a code answers the same for an unknown address, a suspended account and a real one (`202`), and the work done is similar, so the endpoint cannot be used to find out who has an account. Rate limits: 5 requests per hour per address and 20 per hour per network for asking; the usual sign-in limiter for setting the password. Every failure to set a password answers with the same `422 invalid_code`.
+- Setting the password applies the same strength rule as everywhere (12+ characters, upper and lower case, a number), ends every signed-in session of that person, clears any lockout and activates an invited account. It does NOT switch off two-step sign-in.
+- Requests and outcomes are recorded in `login_logs` (`password_reset_requested`, `password_reset`, `password_reset_failed`) and in the audit trail.
+- A person added by an administrator WITHOUT a password starts `invited` and cannot sign in until they set one. An administrator who chooses the password sends no invitation.
+- Limits: anyone with access to the person's mailbox can reset the password (as with any email-based reset); the code is only as private as the email account. A reset does not notify the person by a second channel.
 
 ## 4. Deployment responsibilities
 

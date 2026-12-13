@@ -39,6 +39,8 @@ Base path `/api/v1`. The machine-readable OpenAPI document is generated from cod
 
 `GET /auth/me` returns the user, memberships, and the effective permissions for the active organization.
 
+`POST /auth/password/forgot` body `{ email }` answers `202` with the same message for every address and emails a one-time code (30 minutes) to a real account; `429` when asked too often. `POST /auth/password/reset` body `{ email, code, password, password_confirmation }` sets the password (also how an invited person sets their first one): `200`, or `422 invalid_code` for any wrong, used, expired or exhausted code, or `422 validation_failed` for a weak password (which does not use up the code). It ends every signed-in session of that person. `POST /users/{membershipId}/invite` (`users.manage`) sends a new invitation code (72 hours) to someone who has not set a password yet; `422` for someone who has. Adding a person with `POST /users` and no password sends the invitation automatically.
+
 ## Public marketplace safety rules (enforced by tests)
 
 - Responses come from marketplace projection tables only; no patient or encounter fields.

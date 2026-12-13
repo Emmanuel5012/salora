@@ -19,7 +19,7 @@ Copy `.env.example` to the secret store of your platform and set at least:
 | `TRUSTED_PROXIES` | IP/CIDR list of your load balancer(s). Without it every user shares one address for rate limiting. |
 | `CORS_ALLOWED_ORIGINS` | Comma-separated web origins (admin app, marketplace site). |
 | `FINANCE_GATEWAY`, `FINANCE_WEBHOOK_SECRET` | Leave empty unless a payment gateway adapter exists and has been verified. |
-| `MAIL_*` | There is no notification feature yet; leave unset. |
+| `MAIL_*` | Needed for password reset and invitations (the only emails the system sends). Configure a real provider (`MAIL_MAILER=smtp` or another Laravel mailer, `MAIL_FROM_ADDRESS`). With `MAIL_MAILER=log` (the default in `.env.example`) the message, including the one-time code, is written to the application log: development only. No provider has been tested here. |
 
 ## 3. First deploy
 

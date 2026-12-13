@@ -1,9 +1,13 @@
 // Talks to a REAL running API; skipped unless SALORA_LIVE_API (and SALORA_LIVE_PASSWORD, the demo password) are set.
 // Run:  flutter test test/live_sync_smoke_test.dart --dart-define=SALORA_LIVE_API=http://127.0.0.1:8000/api/v1 --dart-define=SALORA_LIVE_PASSWORD=...
 // Needs a freshly seeded demo organization (php artisan salora:seed-demo) and uses its nurse, administrator and organization-owner accounts.
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salora_staff/core/api_client.dart';
 import 'package:salora_staff/features/appointments/appointment_repository.dart';
+import 'package:salora_staff/features/auth/password_repository.dart';
 import 'package:salora_staff/features/encounters/encounter_repository.dart';
 import 'package:salora_staff/features/patients/patient_repository.dart';
 import 'package:salora_staff/offline/offline_store.dart';
@@ -290,5 +294,55 @@ void main() {
     expect(done.summary.disposition, 'follow_up');
     expect(done.followUp, 'Review in a week');
     await expectLater(repo.addNote(visit.id, type: 'soap', content: 'late note'), throwsA(isA<ApiException>()), reason: 'A completed visit takes no new notes.');
+  }, skip: skip);
+
+  test('passwords against the real server: an invitation sets the first password, a reset replaces it, codes work once and old sessions end', () async {
+    // The server in this setup writes emails to its log instead of sending them (MAIL_MAILER=log); the code is read from there.
+    final log = File('../../../backend/storage/logs/laravel.log');
+    Future<int> mark() async => log.existsSync() ? await log.length() : 0;
+    Future<String> codeSentTo(String email, int since) async {
+      for (var i = 0; i < 20; i++) {
+        final len = await log.length();
+        if (len > since) {
+          final text = utf8.decode(await log.openRead(since, len).expand((b) => b).toList(), allowMalformed: true);
+          final at = text.lastIndexOf('Your code: ');
+          if (at >= 0 && text.lastIndexOf(email, at) >= 0) return RegExp(r'Your code: ([0-9A-Z]{5}-[0-9A-Z]{5})').firstMatch(text.substring(at))!.group(1)!;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      }
+      fail('No email with a code for $email was found in the server log.');
+    }
+
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final owner = await login('organization-owner');
+    final email = 'invited.$stamp@salora-demo.example.test';
+    const first = 'First-Choice-Passw0rd';
+    const second = 'Second-Choice-Passw0rd';
+
+    // An invitation: the administrator adds the person without a password.
+    var since = await mark();
+    await owner.post('users', body: {'name': 'Invited Person', 'email': email, 'roles': ['Nurse']});
+    final invite = await codeSentTo(email, since);
+    final anon = PasswordRepository(ApiClient(baseUrl: _api));
+    await expectLater(ApiClient(baseUrl: _api).post('auth/login', body: {'email': email, 'password': first, 'device_name': 'live'}), throwsA(isA<ApiException>()), reason: 'No password yet.');
+    await expectLater(anon.reset(email: email, code: invite, password: 'short', confirmation: 'short'), throwsA(isA<ApiException>()), reason: 'A weak password is refused.');
+    await anon.reset(email: email, code: invite, password: first, confirmation: first);
+    final session1 = ApiClient(baseUrl: _api);
+    final t1 = ((await session1.post('auth/login', body: {'email': email, 'password': first, 'device_name': 'live'}))['data'] as Map)['token'] as String;
+    session1.token = t1;
+    await expectLater(anon.reset(email: email, code: invite, password: second, confirmation: second), throwsA(isA<ApiException>()), reason: 'The code works once.');
+
+    // A forgotten password: a new code, a new password, the old session ends.
+    since = await mark();
+    final said = await anon.requestCode(email);
+    expect(said, contains('If that email address belongs to an account'));
+    final unknownSaid = await anon.requestCode('nobody.$stamp@salora-demo.example.test');
+    expect(unknownSaid, said, reason: 'The answer is the same whether or not the account exists.');
+    final reset = await codeSentTo(email, since);
+    await anon.reset(email: email, code: reset, password: second, confirmation: second);
+    await expectLater(session1.get('auth/me'), throwsA(isA<ApiException>()), reason: 'The session from before the reset has ended.');
+    await expectLater(ApiClient(baseUrl: _api).post('auth/login', body: {'email': email, 'password': first, 'device_name': 'live'}), throwsA(isA<ApiException>()));
+    final again = await ApiClient(baseUrl: _api).post('auth/login', body: {'email': email, 'password': second, 'device_name': 'live'});
+    expect(((again['data'] as Map)['token'] as String), isNotEmpty);
   }, skip: skip);
 }

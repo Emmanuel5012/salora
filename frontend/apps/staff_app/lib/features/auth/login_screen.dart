@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/session.dart';
 import '../../core/ui.dart';
+import 'password_screens.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -18,6 +19,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _busy = false;
   bool _hide = true;
   String? _error;
+  String? _info;
 
   @override
   void dispose() {
@@ -61,6 +63,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     Text('Staff sign in', style: Theme.of(context).textTheme.titleMedium, textAlign: TextAlign.center),
                     const SizedBox(height: 24),
                     if (notice != null && _error == null) ...[ErrorBanner(notice), const SizedBox(height: 12)],
+                    if (_info != null && _error == null) ...[Card(color: Theme.of(context).colorScheme.primaryContainer, child: Padding(padding: const EdgeInsets.all(12), child: Text(_info!))), const SizedBox(height: 12)],
                     if (_error != null) ...[ErrorBanner(_error!), const SizedBox(height: 12)],
                     TextFormField(
                       controller: _email,
@@ -91,6 +94,21 @@ class _LoginScreenState extends State<LoginScreen> {
                     FilledButton(
                       onPressed: _busy ? null : _submit,
                       child: _busy ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Sign in'),
+                    ),
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () async {
+                              final done = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => ForgotPasswordScreen(email: _email.text.trim())));
+                              if (done == true && mounted) {
+                                _password.clear();
+                                setState(() {
+                                  _error = null;
+                                  _info = 'Your password has been set. Sign in with it now.';
+                                });
+                              }
+                            },
+                      child: const Text('Forgot password, or have an invitation code?'),
                     ),
                   ],
                 ),

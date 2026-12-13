@@ -60,6 +60,9 @@ Route::prefix('v1')->group(function () {
     });
 
     Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:auth');
+    // Forgotten and first-time passwords (a one-time code sent by email). No login needed; tightly rate limited.
+    Route::post('auth/password/forgot', [\App\Http\Controllers\Api\V1\PasswordController::class, 'forgot'])->middleware('throttle:password-forgot');
+    Route::post('auth/password/reset', [\App\Http\Controllers\Api\V1\PasswordController::class, 'reset'])->middleware('throttle:auth');
 
     Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         // A token issued before MFA is completed may do exactly one thing: verify MFA.
@@ -117,6 +120,7 @@ Route::prefix('v1')->group(function () {
                 Route::get('users', [UserController::class, 'index']);
                 Route::post('users', [UserController::class, 'store']);
                 Route::patch('users/{membershipId}', [UserController::class, 'update']);
+                Route::post('users/{membershipId}/invite', [UserController::class, 'invite']);
 
 
                 // ---- Phase 2: patients (module: patients) ----

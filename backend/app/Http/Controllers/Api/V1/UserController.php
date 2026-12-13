@@ -77,7 +77,30 @@ class UserController extends Controller
             return $membership;
         });
 
+        // A new person with no password set by the administrator is invited by email: they choose their own password with a one-time code.
+        if (! isset($data['password']) && $membership->user->status === 'invited') {
+            $this->sendInvitation($membership);
+        }
+
         return response()->json(['data' => $this->present($membership->load('user'))], 201);
+    }
+
+    /** Sends (or sends again) the invitation code to a person who has not set a password yet. A new code replaces the old one. */
+    public function invite(Request $request, string $membershipId): JsonResponse
+    {
+        Gate::authorize('users.manage');
+        $membership = OrganizationMembership::query()->with('user')->findOrFail($membershipId);
+        abort_unless($membership->user->status === 'invited', 422, 'This person has already set a password. They can use "Forgot password?" if they cannot sign in.');
+        $this->sendInvitation($membership);
+
+        return response()->json(['data' => ['message' => 'An invitation was sent to '.$membership->user->email.'. The code in it expires in 3 days.']]);
+    }
+
+    private function sendInvitation(OrganizationMembership $membership): void
+    {
+        $user = $membership->user;
+        $code = app(\App\Modules\Identity\Services\PasswordSetupService::class)->issue($user, 'invite');
+        \App\Http\Controllers\Api\V1\PasswordController::send($user, $code, 'invite', 4320, \App\Modules\Platform\Models\Organization::query()->find($this->tenant->requireId())?->name);
     }
 
     public function update(Request $request, string $membershipId): JsonResponse
