@@ -31,7 +31,7 @@ Each phase ends with: working code, passing tests, updated docs, and a short rep
 | 7 Admissions, emergency, theatre, HR | Done (backend). No payroll, ward rounds, anaesthesia or implant tracking |
 | 8 Marketplace core (Nigeria) | Done (backend API). No website, no OTP/CAPTCHA, no reviews or payments |
 | 9 Marketplace services | Done (backend): medicine availability, service discovery. Telemedicine and ambulance are contracts only |
-| 10 Offline sync | Design only: see OFFLINE_SYNCHRONIZATION.md (when written); no code until reviewed |
+| 10 Offline sync | Design written (OFFLINE_SYNCHRONIZATION.md), awaiting review and answers to its section 9; no code |
 | 11 Production readiness | Partial: headers, CORS, health, preflight, demo seed, CI file, security/deployment/testing docs. No load test, pen test or deployed environment |
 
 Every completed phase passes its tests on both SQLite and MySQL 8.0.
