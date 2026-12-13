@@ -241,7 +241,10 @@ class SchedulingTest extends TestCase
         $this->actingAsMember($reception, $this->org)->postJson("/api/v1/queues/{$queue}/walk-in", ['patient_id' => $p2->id])->assertCreated()->assertJsonPath('data.ticket_number', 2);
         $this->actingAsMember($reception, $this->org)->postJson("/api/v1/queues/{$queue}/walk-in", ['patient_id' => $p3->id, 'priority' => 'emergency'])->assertCreated()->assertJsonPath('data.ticket_number', 3);
 
-        $order = collect($this->actingAsMember($reception, $this->org)->getJson("/api/v1/queues/{$queue}")->assertOk()->json('entries'))->pluck('ticket_number')->all();
+        $board = $this->actingAsMember($reception, $this->org)->getJson("/api/v1/queues/{$queue}")->assertOk()->json('entries');
+        $this->assertSame($p3->mrn, $board[0]['patient']['mrn'], 'The board says who is waiting, with one lookup for all rows.');
+        $this->assertSame(['date_of_birth', 'id', 'mrn', 'name', 'sex'], collect(array_keys($board[0]['patient']))->sort()->values()->all());
+        $order = collect($board)->pluck('ticket_number')->all();
         $this->assertSame([3, 1, 2], $order);
         $this->assertSame(3, DB::table('appointments')->where('type', 'walk_in')->where('status', 'checked_in')->count());
     }

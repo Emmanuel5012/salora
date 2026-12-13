@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'dart:convert';
 
@@ -67,3 +67,17 @@ class ChangeNotifierProviderHost extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ChangeNotifierProvider<Session>.value(value: session, child: child);
 }
+
+/// A rig whose session is already signed in with [permissions] in "Grace Hospital".
+Future<Rig> readyRig(List<String> permissions) async {
+  final rig = Rig();
+  rig.server.routes['POST auth/login'] = (r) => json({'data': {'token': 't', 'token_type': 'Bearer', 'requires_mfa': false}});
+  rig.server.routes['GET auth/me'] = (r) => json(me(memberships: [
+        {'organization_id': 'org1', 'organization_name': 'Grace Hospital', 'status': 'active', 'roles': ['Nurse'], 'permissions': permissions},
+      ]));
+  await rig.session.login('ada@example.test', 'pw');
+  return rig;
+}
+
+/// The app shell the way production builds it: the session is provided ABOVE the navigator, so pushed screens can read it too.
+Widget appWith(Session session, Widget home) => ChangeNotifierProvider<Session>.value(value: session, child: MaterialApp(home: home));

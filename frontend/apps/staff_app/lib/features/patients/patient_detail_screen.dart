@@ -3,11 +3,14 @@ import 'package:provider/provider.dart';
 
 import '../../core/session.dart';
 import '../../core/ui.dart';
+import '../vitals/vitals_screen.dart';
 import 'patient_repository.dart';
 
 class PatientDetailScreen extends StatefulWidget {
-  const PatientDetailScreen({super.key, required this.patient, this.repository});
+  const PatientDetailScreen({super.key, required this.patient, this.repository, this.facilityId});
 
+  /// The facility the person is working at (for example the queue's); defaults to the patient's registration facility.
+  final String? facilityId;
   final PatientSummary patient;
   final PatientRepository? repository;
 
@@ -75,6 +78,14 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
               ),
             ),
           ),
+          if (context.watch<Session>().can('vitals.record') && (widget.facilityId ?? p.registeredFacilityId) != null) ...[
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              icon: const Icon(Icons.monitor_heart_outlined),
+              label: const Text('Record vital signs'),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => VitalsScreen(patient: p, facilityId: (widget.facilityId ?? p.registeredFacilityId)!))),
+            ),
+          ],
           if (_allergies != null) ...[
             const SizedBox(height: 12),
             Card(

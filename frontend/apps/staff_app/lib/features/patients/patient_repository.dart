@@ -1,7 +1,7 @@
 import '../../core/api_client.dart';
 
 class PatientSummary {
-  PatientSummary({required this.id, required this.mrn, required this.name, required this.dateOfBirth, required this.sex, required this.status});
+  PatientSummary({required this.id, required this.mrn, required this.name, required this.dateOfBirth, required this.sex, required this.status, this.registeredFacilityId});
 
   factory PatientSummary.fromJson(Map<String, dynamic> j) => PatientSummary(
         id: j['id'] as String,
@@ -10,9 +10,11 @@ class PatientSummary {
         dateOfBirth: (j['date_of_birth'] ?? '') as String,
         sex: (j['sex'] ?? '') as String,
         status: (j['status'] ?? '') as String,
+        registeredFacilityId: j['registered_facility_id'] as String?,
       );
 
   final String id;
+  final String? registeredFacilityId;
   final String mrn;
   final String name;
   final String dateOfBirth;

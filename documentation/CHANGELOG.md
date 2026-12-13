@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Flutter staff app: queue board and vital signs
+- Queue list and today's board (call, start, complete, leave with confirmation, walk-in with priority), vital-signs entry with plausibility checks and safe handling of a dropped connection, a "Record vital signs" action on the patient screen. 45 app tests. The queue board endpoint now includes each waiting patient's name, MRN, date of birth and sex (for staff who may see patients); patient full names no longer contain a double space when there is no middle name.
+
 ### Flutter staff app (foundation)
 - `frontend/apps/staff_app`: sign in, two-step verification, organization choice, role-aware home, patient search and detail; tested core (API client, session, secure token storage). 28 tests plus a clean `flutter analyze` and a release web build. Not yet run on a phone or emulator. `/auth/me` returns per-membership permissions.
 

@@ -9,7 +9,10 @@ import 'patient_detail_screen.dart';
 import 'patient_repository.dart';
 
 class PatientSearchScreen extends StatefulWidget {
-  const PatientSearchScreen({super.key, this.repository});
+  const PatientSearchScreen({super.key, this.repository, this.pickMode = false});
+
+  /// When true, tapping a result returns it to the caller instead of opening the patient.
+  final bool pickMode;
 
   /// Tests inject a repository; the app builds one from the session.
   final PatientRepository? repository;
@@ -73,7 +76,7 @@ class _PatientSearchScreenState extends State<PatientSearchScreen> {
   Widget build(BuildContext context) {
     final today = DateTime.now();
     return Scaffold(
-      appBar: AppBar(title: const Text('Patients')),
+      appBar: AppBar(title: Text(widget.pickMode ? 'Choose a patient' : 'Patients')),
       body: Column(
         children: [
           Padding(
@@ -102,7 +105,9 @@ class _PatientSearchScreenState extends State<PatientSearchScreen> {
                         title: Text(p.name),
                         subtitle: Text('${p.mrn} · ${p.sex}${age == null ? '' : ' · $age y'}${p.status == 'active' ? '' : ' · ${p.status}'}'),
                         trailing: const Icon(Icons.chevron_right),
-                        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PatientDetailScreen(patient: p, repository: widget.repository))),
+                        onTap: () => widget.pickMode
+                            ? Navigator.of(context).pop(p)
+                            : Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PatientDetailScreen(patient: p, repository: widget.repository))),
                       );
                     },
                   ),

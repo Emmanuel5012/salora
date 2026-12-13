@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/session.dart';
 import '../patients/patient_search_screen.dart';
+import '../queues/queue_list_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -36,7 +37,17 @@ class HomeScreen extends StatelessWidget {
                 onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PatientSearchScreen())),
               ),
             ),
-          if (!session.can('patients.view'))
+          if (session.can('appointments.view'))
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.format_list_numbered),
+                title: const Text('Queues'),
+                subtitle: const Text('Who is waiting, called and in service'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const QueueListScreen())),
+              ),
+            ),
+          if (!session.can('patients.view') && !session.can('appointments.view'))
             const Padding(
               padding: EdgeInsets.only(top: 24),
               child: Text('Your role has no screens in this app yet. More are coming.'),

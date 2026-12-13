@@ -52,7 +52,12 @@ class QueueController extends Controller
             ->sortBy([fn ($a, $b) => ['emergency' => 0, 'urgent' => 1, 'normal' => 2][$a->priority] <=> ['emergency' => 0, 'urgent' => 1, 'normal' => 2][$b->priority], ['ticket_number', 'asc']])
             ->values();
 
-        return response()->json(['data' => $queue, 'entries' => $entries]);
+        // The board needs to say WHO is waiting. Names are only added for staff who may see patients at all (one lookup, not one per row).
+        $people = Gate::allows('patients.view')
+            ? \App\Modules\Patients\Models\Patient::query()->whereIn('id', $entries->pluck('patient_id'))->get()->mapWithKeys(fn ($p) => [$p->id => ['id' => $p->id, 'mrn' => $p->mrn, 'name' => $p->fullName(), 'date_of_birth' => $p->date_of_birth?->format('Y-m-d'), 'sex' => $p->sex]])
+            : collect();
+
+        return response()->json(['data' => $queue, 'entries' => $entries->map(fn ($e) => $e->toArray() + ['patient' => $people[$e->patient_id] ?? null])]);
     }
 
     public function walkIn(Request $request, string $id): JsonResponse
