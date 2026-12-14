@@ -176,6 +176,13 @@ return [
         'validity_days' => (int) env('PRESCRIPTION_VALIDITY_DAYS', 30),
     ],
 
+    // Over-the-counter sales. A sale can be voided by pharmacy staff for this many hours after it was made (older ones need the invoice/finance route).
+    // With void_requires_other_person, the person who made the sale cannot be the one who voids it.
+    'pharmacy' => [
+        'otc_void_window_hours' => (int) env('PHARMACY_OTC_VOID_WINDOW_HOURS', 24),
+        'void_requires_other_person' => filter_var(env('PHARMACY_VOID_REQUIRES_OTHER_PERSON', false), FILTER_VALIDATE_BOOLEAN),
+    ],
+
     'lab' => [
         // Results must be verified by someone other than the person who entered them. Policy switch for very small labs.
         'require_second_person' => true,

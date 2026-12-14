@@ -8,5 +8,5 @@ class Dispensation extends TenantRecord
 {
     public $timestamps = false;
 
-    protected $fillable = ['facility_id','location_id','type','prescription_id','patient_id','dispensed_by','currency'];
+    protected $fillable = ['facility_id','location_id','type','prescription_id','patient_id','dispensed_by','currency','sale_number','payment_method','payment_reference','paid_minor'];
 }

@@ -18,6 +18,8 @@ use App\Modules\Pharmacy\Models\Dispensation;
 use App\Modules\Pharmacy\Models\DispensationItem;
 use App\Modules\Pharmacy\Models\Medication;
 use App\Modules\Pharmacy\Models\PrescriptionVerification;
+use App\Modules\Patients\Services\NumberSequence;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
@@ -40,6 +42,8 @@ class PharmacyService
         private readonly InteractionChecker $interactions,
         private readonly InventoryService $inventory,
         private readonly AuditLogger $audit,
+        private readonly NumberSequence $numbers,
+        private readonly TenantContext $tenant,
     ) {}
 
     /** @return array<int, array{type: string, severity: string, detail: string, needs_override: bool, needs_acknowledgement: bool}> */
@@ -215,16 +219,31 @@ class PharmacyService
         });
     }
 
-    /** Over-the-counter sale: only non-controlled medicines that do not need a prescription. */
-    public function sell(StockLocation $location, array $lines, ?string $patientId, ?string $overrideReason, User $pharmacist): Dispensation
+    public const PAYMENT_METHODS = ['cash', 'card_pos', 'bank_transfer'];
+
+    /**
+     * Over-the-counter sale: only non-controlled medicines that do not need a prescription, every one priced. The sale is numbered and records how the
+     * customer paid at the counter (a record for till reconciliation, not a ledger posting; billing a patient uses an invoice instead).
+     */
+    public function sell(StockLocation $location, array $lines, ?string $patientId, ?string $overrideReason, User $pharmacist, string $paymentMethod = 'cash', ?string $paymentReference = null): Dispensation
     {
-        return DB::transaction(function () use ($location, $lines, $patientId, $overrideReason, $pharmacist) {
+        if (! in_array($paymentMethod, self::PAYMENT_METHODS, true)) {
+            throw new PharmacyException('invalid_payment_method', 'Payment method must be one of: '.implode(', ', self::PAYMENT_METHODS).'.', 422);
+        }
+        if ($paymentMethod !== 'cash' && ($paymentReference === null || trim($paymentReference) === '')) {
+            throw new PharmacyException('payment_reference_required', 'Give the card terminal or transfer reference for a non-cash payment.', 422);
+        }
+
+        return DB::transaction(function () use ($location, $lines, $patientId, $overrideReason, $pharmacist, $paymentMethod, $paymentReference) {
             $meds = [];
             $screen = [];
             foreach ($lines as $line) {
                 $med = Medication::query()->with('ingredients')->where('is_active', true)->findOrFail($line['medication_id']);
                 if ($med->requires_prescription || $med->is_controlled) {
                     throw new PharmacyException('prescription_required', "{$med->generic_name} cannot be sold without a prescription.", 422);
+                }
+                if ($med->sale_price_minor === null || (int) $med->sale_price_minor <= 0) {
+                    throw new PharmacyException('no_price', "{$med->generic_name} has no sale price, so it cannot be sold.", 422);
                 }
                 $meds[$line['medication_id']] = $med;
                 $screen[] = ['label' => $med->generic_name, 'names' => array_merge([$med->brand_name], $med->ingredients->pluck('name')->all())];
@@ -236,8 +255,14 @@ class PharmacyService
                 }
             }
 
+            $total = 0;
+            foreach ($lines as $line) {
+                $total += (int) round((float) bcmul($this->inventory->fmt($line['quantity']), (string) $meds[$line['medication_id']]->sale_price_minor, 3));
+            }
             $dispensation = new Dispensation(['facility_id' => $location->facility_id, 'location_id' => $location->id, 'type' => 'otc', 'patient_id' => $patientId,
-                'dispensed_by' => $pharmacist->id, 'currency' => 'NGN']);
+                'dispensed_by' => $pharmacist->id, 'currency' => 'NGN', 'paid_minor' => $total, 'payment_method' => $paymentMethod,
+                'payment_reference' => $paymentReference !== null ? trim($paymentReference) : null,
+                'sale_number' => 'SALE-'.str_pad((string) $this->numbers->next($this->tenant->requireId(), 'pharmacy-sale'), 6, '0', STR_PAD_LEFT)]);
             $dispensation->save();
             foreach ($lines as $line) {
                 $this->supply($dispensation, $meds[$line['medication_id']], $location, $this->inventory->fmt($line['quantity']), null, null, 'sale', $pharmacist);

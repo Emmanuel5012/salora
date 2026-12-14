@@ -144,7 +144,7 @@ class FinanceTest extends TestCase
 
     private function dispensedItem($patient = null): string
     {
-        $id = $this->as($this->pharmacist)->postJson('/api/v1/pharmacy/sales', ['location_id' => $this->shelf, 'patient_id' => ($patient ?? $this->patient)->id, 'items' => [['medication_id' => $this->ibuprofen, 'quantity' => 2]]])->assertCreated()->json('data.id');
+        $id = $this->as($this->pharmacist)->postJson('/api/v1/pharmacy/sales', ['location_id' => $this->shelf, 'payment_method' => 'cash', 'patient_id' => ($patient ?? $this->patient)->id, 'items' => [['medication_id' => $this->ibuprofen, 'quantity' => 2]]])->assertCreated()->json('data.id');
 
         return DB::table('dispensation_items')->where('dispensation_id', $id)->value('id');
     }

@@ -12,16 +12,18 @@ use App\Modules\Patients\Models\Patient;
 use App\Modules\Pharmacy\Models\Dispensation;
 use App\Modules\Pharmacy\Models\DispensationItem;
 use App\Modules\Pharmacy\Models\Medication;
+use App\Modules\Pharmacy\Services\OtcSaleService;
 use App\Modules\Pharmacy\Services\PharmacyService;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 class PharmacyController extends Controller
 {
-    public function __construct(private readonly TenantContext $tenant, private readonly PharmacyService $pharmacy, private readonly AuditLogger $audit) {}
+    public function __construct(private readonly TenantContext $tenant, private readonly PharmacyService $pharmacy, private readonly OtcSaleService $sales, private readonly AuditLogger $audit) {}
 
     /** Prescriptions waiting for the pharmacy at the caller's facilities. */
     public function queue(Request $request): JsonResponse
@@ -126,6 +128,7 @@ class PharmacyController extends Controller
         $data = $request->validate([
             'location_id' => ['required', Rule::exists('stock_locations', 'id')->where('organization_id', $this->tenant->id())],
             'patient_id' => ['nullable', 'string'], 'override_reason' => ['nullable', 'string', 'max:2000'],
+            'payment_method' => ['required', Rule::in(PharmacyService::PAYMENT_METHODS)], 'payment_reference' => ['nullable', 'string', 'max:100'],
             'items' => ['required', 'array', 'min:1', 'max:20'], 'items.*.medication_id' => ['required', 'string'], 'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:100000'],
         ]);
         $location = StockLocation::query()->where('is_active', true)->findOrFail($data['location_id']);
@@ -133,9 +136,89 @@ class PharmacyController extends Controller
         if (! empty($data['patient_id'])) {
             Patient::query()->where('status', 'active')->findOrFail($data['patient_id']);
         }
-        $dispensation = $this->pharmacy->sell($location, $data['items'], $data['patient_id'] ?? null, $data['override_reason'] ?? null, $request->user());
+        $dispensation = $this->pharmacy->sell($location, $data['items'], $data['patient_id'] ?? null, $data['override_reason'] ?? null, $request->user(),
+            $data['payment_method'], $data['payment_reference'] ?? null);
 
-        return response()->json(['data' => $this->presentDispensation($dispensation)], 201);
+        return response()->json(['data' => $this->presentDispensation($dispensation) + ['receipt_number' => $dispensation->sale_number]], 201);
+    }
+
+    // ---- sales history, voids, receipts, till summary ----
+
+    /** Over-the-counter sales, newest first. Filters: from, to (dates), patient_id, status (active|voided), mine=1. */
+    public function sales(Request $request): JsonResponse
+    {
+        Gate::authorize('pharmacy.manage');
+        $data = $request->validate(['from' => ['nullable', 'date'], 'to' => ['nullable', 'date'], 'patient_id' => ['nullable', 'string'], 'status' => ['nullable', Rule::in(['active', 'voided'])],
+            'facility_id' => ['nullable', 'string'], 'number' => ['nullable', 'string', 'max:30']]);
+        $query = Dispensation::query()->where('type', 'otc')->orderByDesc('created_at')->orderByDesc('id');
+        if (($ids = $this->tenant->membership()->accessibleFacilityIds()) !== null) {
+            $query->whereIn('facility_id', $ids);
+        }
+        $query->when($data['from'] ?? null, fn ($q, $v) => $q->where('created_at', '>=', Carbon::parse($v)->startOfDay()))
+            ->when($data['to'] ?? null, fn ($q, $v) => $q->where('created_at', '<=', Carbon::parse($v)->endOfDay()))
+            ->when($data['patient_id'] ?? null, fn ($q, $v) => $q->where('patient_id', $v))
+            ->when($data['facility_id'] ?? null, fn ($q, $v) => $q->where('facility_id', $v))
+            ->when($data['number'] ?? null, fn ($q, $v) => $q->where('sale_number', $v))
+            ->when($request->boolean('mine'), fn ($q) => $q->where('dispensed_by', $request->user()->id));
+        $voided = \App\Modules\Pharmacy\Models\DispensationVoid::query()->select('dispensation_id');
+        if (($data['status'] ?? null) === 'voided') {
+            $query->whereIn('id', $voided);
+        } elseif (($data['status'] ?? null) === 'active') {
+            $query->whereNotIn('id', $voided);
+        }
+        $page = $query->cursorPaginate(50);
+        $page->through(fn (Dispensation $d) => $this->sales->present($d));
+
+        return response()->json($page);
+    }
+
+    public function sale(Request $request, string $id): JsonResponse
+    {
+        Gate::authorize('pharmacy.manage');
+
+        return response()->json(['data' => $this->sales->present($this->findSale($id), withItems: true)]);
+    }
+
+    public function saleReceipt(Request $request, string $id): JsonResponse
+    {
+        Gate::authorize('pharmacy.manage');
+        $sale = $this->findSale($id);
+        $this->audit->record('pharmacy.sale_receipt_viewed', ['entity_type' => 'dispensation', 'entity_id' => $sale->id, 'facility_id' => $sale->facility_id]);
+
+        return response()->json(['data' => $this->sales->receipt($sale)]);
+    }
+
+    public function voidSale(Request $request, string $id): JsonResponse
+    {
+        Gate::authorize('pharmacy.manage');
+        $sale = $this->findSale($id);
+        $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:500'], 'disposition' => ['required', Rule::in(['restock', 'write_off'])],
+            'refund_method' => ['nullable', Rule::in(PharmacyService::PAYMENT_METHODS)], 'refund_reference' => ['nullable', 'string', 'max:100']]);
+        $this->sales->void($sale, $data['reason'], $data['disposition'], $data['refund_method'] ?? null, $data['refund_reference'] ?? null, $request->user());
+
+        return response()->json(['data' => $this->sales->present($sale->refresh(), withItems: true)]);
+    }
+
+    /** One day's till: sales and takings by payment method, voids and refunds. `date` defaults to today; `facility_id` narrows it. */
+    public function salesSummary(Request $request): JsonResponse
+    {
+        Gate::authorize('pharmacy.manage');
+        $data = $request->validate(['date' => ['nullable', 'date'], 'facility_id' => ['nullable', 'string']]);
+        $ids = $this->tenant->membership()->accessibleFacilityIds();
+        if (! empty($data['facility_id'])) {
+            abort_unless($this->tenant->membership()->canAccessFacility($data['facility_id']), 404);
+            $ids = [$data['facility_id']];
+        }
+
+        return response()->json(['data' => $this->sales->summary(isset($data['date']) ? Carbon::parse($data['date']) : now(), $ids)]);
+    }
+
+    private function findSale(string $id): Dispensation
+    {
+        $sale = Dispensation::query()->where('type', 'otc')->findOrFail($id);
+        abort_unless($this->tenant->membership()->canAccessFacility($sale->facility_id), 404);
+
+        return $sale;
     }
 
     public function dispensations(Request $request): JsonResponse

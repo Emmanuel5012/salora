@@ -387,6 +387,11 @@ Route::prefix('v1')->group(function () {
                     Route::post('pharmacy/prescriptions/{id}/verify', [PharmacyController::class, 'verify']);
                     Route::post('pharmacy/prescriptions/{id}/dispense', [PharmacyController::class, 'dispense']);
                     Route::post('pharmacy/sales', [PharmacyController::class, 'sell']);
+                    Route::get('pharmacy/sales', [PharmacyController::class, 'sales']);
+                    Route::get('pharmacy/sales/summary', [PharmacyController::class, 'salesSummary']);
+                    Route::get('pharmacy/sales/{id}', [PharmacyController::class, 'sale']);
+                    Route::get('pharmacy/sales/{id}/receipt', [PharmacyController::class, 'saleReceipt']);
+                    Route::post('pharmacy/sales/{id}/void', [PharmacyController::class, 'voidSale']);
                     Route::get('pharmacy/dispensations', [PharmacyController::class, 'dispensations']);
                 });
 

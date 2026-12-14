@@ -459,7 +459,7 @@ class PharmacyTest extends TestCase
         $this->stock($this->paracetamol, 40);
         $this->stock($this->morphine, 5);
         $sale = fn (string $med, float $qty, array $extra = [], $user = null) => $this->as($user ?? $this->pharmacist)->postJson('/api/v1/pharmacy/sales',
-            ['location_id' => $this->shelf, 'items' => [['medication_id' => $med, 'quantity' => $qty]]] + $extra);
+            ['location_id' => $this->shelf, 'payment_method' => 'cash', 'items' => [['medication_id' => $med, 'quantity' => $qty]]] + $extra);
 
         $res = $sale($this->ibuprofen, 4)->assertCreated();
         $this->assertSame(60000, $res->json('data.total_minor'));   // 4 x 15,000 kobo, derived from the price snapshot
@@ -567,7 +567,7 @@ class PharmacyTest extends TestCase
         $this->stock($this->ibuprofen, 10);
         $this->inTenant($this->org, fn () => $this->patient->allergies()->create(['allergen' => 'ibuprofen', 'severity' => 'moderate']));
 
-        $this->as($this->pharmacist)->postJson('/api/v1/pharmacy/sales', ['location_id' => $this->shelf, 'patient_id' => $this->patient->id,
+        $this->as($this->pharmacist)->postJson('/api/v1/pharmacy/sales', ['location_id' => $this->shelf, 'payment_method' => 'cash', 'patient_id' => $this->patient->id,
             'override_reason' => 'Patient has taken it safely for years.', 'items' => [['medication_id' => $this->ibuprofen, 'quantity' => 1]]])->assertCreated();
 
         $log = AuditLog::query()->where('action', 'dispensation.allergy_override')->firstOrFail();
