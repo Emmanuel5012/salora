@@ -100,6 +100,10 @@ class PharmacySalesTest extends TestCase
     /** Dispensations are append-only; tests that simulate older data lift the protection for one statement. */
     private function rewrite(string $id, array $set): void
     {
+        if (DB::getDriverName() === 'mysql') {
+            // Lifting a trigger is DDL, which MySQL commits implicitly: it would end the test's own transaction. Production never lifts these triggers; SQLite runs these cases.
+            $this->markTestSkipped('Simulating an older sale needs DDL inside the test transaction, which MySQL cannot roll back.');
+        }
         AppendOnly::unprotect('dispensations');
         DB::table('dispensations')->where('id', $id)->update($set);
         AppendOnly::protect('dispensations');
