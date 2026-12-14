@@ -39,24 +39,138 @@ class LabWorkflow
 
     // ------------------------------------------------------------------ requests
 
-    /** @param array<int,string> $testIds */
-    public function createRequest(array $data, array $testIds, User $actor): LabRequest
-    {
-        $tests = LabTest::query()->whereIn('id', $testIds)->where('is_active', true)->get();
-        if ($tests->count() !== count(array_unique($testIds))) {
-            throw new LabException('unknown_test', 'One or more tests do not exist or are inactive.', 422);
-        }
+    public const OVERRIDE_MIN_LENGTH = 15;
 
-        return DB::transaction(function () use ($data, $tests, $actor) {
-            $request = new LabRequest($data + ['status' => 'ordered', 'ordered_by' => $actor->id]);
+    /**
+     * @param  array<int,string>  $testIds
+     *
+     * Ordering a test the patient already has open (ordered, collected, or resulted but not yet verified) is stopped with 409 `duplicate_test`
+     * unless the orderer gives a reason, which is stored on the request and audited. Completed and cancelled orders do not count.
+     */
+    public function createRequest(array $data, array $testIds, User $actor, ?string $duplicateOverrideReason = null): LabRequest
+    {
+        $tests = $this->activeTests($testIds);
+        $duplicates = $this->openDuplicates($data['patient_id'], $tests->pluck('id')->all(), null);
+        $this->assertDuplicatesJustified($duplicates, $duplicateOverrideReason);
+
+        return DB::transaction(function () use ($data, $tests, $actor, $duplicates, $duplicateOverrideReason) {
+            $request = new LabRequest($data + ['status' => 'ordered', 'ordered_by' => $actor->id,
+                'request_number' => 'LAB-'.str_pad((string) $this->sequences->next($this->tenant->requireId(), 'lab-request'), 6, '0', STR_PAD_LEFT),
+                'duplicate_override_reason' => $duplicates ? trim((string) $duplicateOverrideReason) : null]);
             $request->save();
             foreach ($tests as $test) {
-                LabRequestItem::query()->create(['request_id' => $request->id, 'test_id' => $test->id, 'test_name' => $test->name,
-                    'price_minor' => $test->price_minor, 'status' => 'pending']);
+                $this->addItem($request, $test);
+            }
+            if ($duplicates) {
+                $this->audit->record('lab_request.duplicate_override', ['entity_type' => 'lab_request', 'entity_id' => $request->id, 'facility_id' => $request->facility_id,
+                    'justification' => $duplicateOverrideReason, 'changes' => ['duplicate_count' => count($duplicates)]]);
             }
 
             return $request;
         });
+    }
+
+    /** Add tests to a request that is still open. A completed request is closed: order the new tests on a new request. */
+    public function addTests(LabRequest $request, array $testIds, User $actor, ?string $duplicateOverrideReason = null): LabRequest
+    {
+        $tests = $this->activeTests($testIds);
+
+        return DB::transaction(function () use ($request, $tests, $duplicateOverrideReason) {
+            $request = LabRequest::query()->whereKey($request->id)->lockForUpdate()->firstOrFail();
+            if (! in_array($request->status, ['ordered', 'collected', 'in_progress'], true)) {
+                throw new LabException('request_closed', "A {$request->status} request cannot take more tests. Order them on a new request.", 409);
+            }
+            $live = LabRequestItem::query()->where('request_id', $request->id)->where('status', '!=', 'cancelled')->pluck('test_id')->all();
+            if ($already = $tests->first(fn ($t) => in_array($t->id, $live, true))) {
+                throw new LabException('already_on_request', "{$already->name} is already on this request.", 422);
+            }
+            $duplicates = $this->openDuplicates($request->patient_id, $tests->pluck('id')->all(), $request->id);
+            $this->assertDuplicatesJustified($duplicates, $duplicateOverrideReason);
+
+            foreach ($tests as $test) {
+                $cancelled = LabRequestItem::query()->where('request_id', $request->id)->where('test_id', $test->id)->where('status', 'cancelled')->first();
+                if ($cancelled) {   // (request, test) is unique: a cancelled line is brought back with a fresh price and due time
+                    $cancelled->forceFill(['status' => 'pending', 'cancel_reason' => null, 'test_name' => $test->name, 'price_minor' => $test->price_minor,
+                        'due_at' => $test->turnaround_hours ? now()->addHours($test->turnaround_hours) : null])->save();
+                } else {
+                    $this->addItem($request, $test);
+                }
+            }
+            if ($duplicates) {
+                $this->audit->record('lab_request.duplicate_override', ['entity_type' => 'lab_request', 'entity_id' => $request->id, 'facility_id' => $request->facility_id,
+                    'justification' => $duplicateOverrideReason, 'changes' => ['duplicate_count' => count($duplicates)]]);
+            }
+            $this->audit->record('lab_request.tests_added', ['entity_type' => 'lab_request', 'entity_id' => $request->id, 'facility_id' => $request->facility_id,
+                'changes' => ['count' => $tests->count()]]);
+
+            return $request;
+        });
+    }
+
+    /**
+     * Cancel one test while it has no results and is not billed. Cancelling the last open test closes the request: cancelled when nothing was
+     * ever verified, completed when something was.
+     */
+    public function cancelItem(LabRequestItem $item, string $reason): LabRequest
+    {
+        return DB::transaction(function () use ($item, $reason) {
+            $request = LabRequest::query()->whereKey($item->request_id)->lockForUpdate()->firstOrFail();
+            $item = LabRequestItem::query()->whereKey($item->id)->lockForUpdate()->firstOrFail();
+            if ($item->status !== 'pending' || LabResult::query()->where('request_item_id', $item->id)->exists()) {
+                throw new LabException('cannot_cancel', 'A test with results cannot be cancelled. Correct the result instead.', 409);
+            }
+            $billed = DB::table('invoice_items as ii')->join('invoices as inv', 'inv.id', '=', 'ii.invoice_id')->where('ii.organization_id', $item->organization_id)
+                ->where('ii.source_type', 'lab_request_item')->where('ii.source_id', $item->id)->where('inv.status', '!=', 'void')->exists();
+            if ($billed) {
+                throw new LabException('already_billed', 'This test is on an invoice. Void or adjust the invoice first.', 409);
+            }
+            $item->forceFill(['status' => 'cancelled', 'cancel_reason' => $reason])->save();
+            $this->audit->record('lab_request_item.cancelled', ['entity_type' => 'lab_request_item', 'entity_id' => $item->id, 'facility_id' => $request->facility_id, 'justification' => $reason]);
+
+            $items = LabRequestItem::query()->where('request_id', $request->id)->get();
+            if ($items->every(fn ($i) => $i->status === 'cancelled')) {
+                $request->forceFill(['status' => 'cancelled', 'cancel_reason' => 'Every test was cancelled.'])->save();
+            } elseif ($items->whereNotIn('status', ['verified', 'cancelled'])->isEmpty()) {
+                $request->forceFill(['status' => 'completed'])->save();
+            }
+
+            return $request;
+        });
+    }
+
+    /** @return Collection<int, LabTest> */
+    private function activeTests(array $testIds): Collection
+    {
+        $ids = array_values(array_unique($testIds));
+        $tests = LabTest::query()->whereIn('id', $ids)->where('is_active', true)->get();
+        if ($tests->count() !== count($ids) || $ids === []) {
+            throw new LabException('unknown_test', 'One or more tests do not exist or are inactive.', 422);
+        }
+
+        return $tests;
+    }
+
+    private function addItem(LabRequest $request, LabTest $test): LabRequestItem
+    {
+        return LabRequestItem::query()->create(['request_id' => $request->id, 'test_id' => $test->id, 'test_name' => $test->name, 'price_minor' => $test->price_minor,
+            'status' => 'pending', 'due_at' => $test->turnaround_hours ? now()->addHours($test->turnaround_hours) : null]);
+    }
+
+    /** @return array<int, array{test: string, request_number: ?string, ordered_at: string}> */
+    private function openDuplicates(string $patientId, array $testIds, ?string $exceptRequestId): array
+    {
+        return LabRequestItem::query()->whereIn('test_id', $testIds)->whereIn('status', ['pending', 'resulted'])
+            ->whereIn('request_id', LabRequest::query()->where('patient_id', $patientId)->whereIn('status', ['ordered', 'collected', 'in_progress'])
+                ->when($exceptRequestId, fn ($q) => $q->where('id', '!=', $exceptRequestId))->select('id'))
+            ->get()->map(fn ($i) => ['test' => $i->test_name, 'request_number' => LabRequest::query()->whereKey($i->request_id)->value('request_number'),
+                'ordered_at' => $i->created_at->toIso8601String()])->all();
+    }
+
+    private function assertDuplicatesJustified(array $duplicates, ?string $reason): void
+    {
+        if ($duplicates && ($reason === null || mb_strlen(trim($reason)) < self::OVERRIDE_MIN_LENGTH)) {
+            throw new LabException('duplicate_test', 'The patient already has one of these tests on order. Review, or order again with a clinical reason.', 409, ['duplicates' => $duplicates]);
+        }
     }
 
     public function cancel(LabRequest $request, string $reason): LabRequest
@@ -165,7 +279,7 @@ class LabWorkflow
             foreach ($parameters as $id => $parameter) {
                 $prior = $previous->get($id);
                 $rows->push($this->record($parameter, $given[$id]['value'], $item, $patient, $request, $actor, $prior?->id,
-                    $prior ? 'Re-entered after verification was rejected' : null));
+                    $prior ? 'Re-entered after verification was rejected' : null, $given[$id]['comment'] ?? null));
             }
             $item->forceFill(['status' => 'resulted'])->save();
             if ($sample->status === 'received') {
@@ -181,19 +295,19 @@ class LabWorkflow
     }
 
     /** Replace a result. The old row stays; the new row points at it and must be verified again. */
-    public function correct(LabResult $result, string $value, string $reason, User $actor): LabResult
+    public function correct(LabResult $result, string $value, string $reason, User $actor, ?string $comment = null): LabResult
     {
         try {
-            return $this->correctLocked($result, $value, $reason, $actor);
+            return $this->correctLocked($result, $value, $reason, $actor, $comment);
         } catch (UniqueConstraintViolationException) {
             // The unique index on supersedes_id is the backstop if two corrections race past the lock.
             throw new LabException('already_superseded', 'This result has already been corrected. Correct the latest one.', 409);
         }
     }
 
-    private function correctLocked(LabResult $result, string $value, string $reason, User $actor): LabResult
+    private function correctLocked(LabResult $result, string $value, string $reason, User $actor, ?string $comment): LabResult
     {
-        return DB::transaction(function () use ($result, $value, $reason, $actor) {
+        return DB::transaction(function () use ($result, $value, $reason, $actor, $comment) {
             $item = LabRequestItem::query()->whereKey($result->request_item_id)->lockForUpdate()->firstOrFail();
             if (LabResult::query()->where('supersedes_id', $result->id)->exists()) {
                 throw new LabException('already_superseded', 'This result has already been corrected. Correct the latest one.', 409);
@@ -205,7 +319,7 @@ class LabWorkflow
             $parameter = LabTestParameter::query()->findOrFail($result->parameter_id);
             $this->assertQcPassing($parameter, $request->facility_id);
 
-            $new = $this->record($parameter, $value, $item, Patient::query()->findOrFail($request->patient_id), $request, $actor, $result->id, $reason);
+            $new = $this->record($parameter, $value, $item, Patient::query()->findOrFail($request->patient_id), $request, $actor, $result->id, $reason, $comment);
             $item->forceFill(['status' => 'resulted'])->save();   // needs a fresh verification
             if ($request->status === 'completed') {
                 $request->forceFill(['status' => 'in_progress'])->save();
@@ -281,7 +395,7 @@ class LabWorkflow
 
     // ------------------------------------------------------------------ internals
 
-    private function record(LabTestParameter $parameter, mixed $raw, LabRequestItem $item, Patient $patient, LabRequest $request, User $actor, ?string $supersedes, ?string $reason): LabResult
+    private function record(LabTestParameter $parameter, mixed $raw, LabRequestItem $item, Patient $patient, LabRequest $request, User $actor, ?string $supersedes, ?string $reason, ?string $comment = null): LabResult
     {
         $value = trim((string) $raw);
         $numeric = null;
@@ -301,7 +415,8 @@ class LabWorkflow
 
         $result = LabResult::query()->create(['request_item_id' => $item->id, 'parameter_id' => $parameter->id, 'patient_id' => $patient->id, 'value' => $value,
             'numeric_value' => $numeric, 'unit' => $parameter->unit, 'flag' => $flag, 'reference_text' => $reference, 'supersedes_id' => $supersedes,
-            'correction_reason' => $reason, 'entered_by' => $actor->id, 'entered_at' => now()]);
+            'correction_reason' => $reason, 'entered_by' => $actor->id, 'entered_at' => now(),
+            'comment' => $comment !== null && trim($comment) !== '' ? trim($comment) : null]);
 
         if (in_array($flag, ['critical_low', 'critical_high'], true)) {
             CriticalResultAlert::query()->create(['facility_id' => $request->facility_id, 'patient_id' => $patient->id, 'result_id' => $result->id,

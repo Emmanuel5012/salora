@@ -9,6 +9,7 @@ use App\Modules\Laboratory\Models\CriticalResultAlert;
 use App\Modules\Laboratory\Models\LabQualityControl;
 use App\Modules\Laboratory\Models\LabRequest;
 use App\Modules\Laboratory\Models\LabRequestItem;
+use App\Modules\Laboratory\Models\LabPanel;
 use App\Modules\Laboratory\Models\LabResult;
 use App\Modules\Laboratory\Models\LabResultVerification;
 use App\Modules\Laboratory\Models\LabSample;
@@ -19,6 +20,7 @@ use App\Modules\Patients\Models\Patient;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
@@ -37,18 +39,22 @@ class LabRequestController extends Controller
     {
         Gate::authorize('lab-results.view');
         $data = $request->validate(['status' => ['nullable', Rule::in(['ordered', 'collected', 'in_progress', 'completed', 'cancelled'])],
-            'patient_id' => ['nullable', 'string'], 'priority' => ['nullable', Rule::in(['routine', 'urgent', 'stat'])]]);
+            'patient_id' => ['nullable', 'string'], 'encounter_id' => ['nullable', 'string'], 'priority' => ['nullable', Rule::in(['routine', 'urgent', 'stat'])], 'overdue' => ['nullable', 'boolean']]);
         $query = LabRequest::query()->orderByRaw("case priority when 'stat' then 0 when 'urgent' then 1 else 2 end")->orderBy('created_at');
         if (($ids = $this->tenant->membership()->accessibleFacilityIds()) !== null) {
             $query->whereIn('facility_id', $ids);
         }
-        foreach (['status', 'patient_id', 'priority'] as $f) {
+        foreach (['status', 'patient_id', 'encounter_id', 'priority'] as $f) {
             if (! empty($data[$f])) {
                 $query->where($f, $data[$f]);
             }
         }
+        if ($request->boolean('overdue')) {   // at least one test still waiting for a verified result past its due time
+            $query->whereIn('id', LabRequestItem::query()->whereIn('status', ['pending', 'resulted'])->where('due_at', '<', now())->select('request_id'))
+                ->whereIn('status', ['ordered', 'collected', 'in_progress']);
+        }
         $page = $query->cursorPaginate(50);
-        $page->through(fn (LabRequest $r) => ['id' => $r->id, 'patient_id' => $r->patient_id, 'facility_id' => $r->facility_id, 'priority' => $r->priority,
+        $page->through(fn (LabRequest $r) => ['id' => $r->id, 'request_number' => $r->request_number, 'patient_id' => $r->patient_id, 'facility_id' => $r->facility_id, 'priority' => $r->priority,
             'status' => $r->status, 'encounter_id' => $r->encounter_id, 'created_at' => $r->created_at]);
 
         return response()->json($page);
@@ -62,7 +68,9 @@ class LabRequestController extends Controller
             'facility_id' => ['required_without:encounter_id', Rule::exists('facilities', 'id')->where('organization_id', $this->tenant->id())],
             'external_requester' => ['required_without:encounter_id', 'nullable', 'string', 'max:255'],
             'priority' => ['sometimes', Rule::in(['routine', 'urgent', 'stat'])], 'clinical_notes' => ['nullable', 'string', 'max:2000'],
-            'test_ids' => ['required', 'array', 'min:1', 'max:30'], 'test_ids.*' => ['string', 'distinct'],
+            'test_ids' => ['required_without:panel_ids', 'array', 'max:30'], 'test_ids.*' => ['string', 'distinct'],
+            'panel_ids' => ['required_without:test_ids', 'array', 'max:10'], 'panel_ids.*' => ['string', 'distinct'],
+            'duplicate_override_reason' => ['nullable', 'string', 'max:1000'],
         ]);
         $patient = Patient::query()->findOrFail($data['patient_id']);
         abort_unless($patient->status === 'active', 422, 'The patient record is not active.');
@@ -80,7 +88,7 @@ class LabRequestController extends Controller
         $labRequest = $this->lab->createRequest([
             'facility_id' => $facilityId, 'patient_id' => $patient->id, 'encounter_id' => $data['encounter_id'] ?? null,
             'external_requester' => $data['external_requester'] ?? null, 'priority' => $data['priority'] ?? 'routine', 'clinical_notes' => $data['clinical_notes'] ?? null,
-        ], $data['test_ids'], $request->user());
+        ], $this->testIds($data), $request->user(), $data['duplicate_override_reason'] ?? null);
 
         return response()->json(['data' => $this->present($labRequest, $request)], 201);
     }
@@ -92,6 +100,62 @@ class LabRequestController extends Controller
         $this->audit->record('lab_request.viewed', ['entity_type' => 'lab_request', 'entity_id' => $labRequest->id, 'facility_id' => $labRequest->facility_id]);
 
         return response()->json(['data' => $this->present($labRequest, $request)]);
+    }
+
+    /** Add tests (or whole panels) to a request that is still open. */
+    public function addTests(Request $request, string $id): JsonResponse
+    {
+        Gate::authorize('lab-requests.create');
+        $labRequest = $this->find($id);
+        $data = $request->validate([
+            'test_ids' => ['required_without:panel_ids', 'array', 'max:30'], 'test_ids.*' => ['string', 'distinct'],
+            'panel_ids' => ['required_without:test_ids', 'array', 'max:10'], 'panel_ids.*' => ['string', 'distinct'],
+            'duplicate_override_reason' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        return response()->json(['data' => $this->present($this->lab->addTests($labRequest, $this->testIds($data), $request->user(), $data['duplicate_override_reason'] ?? null), $request)], 201);
+    }
+
+    /** Cancel one test that has no results and is not billed. */
+    public function cancelItem(Request $request, string $itemId): JsonResponse
+    {
+        abort_unless(Gate::any(['lab-requests.create', 'lab-samples.manage']), 403);
+        $item = $this->findItem($itemId);
+        $reason = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:500']])['reason'];
+
+        return response()->json(['data' => $this->present($this->lab->cancelItem($item, $reason), $request)]);
+    }
+
+    /**
+     * A patient's verified results across requests, newest first (only the current value of each; corrections replace, they do not duplicate).
+     * `parameter_id` gives one parameter's series for trending; `from` / `to` bound the entry date. Limited to the caller's facilities.
+     */
+    public function patientResults(Request $request, string $patientId): JsonResponse
+    {
+        Gate::authorize('lab-results.view');
+        $data = $request->validate(['parameter_id' => ['nullable', 'string'], 'from' => ['nullable', 'date'], 'to' => ['nullable', 'date']]);
+        $patient = Patient::query()->findOrFail($patientId);
+        $requests = LabRequest::query()->where('patient_id', $patient->id);
+        if (($ids = $this->tenant->membership()->accessibleFacilityIds()) !== null) {
+            $requests->whereIn('facility_id', $ids);
+        }
+        $items = LabRequestItem::query()->where('status', 'verified')->whereIn('request_id', $requests->select('id'));
+        $results = LabResult::query()->where('patient_id', $patient->id)->whereIn('request_item_id', $items->select('id'))
+            ->whereNotIn('id', LabResult::query()->whereNotNull('supersedes_id')->select('supersedes_id'))
+            ->when($data['parameter_id'] ?? null, fn ($q, $v) => $q->where('parameter_id', $v))
+            ->when($data['from'] ?? null, fn ($q, $v) => $q->where('entered_at', '>=', $v))
+            ->when($data['to'] ?? null, fn ($q, $v) => $q->where('entered_at', '<=', $v.' 23:59:59'))
+            ->orderByDesc('entered_at')->orderByDesc('id')->limit(500)->get();
+        $itemRows = LabRequestItem::query()->whereIn('id', $results->pluck('request_item_id')->unique())->get()->keyBy('id');
+        $reqRows = LabRequest::query()->whereIn('id', $itemRows->pluck('request_id')->unique())->get()->keyBy('id');
+        $this->audit->record('lab_results.patient_history_viewed', ['entity_type' => 'patient', 'entity_id' => $patient->id]);
+
+        return response()->json(['data' => $results->map(function (LabResult $r) use ($itemRows, $reqRows) {
+            $item = $itemRows[$r->request_item_id] ?? null;
+            $req = $item ? ($reqRows[$item->request_id] ?? null) : null;
+
+            return $this->resultRow($r) + ['test' => $item?->test_name, 'request_id' => $item?->request_id, 'request_number' => $req?->request_number, 'numeric_value' => $r->numeric_value];
+        })->values()]);
     }
 
     public function cancel(Request $request, string $id): JsonResponse
@@ -111,10 +175,28 @@ class LabRequestController extends Controller
         $items = LabRequestItem::query()->where('request_id', $labRequest->id)->where('status', 'verified')->get();
         $this->audit->record('lab_report.viewed', ['entity_type' => 'lab_request', 'entity_id' => $labRequest->id, 'facility_id' => $labRequest->facility_id]);
 
+        $patient = Patient::query()->find($labRequest->patient_id);
+        $facility = \App\Modules\Facilities\Models\Facility::query()->find($labRequest->facility_id);
+        $names = fn ($userId) => $userId ? \App\Models\User::query()->whereKey($userId)->value('name') : null;
+        $pending = LabRequestItem::query()->where('request_id', $labRequest->id)->whereNotIn('status', ['verified', 'cancelled'])->pluck('test_name')->all();
+
         return response()->json(['data' => [
-            'request_id' => $labRequest->id, 'patient_id' => $labRequest->patient_id, 'status' => $labRequest->status,
+            'request_id' => $labRequest->id, 'number' => $labRequest->request_number, 'patient_id' => $labRequest->patient_id, 'status' => $labRequest->status,
             'complete' => $labRequest->status === 'completed',
-            'tests' => $items->map(fn ($item) => ['test' => $item->test_name, 'results' => $this->lab->currentResults($item)->map(fn ($r) => $this->resultRow($r))->all()])->all(),
+            'issued_at' => now()->toIso8601String(),
+            'laboratory' => ['organization' => DB::table('organizations')->where('id', $labRequest->organization_id)->value('name'), 'facility' => $facility?->name],
+            'patient' => ['mrn' => $patient?->mrn, 'name' => $patient ? trim($patient->first_name.' '.$patient->last_name) : null,
+                'date_of_birth' => $patient?->date_of_birth?->toDateString(), 'sex' => $patient?->sex],
+            'ordered_by' => $labRequest->external_requester ?? $names($labRequest->ordered_by),
+            'samples' => LabSample::query()->where('request_id', $labRequest->id)->where('status', '!=', 'rejected')->get()
+                ->map(fn ($x) => ['accession_number' => $x->accession_number, 'specimen' => $x->specimen_type, 'collected_at' => $x->collected_at?->toIso8601String()])->all(),
+            'tests' => $items->map(function ($item) use ($names) {
+                $v = LabResultVerification::query()->where('request_item_id', $item->id)->where('outcome', 'approved')->orderByDesc('verified_at')->orderByDesc('id')->first();
+
+                return ['test' => $item->test_name, 'verified_by' => $names($v?->verified_by), 'verified_at' => $v?->verified_at?->toIso8601String(),
+                    'results' => $this->lab->currentResults($item)->map(fn ($r) => $this->resultRow($r))->all()];
+            })->all(),
+            'pending_tests' => $pending,
         ]]);
     }
 
@@ -158,7 +240,7 @@ class LabRequestController extends Controller
     {
         Gate::authorize('lab-results.enter');
         $item = $this->findItem($itemId);
-        $data = $request->validate(['results' => ['required', 'array', 'min:1'], 'results.*.parameter_id' => ['required', 'string'], 'results.*.value' => ['required']]);
+        $data = $request->validate(['results' => ['required', 'array', 'min:1'], 'results.*.parameter_id' => ['required', 'string'], 'results.*.value' => ['required'], 'results.*.comment' => ['nullable', 'string', 'max:500']]);
         $rows = $this->lab->enterResults($item, $data['results'], $request->user());
 
         return response()->json(['data' => $rows->map(fn ($r) => $this->resultRow($r))], 201);
@@ -169,9 +251,9 @@ class LabRequestController extends Controller
         Gate::authorize('lab-results.enter');
         $result = LabResult::query()->findOrFail($resultId);
         $this->findItem($result->request_item_id);   // facility scope
-        $data = $request->validate(['value' => ['required'], 'reason' => ['required', 'string', 'min:5', 'max:500']]);
+        $data = $request->validate(['value' => ['required'], 'reason' => ['required', 'string', 'min:5', 'max:500'], 'comment' => ['nullable', 'string', 'max:500']]);
 
-        return response()->json(['data' => $this->resultRow($this->lab->correct($result, (string) $data['value'], $data['reason'], $request->user()))], 201);
+        return response()->json(['data' => $this->resultRow($this->lab->correct($result, (string) $data['value'], $data['reason'], $request->user(), $data['comment'] ?? null))], 201);
     }
 
     public function verify(Request $request, string $itemId): JsonResponse
@@ -280,8 +362,9 @@ class LabRequestController extends Controller
         $isLabStaff = $request->user()->can('lab-results.enter') || $request->user()->can('lab-results.verify');
         $items = LabRequestItem::query()->where('request_id', $labRequest->id)->get();
 
-        return $labRequest->only(['id', 'patient_id', 'facility_id', 'encounter_id', 'external_requester', 'priority', 'status', 'clinical_notes', 'cancel_reason', 'created_at'])
-            + ['items' => $items->map(fn ($item) => ['id' => $item->id, 'test_id' => $item->test_id, 'test' => $item->test_name, 'status' => $item->status,
+        return $labRequest->only(['id', 'request_number', 'patient_id', 'facility_id', 'encounter_id', 'external_requester', 'priority', 'status', 'clinical_notes', 'cancel_reason', 'created_at'])
+            + ['items' => $items->map(fn ($item) => ['id' => $item->id, 'test_id' => $item->test_id, 'test' => $item->test_name, 'status' => $item->status, 'cancel_reason' => $item->cancel_reason,
+                'due_at' => $item->due_at, 'overdue' => $item->due_at !== null && $item->due_at->isPast() && in_array($item->status, ['pending', 'resulted'], true),
                 'results' => ($isLabStaff || $item->status === 'verified') ? $this->lab->currentResults($item)->map(fn ($r) => $this->resultRow($r))->all() : []]),
                 'samples' => LabSample::query()->where('request_id', $labRequest->id)->get()];
     }
@@ -292,6 +375,18 @@ class LabRequestController extends Controller
 
         return ['id' => $r->id, 'parameter_id' => $r->parameter_id, 'parameter' => $p?->name, 'value' => $r->value, 'unit' => $r->unit, 'flag' => $r->flag,
             'reference' => $r->reference_text, 'entered_by' => $r->entered_by, 'entered_at' => $r->entered_at, 'supersedes_id' => $r->supersedes_id,
-            'correction_reason' => $r->correction_reason];
+            'correction_reason' => $r->correction_reason, 'comment' => $r->comment];
+    }
+
+    /** @return array<int, string> test ids from the request's tests plus the tests of its panels (active panels only) */
+    private function testIds(array $data): array
+    {
+        $ids = $data['test_ids'] ?? [];
+        foreach ($data['panel_ids'] ?? [] as $panelId) {
+            $panel = LabPanel::query()->where('is_active', true)->find($panelId) ?? abort(422, 'A panel does not exist or is inactive.');
+            $ids = array_merge($ids, DB::table('lab_panel_tests')->where('organization_id', $panel->organization_id)->where('panel_id', $panel->id)->pluck('test_id')->all());
+        }
+
+        return array_values(array_unique($ids));
     }
 }

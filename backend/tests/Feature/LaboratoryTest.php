@@ -376,8 +376,8 @@ class LaboratoryTest extends TestCase
     public function test_urgent_requests_sort_first_for_the_bench(): void
     {
         [$routine] = $this->order();
-        [$stat] = $this->order(null, ['priority' => 'stat']);
-        [$urgent] = $this->order(null, ['priority' => 'urgent']);
+        [$stat] = $this->order(null, ['priority' => 'stat', 'duplicate_override_reason' => 'Test setup: same test ordered at a different priority.']);
+        [$urgent] = $this->order(null, ['priority' => 'urgent', 'duplicate_override_reason' => 'Test setup: same test ordered at a different priority.']);
 
         $order = collect($this->as($this->sciA)->getJson('/api/v1/lab-requests')->assertOk()->json('data'))->pluck('id')->all();
         $this->assertSame([$stat, $urgent, $routine], $order);
@@ -437,7 +437,7 @@ class LaboratoryTest extends TestCase
         [$id] = $this->order(null, ['clinical_notes' => 'Suspected leukaemia family history']);
         $sample = $this->as($this->nurse)->postJson("/api/v1/lab-requests/{$id}/samples")->json('data.0.id');
         $this->as($this->sciA)->postJson("/api/v1/lab-samples/{$sample}/reject", ['reason' => 'Haemolysed specimen from Mr Adewale'])->assertOk();
-        $this->as($this->doctor)->postJson('/api/v1/lab-requests', ['patient_id' => $this->patient->id, 'facility_id' => $this->f1->id, 'test_ids' => [$this->hbTest],
+        $this->as($this->doctor)->postJson('/api/v1/lab-requests', ['patient_id' => $this->patient->id, 'facility_id' => $this->f1->id, 'test_ids' => [$this->hbTest], 'duplicate_override_reason' => 'Test setup: external request for the same test.',
             'external_requester' => 'Dr Private Clinic Ikeja'])->assertCreated();
 
         $audit = AuditLog::query()->get()->map(fn ($l) => $l->getRawOriginal('changes'))->implode(' ');

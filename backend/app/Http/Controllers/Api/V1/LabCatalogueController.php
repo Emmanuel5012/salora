@@ -3,12 +3,14 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Laboratory\Models\LabPanel;
 use App\Modules\Laboratory\Models\LabReferenceRange;
 use App\Modules\Laboratory\Models\LabTest;
 use App\Modules\Laboratory\Models\LabTestCategory;
 use App\Modules\Laboratory\Models\LabTestParameter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
@@ -30,6 +32,72 @@ class LabCatalogueController extends Controller
 
         return response()->json(['data' => $query->limit(100)->get()->map(fn ($t) => $t->toArray() + [
             'parameters' => LabTestParameter::query()->where('test_id', $t->id)->orderBy('sort_order')->get()])]);
+    }
+
+    // ---- order sets (panels): a named group of tests that is ordered together and expands to its tests at order time ----
+
+    public function panels(): JsonResponse
+    {
+        abort_unless(Gate::any(['lab-tests.manage', 'lab-requests.create', 'lab-results.view']), 403);
+        $query = LabPanel::query()->orderBy('name');
+        if (! Gate::allows('lab-tests.manage')) {
+            $query->where('is_active', true);
+        }
+
+        return response()->json(['data' => $query->limit(200)->get()->map(fn (LabPanel $p) => $this->panel($p))]);
+    }
+
+    public function createPanel(Request $request): JsonResponse
+    {
+        Gate::authorize('lab-tests.manage');
+        $data = $request->validate(['code' => ['required', 'string', 'max:30', 'alpha_dash'], 'name' => ['required', 'string', 'max:255'], 'test_ids' => ['required', 'array', 'min:1', 'max:30'], 'test_ids.*' => ['string', 'distinct']]);
+        abort_if(LabPanel::query()->where('code', $data['code'])->exists(), 422, 'That panel code already exists.');
+        $tests = $this->activeTests($data['test_ids']);
+
+        return response()->json(['data' => $this->panel(DB::transaction(function () use ($data, $tests) {
+            $panel = LabPanel::query()->create(['code' => $data['code'], 'name' => $data['name'], 'is_active' => true]);
+            $this->setPanelTests($panel, $tests);
+
+            return $panel;
+        }))], 201);
+    }
+
+    public function updatePanel(Request $request, string $id): JsonResponse
+    {
+        Gate::authorize('lab-tests.manage');
+        $panel = LabPanel::query()->findOrFail($id);
+        $data = $request->validate(['name' => ['sometimes', 'string', 'max:255'], 'is_active' => ['sometimes', 'boolean'], 'test_ids' => ['sometimes', 'array', 'min:1', 'max:30'], 'test_ids.*' => ['string', 'distinct']]);
+        $tests = isset($data['test_ids']) ? $this->activeTests($data['test_ids']) : null;
+
+        return response()->json(['data' => $this->panel(DB::transaction(function () use ($panel, $data, $tests) {
+            $panel->update(array_intersect_key($data, array_flip(['name', 'is_active'])));
+            if ($tests) {
+                $this->setPanelTests($panel, $tests);
+            }
+
+            return $panel;
+        }))]);
+    }
+
+    private function activeTests(array $ids): \Illuminate\Support\Collection
+    {
+        $tests = LabTest::query()->whereIn('id', $ids)->where('is_active', true)->get();
+        abort_unless($tests->count() === count($ids), 422, 'One or more tests do not exist or are inactive.');
+
+        return $tests;
+    }
+
+    private function setPanelTests(LabPanel $panel, \Illuminate\Support\Collection $tests): void
+    {
+        DB::table('lab_panel_tests')->where('organization_id', $panel->organization_id)->where('panel_id', $panel->id)->delete();
+        DB::table('lab_panel_tests')->insert($tests->map(fn ($t) => ['organization_id' => $panel->organization_id, 'panel_id' => $panel->id, 'test_id' => $t->id])->all());
+    }
+
+    private function panel(LabPanel $p): array
+    {
+        $tests = LabTest::query()->whereIn('id', DB::table('lab_panel_tests')->where('organization_id', $p->organization_id)->where('panel_id', $p->id)->pluck('test_id'))->orderBy('name')->get(['id', 'code', 'name', 'is_active']);
+
+        return $p->only(['id', 'code', 'name', 'is_active']) + ['tests' => $tests];
     }
 
     public function createCategory(Request $request): JsonResponse

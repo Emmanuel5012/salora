@@ -286,6 +286,9 @@ Route::prefix('v1')->group(function () {
                 // ---- Phase 4a: laboratory (modules: patients + laboratory) ----
                 Route::middleware(['module:patients', 'module:laboratory'])->group(function () {
                     Route::get('lab-tests', [LabCatalogueController::class, 'tests']);
+                    Route::get('lab-panels', [LabCatalogueController::class, 'panels']);
+                    Route::post('lab-panels', [LabCatalogueController::class, 'createPanel']);
+                    Route::patch('lab-panels/{id}', [LabCatalogueController::class, 'updatePanel']);
                     Route::post('lab-test-categories', [LabCatalogueController::class, 'createCategory']);
                     Route::post('lab-tests', [LabCatalogueController::class, 'createTest']);
                     Route::patch('lab-tests/{id}', [LabCatalogueController::class, 'updateTest']);
@@ -296,6 +299,9 @@ Route::prefix('v1')->group(function () {
                     Route::post('lab-requests', [LabRequestController::class, 'store']);
                     Route::get('lab-requests/{id}', [LabRequestController::class, 'show']);
                     Route::post('lab-requests/{id}/cancel', [LabRequestController::class, 'cancel']);
+                    Route::post('lab-requests/{id}/tests', [LabRequestController::class, 'addTests']);
+                    Route::post('lab-request-items/{id}/cancel', [LabRequestController::class, 'cancelItem']);
+                    Route::get('patients/{id}/lab-results', [LabRequestController::class, 'patientResults']);
                     Route::get('lab-requests/{id}/report', [LabRequestController::class, 'report']);
                     Route::post('lab-requests/{id}/samples', [LabRequestController::class, 'collect']);
                     Route::post('lab-samples/{id}/receive', [LabRequestController::class, 'receive']);
