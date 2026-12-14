@@ -16,12 +16,12 @@ Last updated after commit "Print documents, patient rescheduling, package limits
 - Push notifications (Firebase/Apple accounts), iOS build (needs a Mac), real SMS/email/payment/HMO delivery, automatic refund payouts, electronic claim submission, MySQL run, real deployment, restore drill, HawkScan run, native-speaker review of the Hausa/Yoruba/Igbo text.
 
 ## Environment and deployment
-- Git: single branch `main`, **no remote configured**, so nothing is pushed; no `develop`/`staging` branches exist yet. No CI workflow files were created or changed in this work.
+- Git: remote `origin` = github.com/Emmanuel5012/salora with branches `main`, `develop`, `staging` (all at the same commit when set up). The earlier demo build that was in that repo was replaced; its history is kept locally as `backup/old-remote-main`. No CI workflow files exist yet.
 - Deployment status: none. Staging and production are not set up from this machine.
 - After pulling these changes on an existing database: `php artisan migrate`, then re-run the seeder (see `documentation/DEPLOYMENT_GUIDE.md` §9e).
 
 ## Next recommended tasks
-1. Add a Git remote and the `develop`/`staging` branches, then CI (Laravel tests, Flutter tests, admin-web tests).
+1. Add CI (Laravel tests, Flutter tests, admin-web tests).
 2. Run the backend suite on MySQL.
 3. Try the staff app on the Android emulator (biometric prompt, new screens).
 4. Choose and wire an SMS/email provider; test delivery on staging.
