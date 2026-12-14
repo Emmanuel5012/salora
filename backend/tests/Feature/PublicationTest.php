@@ -163,6 +163,56 @@ class PublicationTest extends TestCase
         $this->assertSame('grace-hospital-2', $this->publishProfile('GRACE-2', [], $this->tokenB)->json('public_slug'));
     }
 
+    /** A local (portal) listing for a new organization, approved and public. Returns its public slug. */
+    private function liveLocal(string $name, string $org): string
+    {
+        $local = $this->makeOrg($org, 'professional');
+        $facility = $this->makeFacility($local, 'L1');
+        $manager = $this->member($local, 'Facility Manager', [$facility->id]);
+        $p = $this->actingAsMember($manager, $local)->putJson("/api/v1/facilities/{$facility->id}/marketplace-profile", ['display_name' => $name, 'facility_type' => 'hospital', 'summary' => 'A hospital', 'description' => 'Full description.',
+            'state' => 'Lagos', 'lga' => 'Ikeja', 'city' => 'Ikeja', 'address_line' => '2 Allen Avenue', 'phone' => '+234 803 000 0000'])->assertSuccessful()->json('data');
+        $this->postJson("/api/v1/marketplace-profiles/{$p['id']}/services", ['name' => 'Consult', 'category' => 'consultation'])->assertCreated();
+        $this->postJson("/api/v1/marketplace-profiles/{$p['id']}/submit")->assertOk();
+        $this->actingAsMember($this->platformUser('platform_admin'))->postJson("/api/v1/platform/marketplace/profiles/{$p['id']}/review", ['action' => 'approve'])->assertOk();
+        $this->flushHeaders();
+
+        return (string) $p['slug'];
+    }
+
+    public function test_p2_a_local_and_an_external_listing_with_the_same_name_get_different_public_addresses_in_either_order(): void
+    {
+        // the external provider registers first: the later local listing is the one that gets a suffix
+        $this->assertSame('grace-hospital', $this->live('GRACE')->public_slug);
+        $localSlug = $this->liveLocal('Grace Hospital', 'Local One');
+        $this->assertNotSame('grace-hospital', $localSlug);
+        $this->assertStringStartsWith('grace-hospital-', $localSlug);
+
+        // the local one registers first: the later external provider is the one that gets a suffix
+        $this->assertSame('alpha-clinic', $this->liveLocal('Alpha Clinic', 'Local Two'));
+        $r = $this->publishProfile('ALPHA', ['display_name' => 'Alpha Clinic'])->assertOk();
+        $this->assertSame('alpha-clinic-2', $r->json('public_slug'));
+        $this->flushHeaders();
+    }
+
+    public function test_p6_the_public_list_never_shows_the_same_address_twice_and_each_address_opens_its_own_listing(): void
+    {
+        $this->live('GRACE');
+        $localSlug = $this->liveLocal('Grace Hospital', 'Local One');
+
+        $list = $this->getJson('/api/v1/public/facilities')->assertOk();
+        $slugs = array_column($list->json('data'), 'slug');
+        $this->assertSame(2, $list->json('meta.total'));
+        $this->assertSame($slugs, array_values(array_unique($slugs)), 'No public address appears twice in the list.');
+        $this->assertEqualsCanonicalizing(['grace-hospital', $localSlug], $slugs);
+        $this->assertSame(2, array_sum(array_map(fn ($c) => $c === 'Grace Hospital' ? 1 : 0, array_column($list->json('data'), 'display_name'))), 'Two different providers may share a name, never an address.');
+
+        foreach ($slugs as $slug) {
+            $this->getJson("/api/v1/public/facilities/{$slug}")->assertOk()->assertJsonPath('data.slug', $slug);
+        }
+        // the one-per-source rule holds in the data too
+        $this->assertSame(0, \Illuminate\Support\Facades\DB::table('provider_public_profiles')->join('marketplace_profiles', 'marketplace_profiles.slug', '=', 'provider_public_profiles.public_slug')->count());
+    }
+
     // ---------------------------------------------------------------- P3: what may be published
 
     public function test_p3_unknown_and_forbidden_fields_are_refused_never_stored(): void
