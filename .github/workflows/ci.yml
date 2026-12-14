@@ -1,25 +1,33 @@
-# Runs the backend test suite on SQLite (fast) and on MySQL 8 (the production database).
-# Written but NOT yet executed on GitHub in this repository (no remote existed when it was written).
-name: backend-tests
+# Continuous integration: backend (SQLite and MySQL), staff app (Flutter), admin portal and marketplace site (Next.js).
+# Written but NOT yet executed on GitHub (the repository's remote was only just connected). The first run may need small fixes:
+# check each job's log and correct the workflow, not the tests.
+name: ci
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop, staging]
   pull_request:
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
-  sqlite:
+  backend-sqlite:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: backend } }
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
-        with: { php-version: '8.2', extensions: 'mbstring, pdo_sqlite, bcmath, intl, fileinfo' }
+        with: { php-version: '8.2', extensions: 'mbstring, pdo_sqlite, bcmath, intl, fileinfo, openssl' }
       - run: composer install --no-interaction --prefer-dist --no-progress
       - run: composer audit --no-dev
       - run: php artisan test
 
-  mysql:
+  backend-mysql:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: backend } }
     services:
@@ -39,6 +47,47 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
-        with: { php-version: '8.2', extensions: 'mbstring, pdo_mysql, bcmath, intl, fileinfo' }
+        with: { php-version: '8.2', extensions: 'mbstring, pdo_mysql, bcmath, intl, fileinfo, openssl' }
       - run: composer install --no-interaction --prefer-dist --no-progress
       - run: php artisan test
+
+  staff-app:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: frontend/apps/staff_app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '3.22.3', channel: stable, cache: true }
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+
+  staff-app-android-build:
+    needs: staff-app
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: frontend/apps/staff_app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '3.22.3', channel: stable, cache: true }
+      - run: flutter pub get
+      - run: flutter build apk --debug     # verifies the Android project compiles; a release build needs signing and the production API address
+
+  web:
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [admin-web, marketplace-web]
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: '${{ matrix.app }}' } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm, cache-dependency-path: '${{ matrix.app }}/package-lock.json' }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true     # reported, not blocking: a new advisory should not stop unrelated work
