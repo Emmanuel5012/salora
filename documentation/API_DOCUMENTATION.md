@@ -64,7 +64,7 @@ All tenant-scoped, rate limited, audited. Module gates: `patients`, `scheduling`
 | `GET /patients/{id}/appointments` | Includes `meta.no_show_count`. |
 | `GET/POST /doctor-schedules`, `POST /doctor-schedules/{id}/generate-slots`, `GET /slots` | Times are facility-local on input, UTC in storage. |
 | `GET/POST /appointments`, `GET /appointments/{id}` | Body has `slot_id` (instant) **or** `preferred_at` + `facility_id` (request). `409 slot_unavailable`, `409 patient_double_booked`. Each row of the list carries a `patient` card (`id`, `mrn`, `name`, `date_of_birth`, `sex`) for staff who may view patients, and `null` otherwise. Time filters (`from`, `to`) are compared as text, so send `YYYY-MM-DD HH:MM:SS` in UTC. |
-| `POST /appointments/{id}/confirm | reschedule | cancel | no-show | check-in` | `422 invalid_transition` for illegal state changes. |
+| `POST /appointments/{id}/confirm | reschedule | cancel | no-show | check-in` | `422 invalid_transition` for illegal state changes. `reschedule` needs `slot_id` and `reason`; also `422 same_slot`, `already_started`, `reschedule_limit`, `409 slot_unavailable`. |
 | `GET/POST /queues`, `GET /queues/{id}`, `POST /queues/{id}/walk-in`, `POST /queue-entries/{id}/{call|start|complete|leave}` | Board orders emergency, urgent, normal, then ticket number. |
 | `GET/POST/DELETE /waiting-list` | A freed slot is *offered* to the first matching entry; never auto-booked. |
 

@@ -169,10 +169,10 @@ class SchedulingTest extends TestCase
         $id = $this->book($reception, $old, $patient)->json('data.id');
         $this->book($reception, $taken, $other)->assertCreated();
 
-        $this->actingAsMember($reception, $this->org)->postJson("/api/v1/appointments/{$id}/reschedule", ['slot_id' => $taken->id])->assertStatus(409);
+        $this->actingAsMember($reception, $this->org)->postJson("/api/v1/appointments/{$id}/reschedule", ['slot_id' => $taken->id, 'reason' => 'Patient asked for later'])->assertStatus(409);
         $this->assertSame('booked', DB::table('schedule_slots')->where('id', $old->id)->value('status'), 'A failed reschedule must keep the original slot.');
 
-        $this->actingAsMember($reception, $this->org)->postJson("/api/v1/appointments/{$id}/reschedule", ['slot_id' => $new->id])->assertOk();
+        $this->actingAsMember($reception, $this->org)->postJson("/api/v1/appointments/{$id}/reschedule", ['slot_id' => $new->id, 'reason' => 'Patient asked for later'])->assertOk();
         $this->assertSame('open', DB::table('schedule_slots')->where('id', $old->id)->value('status'));
         $this->assertSame($id, DB::table('schedule_slots')->where('id', $new->id)->value('appointment_id'));
     }
@@ -363,5 +363,78 @@ class SchedulingTest extends TestCase
 
         $this->book($cashier, $slot, $patient)->assertForbidden();
         $this->actingAsMember($cashier, $this->org)->getJson('/api/v1/appointments')->assertForbidden();
+    }
+
+    // ------------------------------------------------------------ rescheduling rules
+
+    private function reschedule(string $id, string $slotId, ?string $reason = 'Patient asked for a later time')
+    {
+        return $this->actingAsMember($this->receptionist(), $this->org)->postJson("/api/v1/appointments/{$id}/reschedule", array_filter(['slot_id' => $slotId, 'reason' => $reason]));
+    }
+
+    public function test_a_reschedule_needs_a_reason_and_leaves_a_trail(): void
+    {
+        $old = $this->slotAt('2027-03-03 09:00:00');
+        $new = $this->slotAt('2027-03-03 10:30:00');
+        $id = $this->book($this->receptionist(), $old, $this->makePatient($this->org, $this->facility))->json('data.id');
+
+        $this->reschedule($id, $new->id, null)->assertStatus(422);
+        $this->reschedule($id, $new->id, 'x')->assertStatus(422);
+        $this->assertSame('booked', DB::table('schedule_slots')->where('id', $old->id)->value('status'));
+
+        $r = $this->reschedule($id, $new->id)->assertOk()->json('data');
+        $this->assertSame(1, $r['reschedule_count']);
+        $note = DB::table('appointment_history')->where('appointment_id', $id)->orderByDesc('id')->value('note');
+        $this->assertStringContainsString('from 2027-03-03 09:00 UTC to 2027-03-03 10:30 UTC', $note);
+        $this->assertStringContainsString('Patient asked for a later time', $note);
+    }
+
+    public function test_the_same_slot_and_started_appointments_are_refused(): void
+    {
+        $slot = $this->slotAt('2027-03-03 09:00:00');
+        $other = $this->slotAt('2027-03-03 10:00:00');
+        $id = $this->book($this->receptionist(), $slot, $this->makePatient($this->org, $this->facility))->json('data.id');
+        $this->reschedule($id, $slot->id)->assertStatus(422)->assertJsonPath('error.code', 'same_slot');
+
+        $this->travelTo(\Carbon\CarbonImmutable::parse('2027-03-03 09:30:00', 'UTC'));
+        $this->reschedule($id, $other->id)->assertStatus(422)->assertJsonPath('error.code', 'already_started');
+        $this->assertSame('booked', DB::table('schedule_slots')->where('id', $slot->id)->value('status'));
+    }
+
+    public function test_the_reschedule_limit_is_a_hospital_policy(): void
+    {
+        config(['salora.scheduling.max_reschedules' => 1]);
+        $a = $this->slotAt('2027-03-03 09:00:00');
+        $b = $this->slotAt('2027-03-03 10:00:00');
+        $c = $this->slotAt('2027-03-03 11:00:00');
+        $id = $this->book($this->receptionist(), $a, $this->makePatient($this->org, $this->facility))->json('data.id');
+        $this->reschedule($id, $b->id)->assertOk();
+        $this->reschedule($id, $c->id)->assertStatus(422)->assertJsonPath('error.code', 'reschedule_limit');
+        $this->assertSame('booked', DB::table('schedule_slots')->where('id', $b->id)->value('status'));
+    }
+
+    public function test_the_slot_given_up_is_offered_to_the_waiting_list(): void
+    {
+        $old = $this->slotAt('2027-03-03 09:00:00');
+        $new = $this->slotAt('2027-03-03 10:00:00');
+        $waiting = $this->makePatient($this->org, $this->facility);
+        $id = $this->book($this->receptionist(), $old, $this->makePatient($this->org, $this->facility))->json('data.id');
+        $entry = (string) \Illuminate\Support\Str::ulid();
+        DB::table('appointment_waitlist')->insert(['id' => $entry, 'organization_id' => $this->org->id, 'facility_id' => $this->facility->id, 'patient_id' => $waiting->id, 'status' => 'waiting', 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->reschedule($id, $new->id)->assertOk();
+        $this->assertSame('offered', DB::table('appointment_waitlist')->where('id', $entry)->value('status'));
+        $this->assertSame($old->id, DB::table('appointment_waitlist')->where('id', $entry)->value('offered_slot_id'));
+    }
+
+    public function test_only_bookings_in_the_callers_facilities_can_be_rescheduled(): void
+    {
+        $old = $this->slotAt('2027-03-03 09:00:00');
+        $new = $this->slotAt('2027-03-03 10:00:00');
+        $id = $this->book($this->receptionist(), $old, $this->makePatient($this->org, $this->facility))->json('data.id');
+        $other = $this->makeOrg('Other Org', 'professional');
+        $outsider = $this->member($other, 'Receptionist', [$this->makeFacility($other, 'Z1')->id]);
+        $this->actingAsMember($outsider, $other)->postJson("/api/v1/appointments/{$id}/reschedule", ['slot_id' => $new->id, 'reason' => 'Trying it on'])->assertNotFound();
+        $this->assertSame('booked', DB::table('schedule_slots')->where('id', $old->id)->value('status'));
     }
 }

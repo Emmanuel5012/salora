@@ -101,9 +101,9 @@ class AppointmentController extends Controller
     public function reschedule(Request $request, string $id): JsonResponse
     {
         Gate::authorize('appointments.manage');
-        $slotId = $request->validate(['slot_id' => ['required', 'string']])['slot_id'];
+        $data = $request->validate(['slot_id' => ['required', 'string'], 'reason' => ['required', 'string', 'min:3', 'max:300']]);
 
-        return response()->json(['data' => $this->service->reschedule($this->find($id), $slotId, $request->user())]);
+        return response()->json(['data' => $this->service->reschedule($this->find($id), $data['slot_id'], $request->user(), $data['reason'])]);
     }
 
     public function cancel(Request $request, string $id): JsonResponse

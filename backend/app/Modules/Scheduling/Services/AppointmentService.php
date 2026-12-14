@@ -82,11 +82,26 @@ class AppointmentService
         });
     }
 
-    public function reschedule(Appointment $appointment, string $newSlotId, User $actor): Appointment
+    /**
+     * Moves a booking to another open slot, atomically: if the new slot is gone the original booking is untouched.
+     * A reason is required and written, with the old and new times, to the appointment's history. The freed slot is offered to the waiting list, as on cancellation.
+     */
+    public function reschedule(Appointment $appointment, string $newSlotId, User $actor, string $reason): Appointment
     {
-        return DB::transaction(function () use ($appointment, $newSlotId, $actor) {
+        return DB::transaction(function () use ($appointment, $newSlotId, $actor, $reason) {
+            $appointment = Appointment::query()->whereKey($appointment->id)->lockForUpdate()->firstOrFail();
             if (! in_array($appointment->status, ['requested', 'confirmed'], true)) {
                 throw SchedulingException::invalidTransition($appointment->status, 'rescheduled');
+            }
+            if ($appointment->slot_id === $newSlotId) {
+                throw new SchedulingException('same_slot', 'The appointment is already in that slot. Choose a different one.', 422);
+            }
+            if ($appointment->slot_id && $appointment->starts_at->addMinutes(self::NO_SHOW_GRACE_MINUTES)->isPast()) {
+                throw new SchedulingException('already_started', 'This appointment time has passed. Mark it as a no-show and book a new appointment instead.', 422);
+            }
+            $max = config('salora.scheduling.max_reschedules');
+            if ($max !== null && $appointment->reschedule_count >= (int) $max) {
+                throw new SchedulingException('reschedule_limit', "This appointment has already been moved {$appointment->reschedule_count} times. Cancel it and book again.", 422);
             }
             $slot = ScheduleSlot::query()->findOrFail($newSlotId);
             abort_unless($slot->facility_id === $appointment->facility_id, 422, 'The slot belongs to another facility.');
@@ -95,14 +110,19 @@ class AppointmentService
             // Release the old slot, then claim the new one. Both happen in ONE transaction: if the new slot is
             // gone, claimSlot throws and the release is rolled back, so the original booking is untouched.
             $oldSlotId = $appointment->slot_id;
+            $oldStart = $appointment->starts_at;
             if ($oldSlotId) {
                 $this->releaseSlot($oldSlotId, $appointment->id);
             }
             $this->claimSlot($slot->id, $appointment->id);
             $previousStatus = $appointment->status;
             $appointment->fill(['slot_id' => $slot->id, 'provider_membership_id' => $slot->provider_membership_id,
-                'starts_at' => $slot->starts_at, 'ends_at' => $slot->ends_at, 'status' => 'confirmed'])->save();
-            $this->log($appointment, $previousStatus, 'confirmed', $actor, 'Rescheduled');
+                'starts_at' => $slot->starts_at, 'ends_at' => $slot->ends_at, 'status' => 'confirmed']);
+            $appointment->reschedule_count = (int) $appointment->reschedule_count + 1;
+            $appointment->save();
+            $when = fn ($t) => $t?->utc()->format('Y-m-d H:i').' UTC';
+            $this->log($appointment, $previousStatus, 'confirmed', $actor, mb_substr('Rescheduled '.($oldSlotId ? 'from '.$when($oldStart).' ' : '').'to '.$when($slot->starts_at).': '.$reason, 0, 500));
+            $oldSlotId && $this->offerToWaitlist(ScheduleSlot::query()->find($oldSlotId));
 
             return $appointment;
         });

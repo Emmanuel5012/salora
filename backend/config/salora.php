@@ -166,6 +166,11 @@ return [
         'webhook_timeout_seconds' => 10,
     ],
 
+    // Appointment policy. max_reschedules null = no limit; a hospital sets SCHEDULING_MAX_RESCHEDULES to cap how often one appointment may be moved.
+    'scheduling' => [
+        'max_reschedules' => env('SCHEDULING_MAX_RESCHEDULES') !== null && env('SCHEDULING_MAX_RESCHEDULES') !== '' ? (int) env('SCHEDULING_MAX_RESCHEDULES') : null,
+    ],
+
     'lab' => [
         // Results must be verified by someone other than the person who entered them. Policy switch for very small labs.
         'require_second_person' => true,

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Appointments: stricter rescheduling
+- **API change:** `POST /appointments/{id}/reschedule` now needs `reason` (3 to 300 characters). Clients that send only `slot_id` get a 422 and must be updated (the mobile app and the marketplace do not call it today).
+- The history entry records the old and new times and the reason; the appointment keeps a `reschedule_count`.
+- The same slot is refused (`same_slot`); an appointment whose time (plus the 15-minute grace) has passed is refused (`already_started`: mark it no-show and book again).
+- The slot given up is offered to the waiting list, as a cancellation does (nobody is booked automatically).
+- Optional hospital policy `SCHEDULING_MAX_RESCHEDULES` (unset = no limit) refuses further moves with `reschedule_limit`.
+- **Not done:** patient-initiated rescheduling (self-service), notifying the patient (no provider), rescheduling to a different provider's slot needs no extra approval, reschedule events for marketplace booking requests (the provider booking sync has no "reschedule" status).
+
 ### Billing: refund payouts and receipts
 - An approved refund now gets a number (`RFD-000001`, per organization) and a payout state (`pending`). `POST /refunds/{id}/payout` (`payments.take`) records that the money went back: method (cash, card terminal, bank transfer, provider dashboard), a reference for anything but cash, who and when; once only. It does not move money and does not post to the ledger (approval already did); it is the operational record and is audited (`refund.paid_out`).
 - `GET /refunds?payout=pending|paid` lists what is still to be handed back. Refunds approved before this release count as pending and are numbered when their payout is recorded.
