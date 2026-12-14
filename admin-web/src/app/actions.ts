@@ -1,0 +1,195 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import { ApiError, call, segment } from '@/lib/api';
+import { homePath, requireViewer } from '@/lib/auth';
+import { type ActionResult, done, failure, text } from '@/lib/result';
+import { clearSession, getPendingToken, getToken, setPending, setSession } from '@/lib/session';
+import type { Me } from '@/lib/types';
+
+interface TokenReply { data: { token: string; expires_at?: string; requires_mfa: boolean } }
+
+// ---------------------------------------------------------------- signing in and out
+
+export async function login(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
+  const email = text(form, 'email');
+  const password = String(form.get('password') ?? '');
+  if (!email || !password) return { ok: false, message: 'Enter your email and password.' };
+  let next: string;
+  try {
+    const r = (await call<TokenReply>('POST', 'auth/login', { body: { email, password, device_name: 'admin-portal' } })).data;
+    if (r.requires_mfa) {
+      await setPending(r.token);
+      next = '/login/mfa';
+    } else {
+      await setSession(r.token, r.expires_at);
+      const me = (await call<{ data: Me }>('GET', 'auth/me', { token: r.token })).data;
+      next = homePath(me);
+    }
+  } catch (e) {
+    // The API gives one answer for an unknown account and a wrong password; the portal does not add detail.
+    return failure(e);
+  }
+  redirect(next);
+}
+
+export async function verifyMfa(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
+  const pending = await getPendingToken();
+  if (!pending) redirect('/login');
+  const code = text(form, 'code');
+  if (!code) return { ok: false, message: 'Enter the code from your authenticator app.' };
+  let next: string;
+  try {
+    const r = (await call<TokenReply>('POST', 'auth/mfa/verify', { token: pending, body: { code, device_name: 'admin-portal' } })).data;
+    await setSession(r.token, r.expires_at);
+    next = homePath((await call<{ data: Me }>('GET', 'auth/me', { token: r.token })).data);
+  } catch (e) {
+    if (e instanceof ApiError && e.isUnauthorised) {
+      await clearSession();
+      redirect('/login');
+    }
+    return failure(e);
+  }
+  redirect(next);
+}
+
+export async function logout(): Promise<void> {
+  const token = await getToken();
+  if (token) await call('POST', 'auth/logout', { token }).catch(() => undefined);
+  await clearSession();
+  redirect('/login');
+}
+
+// ---------------------------------------------------------------- shared runner
+
+/** Runs one change as the signed-in person. An expired session goes to sign-in; anything else becomes a message on the form. */
+async function run(paths: string[], fn: (token: string) => Promise<ActionResult>): Promise<ActionResult> {
+  const { token } = await requireViewer();
+  let result: ActionResult;
+  let expired = false;
+  try {
+    result = await fn(token);
+  } catch (e) {
+    if (e instanceof ApiError && e.isUnauthorised) expired = true;
+    result = failure(e);
+  }
+  if (expired) {
+    await clearSession();
+    redirect('/login');
+  }
+  if (result.ok) for (const p of paths) revalidatePath(p);
+  return result;
+}
+
+const HOSPITAL = ['/hospital/connection', '/hospital/deployment'];
+const PLATFORM = ['/platform/connections', '/platform/profiles', '/platform/domains', '/platform/deployments'];
+
+// ---------------------------------------------------------------- hospital: domains
+
+const DOMAIN_ACTIONS = ['verify', 'primary', 'suspend', 'reinstate', 'retry'] as const;
+
+export async function addDomain(_p: ActionResult | null, form: FormData): Promise<ActionResult> {
+  return run(HOSPITAL, async (token) => {
+    await call('POST', 'domains', { token, body: { hostname: text(form, 'hostname'), purpose: text(form, 'purpose'), certificate_mode: text(form, 'certificate_mode') || undefined } });
+    return done('Domain added. Follow the DNS instructions, then check it.');
+  });
+}
+
+export async function domainAction(_p: ActionResult | null, form: FormData): Promise<ActionResult> {
+  return run(HOSPITAL, async (token) => {
+    const id = segment(form.get('id'));
+    const action = text(form, 'action');
+    if (action === 'remove') {
+      await call('DELETE', `domains/${id}`, { token });
+      return done('Domain removed.');
+    }
+    if (!(DOMAIN_ACTIONS as readonly string[]).includes(action)) return { ok: false, message: 'Unknown action.' };
+    await call('POST', `domains/${id}/${action}`, { token, body: action === 'suspend' ? { reason: text(form, 'reason') } : undefined });
+    return done(action === 'verify' ? 'Checked. See the status below.' : 'Done.');
+  });
+}
+
+// ---------------------------------------------------------------- hospital: connection
+
+export async function registerWebhook(_p: ActionResult | null, form: FormData): Promise<ActionResult> {
+  return run(HOSPITAL, async (token) => {
+    const r = await call<{ signing_secret: string | null; note: string | null }>('PUT', `integrations/connections/${segment(form.get('id'))}/webhook`, { token, body: { url: text(form, 'url') } });
+    return done('Webhook saved.', r.signing_secret ? { label: 'Webhook signing secret', value: r.signing_secret, note: r.note ?? undefined } : undefined);
+  });
+}
+
+export async function rotateWebhookSecret(_p: ActionResult | null, form: FormData): Promise<ActionResult> {
+  return run(HOSPITAL, async (token) => {
+    const r = await call<{ signing_secret: string; note: string }>('POST', `integrations/connections/${segment(form.get('id'))}/webhook/secret`, { token });
+    return done('New signing secret created.', { label: 'Webhook signing secret', value: r.signing_secret, note: r.note });
+  });
+}
+
+export async function rotateCredential(_p: ActionResult | null, form: FormData): Promise<ActionResult> {
+  return run(HOSPITAL, async (token) => {
+    const r = await call<{ key_id: string; client_secret: string; note: string }>('POST', `integrations/connections/${segment(form.get('id'))}/credentials/rotate`, { token });
+    return done(`New credential ${r.key_id} created.`, { label: 'Client secret', value: r.client_secret, note: r.note });
+  });
+}
+
+export async function retireCredential(_p: ActionResult | null, form: FormData): Promise<ActionResult> {
+  return run(HOSPITAL, async (token) => {
+    await call('POST', `integrations/connections/${segment(form.get('id'))}/credentials/${segment(form.get('key_id'))}/retire`, { token });
+    return done('Credential retired.');
+  });
+}
+
+export async function resolveConflict(_p: ActionResult | null, form: FormData): Promise<ActionResult> {
+  return run(HOSPITAL, async (token) => {
+    await call('POST', `integrations/conflicts/${segment(form.get('id'))}/resolve`, { token, body: { resolution_note: text(form, 'note'), retry: form.get('retry') === '1' } });
+    return done('Marked as resolved.');
+  });
+}
+
+// ---------------------------------------------------------------- platform
+
+export async function createConnection(_p: ActionResult | null, form: FormData): Promise<ActionResult> {
+  return run(PLATFORM, async (token) => {
+    const scopes = form.getAll('scopes').filter((s): s is string => typeof s === 'string');
+    const r = await call<{ client_secret: string | null; note: string; data: { client_id: string } }>('POST', 'platform/integrations/connections', {
+      token,
+      body: { organization_id: text(form, 'organization_id'), transport: text(form, 'transport'), scopes, mtls_required: form.get('mtls_required') === '1' },
+    });
+    return done(`Connection ${r.data.client_id} created.`, r.client_secret ? { label: 'Client secret', value: r.client_secret, note: r.note } : undefined);
+  });
+}
+
+export async function setScopes(_p: ActionResult | null, form: FormData): Promise<ActionResult> {
+  return run(PLATFORM, async (token) => {
+    await call('PUT', `platform/integrations/connections/${segment(form.get('id'))}/scopes`, { token, body: { scopes: form.getAll('scopes').filter((s): s is string => typeof s === 'string') } });
+    return done('Permissions updated.');
+  });
+}
+
+export async function connectionAction(_p: ActionResult | null, form: FormData): Promise<ActionResult> {
+  return run(PLATFORM, async (token) => {
+    const action = text(form, 'action');
+    if (!['suspend', 'reinstate', 'revoke'].includes(action)) return { ok: false, message: 'Unknown action.' };
+    await call('POST', `platform/integrations/connections/${segment(form.get('id'))}/${action}`, { token, body: action === 'suspend' ? { reason: text(form, 'reason') } : undefined });
+    return done(action === 'suspend' ? 'Connection suspended.' : action === 'reinstate' ? 'Connection reinstated.' : 'Connection revoked.');
+  });
+}
+
+export async function reviewProfile(_p: ActionResult | null, form: FormData): Promise<ActionResult> {
+  return run(PLATFORM, async (token) => {
+    const decision = text(form, 'decision');
+    if (!['approve', 'reject', 'suspend'].includes(decision)) return { ok: false, message: 'Unknown decision.' };
+    await call('POST', `platform/provider-profiles/${segment(form.get('id'))}/review`, { token, body: { decision, verified: form.get('verified') === '1', note: text(form, 'note') || undefined } });
+    return done('Decision recorded.');
+  });
+}
+
+export async function platformDomainAction(_p: ActionResult | null, form: FormData): Promise<ActionResult> {
+  return run(PLATFORM, async (token) => {
+    const action = text(form, 'action');
+    if (!['suspend', 'reinstate'].includes(action)) return { ok: false, message: 'Unknown action.' };
+    await call('POST', `platform/domains/${segment(form.get('id'))}/${action}`, { token, body: action === 'suspend' ? { reason: text(form, 'reason') } : undefined });
+    return done(action === 'suspend' ? 'Domain suspended.' : 'Domain reinstated.');
+  });
+}

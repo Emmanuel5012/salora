@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Administration portal (delivery phase 6)
+- New Next.js app `admin-web` (port 3100): sign-in with the second step, then screens by what the account may do. The API token is kept in an httpOnly, SameSite=Strict cookie (Secure in production); every API call is made from the portal's server, never from the browser. One-time secrets (client secret, webhook signing secret) are shown once in the result of the action and never stored by the portal.
+- Hospital: connection health (status, heartbeat age, queue, conflicts), recent events (metadata only, never payloads), credential rotate/retire, webhook register/rotate, conflict resolution, deployment details, domains (add, DNS instructions, check, make primary, suspend, reinstate, remove).
+- Platform: connections (create, permissions, suspend, reinstate, revoke), provider profile review, domains (suspend, reinstate), deployments (read-only).
+- Identifiers that reach an API path are validated; filters from the address bar are checked against known values; API failures are shown in plain words (a server fault never shows its detail); an expired token ends the session.
+- Found and fixed while driving the portal against a real backend: a pending (`next`) credential could not be retired from the page, and hiding the "new credential" form after success would have hidden the one-time secret.
+- **Not done:** booking inbox screen for hospitals, package screens (phase 7), organization switcher, browser end-to-end tests in CI, accessibility audit, deployment of the portal. Platform screens are shown to all platform staff and the API refuses what a role may not do.
+
 ### Outbound connector and two-instance harness (delivery phase 5)
 - `php artisan connector:run [--once]` for a hospital's own deployment: heartbeat, send pending decisions, pull events from the hub's checkpoint, handle each event once (local record of processed ids), acknowledge. It only calls out; the hospital needs no open port. Local tables `connector_state`, `connector_processed_events`, `connector_booking_inbox`, `connector_outbox`.
 - Crash safety: a decision is written to the local outbox in the same transaction as the "processed" record and sent with a stable idempotency key, so a crash at any point repeats nothing and loses nothing.

@@ -1,0 +1,124 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const store = new Map<string, string>();
+const revalidate = vi.fn();
+class Redirect extends Error { constructor(public to: string) { super(`redirect:${to}`); } }
+
+vi.mock('next/headers', () => ({
+  cookies: async () => ({ get: (k: string) => (store.has(k) ? { value: store.get(k) } : undefined), set: (k: string, v: string) => store.set(k, v), delete: (k: string) => store.delete(k) }),
+}));
+vi.mock('next/cache', () => ({ revalidatePath: (p: string) => revalidate(p) }));
+vi.mock('next/navigation', () => ({ redirect: (to: string) => { throw new Redirect(to); } }));
+
+import * as actions from './actions';
+
+const ME = { data: { id: 'u', name: 'A', email: 'a@x.ng', is_platform_staff: false, platform_role: null, mfa_enabled: false, memberships: [{ organization_id: 'o', organization_name: 'H', status: 'active', roles: [], permissions: ['integrations.manage'] }] } };
+const ID = '01HZX3K9T6V8Q2M4N5P7R9S0AB';
+const form = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.set(k, v); return f; };
+
+interface Route { method: string; path: RegExp; status?: number; body: unknown }
+function api(routes: Route[]) {
+  const calls: { method: string; url: string; body: unknown; auth: string | null }[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+    const u = new URL(url);
+    calls.push({ method: init.method ?? 'GET', url: u.pathname.replace('/api/v1', ''), body: init.body ? JSON.parse(init.body as string) : undefined, auth: (init.headers as Record<string, string>).Authorization ?? null });
+    const r = routes.find((x) => x.method === (init.method ?? 'GET') && x.path.test(u.pathname));
+    if (!r) return new Response('{}', { status: 404 });
+    return new Response(JSON.stringify(r.body), { status: r.status ?? 200, headers: { 'Content-Type': 'application/json' } });
+  }));
+  return calls;
+}
+const me: Route = { method: 'GET', path: /auth\/me$/, body: ME };
+const rejects = async (p: Promise<unknown>) => (await p.then(() => null, (e) => e)) as Redirect | null;
+
+beforeEach(() => { store.clear(); revalidate.mockReset(); vi.unstubAllGlobals(); });
+
+describe('sign in', () => {
+  it('keeps the token in a cookie and goes to the first screen', async () => {
+    const calls = api([{ method: 'POST', path: /auth\/login$/, body: { data: { token: 'T1', expires_at: '2030-01-01T00:00:00Z', requires_mfa: false } } }, me]);
+    const r = await rejects(actions.login(null, form({ email: 'a@x.ng', password: 'pw' })));
+    expect(r?.to).toBe('/hospital/connection');
+    expect(store.get('salora_admin')).toBe('T1');
+    expect(calls[0]!.body).toMatchObject({ device_name: 'admin-portal' });
+  });
+  it('holds an MFA-pending token apart from the session', async () => {
+    api([{ method: 'POST', path: /auth\/login$/, body: { data: { token: 'P1', requires_mfa: true } } }]);
+    expect((await rejects(actions.login(null, form({ email: 'a@x.ng', password: 'pw' }))))?.to).toBe('/login/mfa');
+    expect(store.has('salora_admin')).toBe(false);
+    expect(store.get('salora_admin_mfa')).toBe('P1');
+  });
+  it('completes MFA and drops the pending token', async () => {
+    store.set('salora_admin_mfa', 'P1');
+    const calls = api([{ method: 'POST', path: /mfa\/verify$/, body: { data: { token: 'T2', requires_mfa: false } } }, me]);
+    expect((await rejects(actions.verifyMfa(null, form({ code: '123456' }))))?.to).toBe('/hospital/connection');
+    expect(store.get('salora_admin')).toBe('T2');
+    expect(store.has('salora_admin_mfa')).toBe(false);
+    expect(calls[0]!.auth).toBe('Bearer P1');
+  });
+  it('shows the API wording for a wrong password and sets no session', async () => {
+    api([{ method: 'POST', path: /auth\/login$/, status: 401, body: { error: { code: 'invalid_credentials', message: 'The provided credentials are incorrect.' } } }]);
+    const r = await actions.login(null, form({ email: 'a@x.ng', password: 'bad' }));
+    expect(r).toMatchObject({ ok: false, message: 'The provided credentials are incorrect.' });
+    expect(store.size).toBe(0);
+  });
+  it('signs out by revoking the token and clearing the cookie', async () => {
+    store.set('salora_admin', 'T1');
+    const calls = api([{ method: 'POST', path: /auth\/logout$/, body: {} }]);
+    expect((await rejects(actions.logout()))?.to).toBe('/login');
+    expect(calls[0]!.url).toBe('/auth/logout');
+    expect(store.size).toBe(0);
+  });
+});
+
+describe('changes', () => {
+  beforeEach(() => store.set('salora_admin', 'T1'));
+
+  it('shows a new secret once and refreshes the page', async () => {
+    api([me, { method: 'POST', path: /credentials\/rotate$/, status: 201, body: { key_id: 'k2', client_secret: 'sek-123', note: 'Shown once.' } }]);
+    const r = await actions.rotateCredential(null, form({ id: ID }));
+    expect(r.ok).toBe(true);
+    expect(r.secret).toEqual({ label: 'Client secret', value: 'sek-123', note: 'Shown once.' });
+    expect(revalidate).toHaveBeenCalledWith('/hospital/connection');
+  });
+  it('refuses a tampered identifier without calling the API', async () => {
+    const calls = api([me]);
+    const r = await actions.rotateCredential(null, form({ id: '../../auth/logout' }));
+    expect(r.ok).toBe(false);
+    expect(calls.map((c) => c.url)).toEqual(['/auth/me']);
+  });
+  it('refuses an unknown domain action', async () => {
+    const calls = api([me]);
+    expect((await actions.domainAction(null, form({ id: ID, action: 'drop_everything' }))).ok).toBe(false);
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+  });
+  it('sends the reason when suspending and nothing else is changed on failure', async () => {
+    const calls = api([me, { method: 'POST', path: /domains\/.+\/suspend$/, status: 422, body: { error: { code: 'validation_failed', message: 'Give a reason.', details: { reason: ['Too short.'] } } } }]);
+    const r = await actions.domainAction(null, form({ id: ID, action: 'suspend', reason: 'x' }));
+    expect(r).toMatchObject({ ok: false, message: 'Give a reason.', fields: { reason: 'Too short.' } });
+    expect(calls.at(-1)!.body).toEqual({ reason: 'x' });
+    expect(revalidate).not.toHaveBeenCalled();
+  });
+  it('shows a plain message when the API says no', async () => {
+    api([me, { method: 'POST', path: /conflicts\/.+\/resolve$/, status: 403, body: { error: { code: 'forbidden', message: 'This action is unauthorized.' } } }]);
+    expect(await actions.resolveConflict(null, form({ id: ID, note: 'done' }))).toEqual({ ok: false, message: 'You do not have permission to do that.', fields: undefined });
+  });
+  it('ends the session when the API stops accepting the token', async () => {
+    api([me, { method: 'POST', path: /webhook\/secret$/, status: 401, body: { message: 'Unauthenticated.' } }]);
+    expect((await rejects(actions.rotateWebhookSecret(null, form({ id: ID }))))?.to).toBe('/login');
+    expect(store.has('salora_admin')).toBe(false);
+  });
+  it('sends platform scopes as a list and never the secret back to the page twice', async () => {
+    const calls = api([me, { method: 'POST', path: /platform\/integrations\/connections$/, status: 201, body: { data: { client_id: 'c1' }, client_secret: 'S', note: 'once' } }]);
+    const f = form({ organization_id: ID, transport: 'pull_connector' });
+    f.append('scopes', 'events:read'); f.append('scopes', 'bookings:read');
+    const r = await actions.createConnection(null, f);
+    expect(calls.at(-1)!.body).toMatchObject({ scopes: ['events:read', 'bookings:read'], mtls_required: false });
+    expect(r.secret?.value).toBe('S');
+  });
+  it('maps a profile decision to the API words', async () => {
+    const calls = api([me, { method: 'POST', path: /provider-profiles\/.+\/review$/, body: { data: {} } }]);
+    expect((await actions.reviewProfile(null, form({ id: ID, decision: 'approve', verified: '1' }))).ok).toBe(true);
+    expect(calls.at(-1)!.body).toMatchObject({ decision: 'approve', verified: true });
+    expect((await actions.reviewProfile(null, form({ id: ID, decision: 'delete' }))).ok).toBe(false);
+  });
+});

@@ -78,3 +78,14 @@ Not yet deployed anywhere. To deploy: Node 20+, `npm ci && npm run build && npm 
 **Rate limits depend on this being right.** In the API's environment set `TRUSTED_PROXIES` to the address of the website server (so the API reads the visitor address the website forwards). The reverse proxy in front of the website must overwrite, not trust, any `X-Forwarded-For` a visitor sends. If either is missing, every visitor shares one rate-limit allowance and booking requests will be refused after a handful per hour across the whole country. Check this with a test from two different networks before opening the site.
 
 The website stores nothing. Requests it makes to the API carry the phone number only in a POST body. Do not log request bodies at the proxy. Keep `MAIL_*` unrelated: the website sends no email.
+
+## 10. The administration portal (`admin-web`)
+
+Node 20+, `npm ci && npm run build && npm start` (port 3100) behind a reverse proxy with HTTPS. Never expose it on plain http: the sign-in cookie is marked Secure in production.
+
+| Setting | Meaning |
+|---|---|
+| `API_BASE_URL` | The Salora API address including `/api/v1`. Required in production. Server-side only. |
+| `ADMIN_INSECURE_COOKIES` | `1` only to run the production build over plain http on a developer machine. Never in production. |
+
+The portal calls the API from its own server, so the API's `CORS_ALLOWED_ORIGINS` does not need to list it. Not yet deployed anywhere. Put it on an address that is not linked from the public site and restrict it by network where possible.
