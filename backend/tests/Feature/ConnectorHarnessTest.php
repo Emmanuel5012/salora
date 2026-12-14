@@ -342,7 +342,7 @@ class ConnectorHarnessTest extends TestCase
 
         return $env + ['APP_ENV' => 'local', 'APP_DEBUG' => 'false', 'APP_KEY' => (string) config('app.key'), 'APP_URL' => 'http://127.0.0.1', 'CACHE_STORE' => 'file', 'SESSION_DRIVER' => 'file',
             'QUEUE_CONNECTION' => 'sync', 'MAIL_MAILER' => 'log', 'LOG_CHANNEL' => 'single', 'DB_CONNECTION' => 'sqlite', 'DB_URL' => '', 'BCRYPT_ROUNDS' => '4', 'INTEGRATION_REQUIRE_HTTPS' => '0',
-            'SALORA_ENFORCE_HOSTS' => '0', 'MARKETPLACE_BOOKING_RATE_PER_HOUR' => '1000', 'MARKETPLACE_BOOKING_RATE_PER_MINUTE' => '1000', 'EDGE_SHARED_SECRET' => '', 'TRUSTED_PROXIES' => '', 'PHP_CLI_SERVER_WORKERS' => '1'];
+            'SALORA_ENFORCE_HOSTS' => '0', 'MARKETPLACE_BOOKING_RATE_PER_HOUR' => '1000', 'MARKETPLACE_BOOKING_RATE_PER_MINUTE' => '1000', 'MARKETPLACE_LOOKUP_RATE_PER_MINUTE' => '1000', 'EDGE_SHARED_SECRET' => '', 'TRUSTED_PROXIES' => '', 'PHP_CLI_SERVER_WORKERS' => '1'];
     }
 
     private function instanceEnv(string $who): array

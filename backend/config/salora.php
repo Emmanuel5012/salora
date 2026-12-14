@@ -243,6 +243,7 @@ return [
         'request_ttl_days' => 14,
         // Public booking submissions per visitor address. Raise only in a test harness.
         'booking_rate_per_hour' => (int) env('MARKETPLACE_BOOKING_RATE_PER_HOUR', 5),
+        'lookup_rate_per_minute' => (int) env('MARKETPLACE_LOOKUP_RATE_PER_MINUTE', 10),   // status look-ups, cancels and reschedules by reference + phone, per IP
         'booking_rate_per_minute' => (int) env('MARKETPLACE_BOOKING_RATE_PER_MINUTE', 2),
         // Personal details on closed requests are erased after this many days.
         'purge_after_days' => 90,

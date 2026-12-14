@@ -46,6 +46,6 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(240)->by('api|'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
         RateLimiter::for('public', fn (Request $request) => Limit::perMinute(60)->by('public|'.$request->ip()));
         RateLimiter::for('public-booking', fn (Request $request) => [Limit::perHour((int) config('salora.marketplace.booking_rate_per_hour', 5))->by('booking|'.$request->ip()), Limit::perMinute((int) config('salora.marketplace.booking_rate_per_minute', 2))->by('booking-min|'.$request->ip())]);
-        RateLimiter::for('public-lookup', fn (Request $request) => Limit::perMinute(10)->by('lookup|'.$request->ip()));
+        RateLimiter::for('public-lookup', fn (Request $request) => Limit::perMinute((int) config('salora.marketplace.lookup_rate_per_minute', 10))->by('lookup|'.$request->ip()));
     }
 }

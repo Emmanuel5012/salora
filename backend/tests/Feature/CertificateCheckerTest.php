@@ -35,7 +35,11 @@ class CertificateCheckerTest extends TestCase
         $key = openssl_pkey_new($this->ssl(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]));
         $this->assertNotFalse($key, 'OpenSSL could not create a key: '.openssl_error_string());
         $csr = openssl_csr_new(['commonName' => $commonName, 'organizationName' => 'Test CA'], $key, $this->ssl(['digest_alg' => 'sha256']));
-        $cert = openssl_csr_sign($csr, null, $key, $days, $this->ssl());
+        // OpenSSL 3 refuses a negative validity, so an expired certificate is made valid for 0 days and the test waits until it has lapsed.
+        $cert = openssl_csr_sign($csr, null, $key, max(0, $days), $this->ssl());
+        if ($days <= 0) {
+            sleep(2);
+        }
         openssl_x509_export($cert, $certPem);
         openssl_pkey_export($key, $keyPem, null, $this->ssl());
         $dir = sys_get_temp_dir();
