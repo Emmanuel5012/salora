@@ -100,7 +100,7 @@ class PharmacyTest extends TestCase
     private function prescribe(string $enc, array $items, array $extra = []): array
     {
         $rows = array_map(fn ($i) => $i + ['dose' => '1 unit', 'route' => 'oral', 'frequency' => 'twice daily'], $items);
-        $res = $this->as($this->doctor)->postJson("/api/v1/encounters/{$enc}/prescriptions", ['items' => $rows] + $extra)->assertCreated();
+        $res = $this->as($this->doctor)->postJson("/api/v1/encounters/{$enc}/prescriptions", ['items' => $rows] + $extra + ['duplicate_override_reason' => 'Test setup: the same patient is prescribed the same medicine again.'])->assertCreated();
 
         return [$res->json('data.id'), array_column($res->json('data.items'), 'id')];
     }

@@ -6,8 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Modules\Audit\Services\AuditLogger;
 use App\Modules\Clinical\Models\Encounter;
 use App\Modules\Clinical\Models\Prescription;
-use App\Modules\Clinical\Models\Referral;
 use App\Modules\Clinical\Services\ClinicalAccess;
+use App\Modules\Clinical\Services\ClinicalDocuments;
 use App\Modules\Clinical\Services\PrescriptionService;
 use App\Modules\Patients\Models\Patient;
 use App\Support\Tenancy\TenantContext;
@@ -24,28 +24,31 @@ class PrescriptionController extends Controller
         private readonly TenantContext $tenant,
         private readonly ClinicalAccess $access,
         private readonly PrescriptionService $prescriptions,
+        private readonly ClinicalDocuments $documents,
         private readonly AuditLogger $audit,
     ) {}
 
     public function store(Request $request, string $encounterId): JsonResponse
     {
         [$encounter] = $this->access->encounter($request->user(), $encounterId, 'prescriptions.write', true);
-        $data = $request->validate([
-            'items' => ['required', 'array', 'min:1', 'max:20'],
-            'items.*.medication_name' => ['required', 'string', 'max:255'],
-            'items.*.medication_id' => ['nullable', Rule::exists('medications', 'id')->where('organization_id', $this->tenant->id())->where('is_active', true)],
-            'items.*.dose' => ['required', 'string', 'max:100'],
-            'items.*.route' => ['required', Rule::in(self::ROUTES)],
-            'items.*.frequency' => ['required', 'string', 'max:100'],
-            'items.*.duration_days' => ['nullable', 'integer', 'between:1,365'],
-            'items.*.quantity' => ['nullable', 'numeric', 'gt:0', 'max:100000'],
-            'items.*.instructions' => ['nullable', 'string', 'max:500'],
-            'allergy_override_reason' => ['nullable', 'string', 'max:1000'],
-            'dispensing_facility_id' => ['nullable', Rule::exists('facilities', 'id')->where('organization_id', $this->tenant->id())],
-        ]);
-        $prescription = $this->prescriptions->issue($encounter, $data['items'], $request->user(), $data['allergy_override_reason'] ?? null, $data['dispensing_facility_id'] ?? null);
+        $data = $request->validate($this->rules());
+        $prescription = $this->prescriptions->issue($encounter, $data['items'], $request->user(), $data['allergy_override_reason'] ?? null,
+            $data['dispensing_facility_id'] ?? null, $data['duplicate_override_reason'] ?? null);
 
         return response()->json(['data' => $prescription->load('items')], 201);
+    }
+
+    /** Replace a prescription: the original is cancelled and a linked new one issued, atomically. Only the prescriber can do it. */
+    public function revise(Request $request, string $id): JsonResponse
+    {
+        $original = Prescription::query()->findOrFail($id);
+        $this->access->encounter($request->user(), $original->encounter_id, 'prescriptions.write', true);
+        abort_unless($original->prescriber_user_id === $request->user()->id, 403, 'Only the prescriber can revise a prescription.');
+        $data = $request->validate($this->rules() + ['reason' => ['required', 'string', 'min:5', 'max:450']]);
+        $new = $this->prescriptions->revise($original, $data['items'], $request->user(), $data['reason'], $data['allergy_override_reason'] ?? null,
+            $data['dispensing_facility_id'] ?? $original->dispensing_facility_id, $data['duplicate_override_reason'] ?? null);
+
+        return response()->json(['data' => $new->load('items')], 201);
     }
 
     public function show(Request $request, string $id): JsonResponse
@@ -56,6 +59,17 @@ class PrescriptionController extends Controller
             'facility_id' => $encounter->facility_id, 'changes' => ['access' => $mode]]);
 
         return response()->json(['data' => $prescription]);
+    }
+
+    /** The prescription slip as data (number, validity, prescriber, items). Layout and PDF are the client's job. */
+    public function document(Request $request, string $id): JsonResponse
+    {
+        $prescription = Prescription::query()->with('items')->findOrFail($id);
+        [$encounter, $mode] = $this->access->encounter($request->user(), $prescription->encounter_id, 'prescriptions.view');
+        $this->audit->record('prescription.document_viewed', ['entity_type' => 'prescription', 'entity_id' => $prescription->id,
+            'facility_id' => $encounter->facility_id, 'changes' => ['access' => $mode]]);
+
+        return response()->json(['data' => $this->documents->prescription($prescription)]);
     }
 
     public function cancel(Request $request, string $id): JsonResponse
@@ -80,32 +94,22 @@ class PrescriptionController extends Controller
         return response()->json(['data' => $query->get()]);
     }
 
-    // ---- referrals ----
-
-    public function refer(Request $request, string $encounterId): JsonResponse
+    /** @return array<string, mixed> */
+    private function rules(): array
     {
-        [$encounter] = $this->access->encounter($request->user(), $encounterId, 'referrals.manage', true);
-        $data = $request->validate([
-            'to_facility_id' => ['nullable', Rule::exists('facilities', 'id')->where('organization_id', $this->tenant->id())],
-            'to_name' => ['required_without:to_facility_id', 'nullable', 'string', 'max:255'],
-            'specialty' => ['nullable', 'string', 'max:100'],
-            'urgency' => ['sometimes', Rule::in(['routine', 'urgent', 'emergency'])],
-            'reason' => ['required', 'string', 'min:5', 'max:4000'],
-        ]);
-        $referral = Referral::query()->create($data + ['encounter_id' => $encounter->id, 'patient_id' => $encounter->patient_id,
-            'status' => 'issued', 'created_by' => $request->user()->id]);
-
-        return response()->json(['data' => $referral], 201);
-    }
-
-    public function updateReferral(Request $request, string $id): JsonResponse
-    {
-        $referral = Referral::query()->findOrFail($id);
-        $this->access->encounter($request->user(), $referral->encounter_id, 'referrals.manage', true);
-        $status = $request->validate(['status' => ['required', Rule::in(['accepted', 'completed', 'cancelled'])]])['status'];
-        abort_if(in_array($referral->status, ['completed', 'cancelled'], true), 422, 'This referral is closed.');
-        $referral->update(['status' => $status]);
-
-        return response()->json(['data' => $referral]);
+        return [
+            'items' => ['required', 'array', 'min:1', 'max:20'],
+            'items.*.medication_name' => ['required', 'string', 'max:255'],
+            'items.*.medication_id' => ['nullable', Rule::exists('medications', 'id')->where('organization_id', $this->tenant->id())->where('is_active', true)],
+            'items.*.dose' => ['required', 'string', 'max:100'],
+            'items.*.route' => ['required', Rule::in(self::ROUTES)],
+            'items.*.frequency' => ['required', 'string', 'max:100'],
+            'items.*.duration_days' => ['nullable', 'integer', 'between:1,365'],
+            'items.*.quantity' => ['nullable', 'numeric', 'gt:0', 'max:100000'],
+            'items.*.instructions' => ['nullable', 'string', 'max:500'],
+            'allergy_override_reason' => ['nullable', 'string', 'max:1000'],
+            'duplicate_override_reason' => ['nullable', 'string', 'max:1000'],
+            'dispensing_facility_id' => ['nullable', Rule::exists('facilities', 'id')->where('organization_id', $this->tenant->id())],
+        ];
     }
 }

@@ -9,15 +9,16 @@ class Referral extends TenantRecord
 {
     use Auditable;
 
-    protected $fillable = ['encounter_id','patient_id','to_facility_id','to_name','specialty','urgency','reason','status','created_by'];
+    protected $fillable = ['encounter_id','patient_id','to_facility_id','to_name','specialty','urgency','reason','status','created_by',
+        'referral_number','status_reason','outcome','responded_by','responded_at','closed_at'];
 
     protected function casts(): array
     {
-        return ['reason' => 'encrypted'];
+        return ['reason' => 'encrypted', 'outcome' => 'encrypted', 'responded_at' => 'datetime', 'closed_at' => 'datetime'];
     }
 
     protected function auditClear(): ?array
     {
-        return ['to_facility_id','urgency','specialty'];
+        return ['to_facility_id','urgency','specialty','referral_number','status','responded_by','closed_at'];
     }
 }

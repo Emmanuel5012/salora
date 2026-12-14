@@ -108,6 +108,9 @@ class PharmacyService
                 }
                 $rx->forceFill(['status' => 'rejected'])->save();
             } else {
+                if ($rx->isExpired()) {
+                    throw new PharmacyException('prescription_expired', 'This prescription has expired. Ask the prescriber to issue a new one.', 409);
+                }
                 if (PrescriptionItem::query()->where('prescription_id', $rx->id)->whereNull('medication_id')->exists()) {
                     throw new PharmacyException('unmapped_items', 'Link every item to a formulary medication before approving.', 422);
                 }
@@ -155,6 +158,9 @@ class PharmacyService
             $rx = Prescription::query()->whereKey($rx->id)->lockForUpdate()->firstOrFail();
             if ($rx->status !== 'verified') {
                 throw new PharmacyException('not_verified', 'A pharmacist must verify the prescription before it is dispensed.', 409);
+            }
+            if ($rx->isExpired()) {
+                throw new PharmacyException('prescription_expired', 'This prescription has expired. Ask the prescriber to issue a new one.', 409);
             }
             $facilityId = $rx->dispensing_facility_id ?? Encounter::query()->findOrFail($rx->encounter_id)->facility_id;
             if ($location->facility_id !== $facilityId) {

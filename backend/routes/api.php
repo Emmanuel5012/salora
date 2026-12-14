@@ -32,6 +32,7 @@ use App\Http\Controllers\Api\V1\DiagnosisController;
 use App\Http\Controllers\Api\V1\EncounterController;
 use App\Http\Controllers\Api\V1\NursingController;
 use App\Http\Controllers\Api\V1\PrescriptionController;
+use App\Http\Controllers\Api\V1\ReferralController;
 use App\Http\Controllers\Api\V1\VitalSignController;
 use App\Http\Controllers\Api\V1\PatientController;
 use App\Http\Controllers\Api\V1\PatientDocumentController;
@@ -256,8 +257,18 @@ Route::prefix('v1')->group(function () {
                     Route::post('prescriptions/{id}/cancel', [PrescriptionController::class, 'cancel']);
                     Route::get('patients/{id}/prescriptions', [PrescriptionController::class, 'forPatient']);
 
-                    Route::post('encounters/{id}/referrals', [PrescriptionController::class, 'refer']);
-                    Route::patch('referrals/{id}', [PrescriptionController::class, 'updateReferral']);
+                    Route::get('prescriptions/{id}/document', [PrescriptionController::class, 'document']);
+                    Route::post('prescriptions/{id}/revise', [PrescriptionController::class, 'revise']);
+
+                    Route::get('encounters/{id}/diagnoses', [DiagnosisController::class, 'forEncounter']);
+                    Route::get('patients/{id}/diagnoses', [DiagnosisController::class, 'forPatient']);
+
+                    Route::post('encounters/{id}/referrals', [ReferralController::class, 'store']);
+                    Route::get('referrals', [ReferralController::class, 'index']);
+                    Route::get('referrals/{id}', [ReferralController::class, 'show']);
+                    Route::get('referrals/{id}/letter', [ReferralController::class, 'letter']);
+                    Route::patch('referrals/{id}', [ReferralController::class, 'update']);
+                    Route::get('patients/{id}/referrals', [ReferralController::class, 'forPatient']);
 
                     Route::middleware('module:nursing')->group(function () {
                         Route::get('patients/{id}/care-plans', [NursingController::class, 'carePlans']);

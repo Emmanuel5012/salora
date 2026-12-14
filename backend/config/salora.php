@@ -171,6 +171,11 @@ return [
         'max_reschedules' => env('SCHEDULING_MAX_RESCHEDULES') !== null && env('SCHEDULING_MAX_RESCHEDULES') !== '' ? (int) env('SCHEDULING_MAX_RESCHEDULES') : null,
     ],
 
+    // Prescribing policy. A prescription can be verified and dispensed only until valid_until.
+    'prescribing' => [
+        'validity_days' => (int) env('PRESCRIPTION_VALIDITY_DAYS', 30),
+    ],
+
     'lab' => [
         // Results must be verified by someone other than the person who entered them. Policy switch for very small labs.
         'require_second_person' => true,

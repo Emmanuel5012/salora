@@ -365,8 +365,8 @@ class ClinicalTest extends TestCase
         ])->assertCreated()->json('data.id');
 
         $this->as($this->doctor)->patchJson("/api/v1/referrals/{$id}", ['status' => 'accepted'])->assertOk();
-        $this->as($this->doctor)->patchJson("/api/v1/referrals/{$id}", ['status' => 'completed'])->assertOk();
-        $this->as($this->doctor)->patchJson("/api/v1/referrals/{$id}", ['status' => 'cancelled'])->assertStatus(422);
+        $this->as($this->doctor)->patchJson("/api/v1/referrals/{$id}", ['status' => 'completed', 'outcome' => 'Seen; started on treatment'])->assertOk();
+        $this->as($this->doctor)->patchJson("/api/v1/referrals/{$id}", ['status' => 'cancelled', 'reason' => 'Changed my mind'])->assertStatus(422);
         $this->as($this->doctor)->postJson("/api/v1/encounters/{$enc}/referrals", ['reason' => 'No destination'])->assertStatus(422);
     }
 
