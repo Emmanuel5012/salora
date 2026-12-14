@@ -253,6 +253,9 @@ class LabWorkflow
                 throw new LabException('results_already_entered', 'Results exist for this test. Use a correction.', 409);
             }
             $test = LabTest::query()->findOrFail($item->test_id);
+            if ($test->kind === 'microbiology') {
+                throw new LabException('use_microbiology_entry', 'This is a culture and sensitivity test: enter it with the microbiology report.', 409);
+            }
             $sample = LabSample::query()->where('request_id', $request->id)->where('specimen_type', $test->specimen_type)
                 ->whereIn('status', ['received', 'processing'])->first();
             if (! $sample) {
@@ -289,6 +292,7 @@ class LabWorkflow
             if (in_array($request->status, ['collected', 'ordered'], true)) {
                 $request->forceFill(['status' => 'in_progress'])->save();
             }
+            $this->tryAutoVerify($item, $test, $rows, $actor);
 
             return $rows;
         });
@@ -331,18 +335,23 @@ class LabWorkflow
         });
     }
 
-    public function verify(LabRequestItem $item, string $outcome, ?string $comment, User $actor): LabRequestItem
+    public function verify(LabRequestItem $item, string $outcome, ?string $comment, User $actor, bool $deltaReviewed = false): LabRequestItem
     {
-        return DB::transaction(function () use ($item, $outcome, $comment, $actor) {
+        return DB::transaction(function () use ($item, $outcome, $comment, $actor, $deltaReviewed) {
             if ($item->status !== 'resulted') {
                 throw new LabException('invalid_transition', "A {$item->status} test cannot be verified.", 409);
             }
             $current = $this->currentResults($item);
-            if (config('salora.lab.require_second_person', true) && $current->contains(fn ($r) => (int) $r->entered_by === $actor->id)) {
+            $micro = \App\Modules\Laboratory\Models\MicroReport::query()->where('request_item_id', $item->id)->orderByDesc('version')->first();
+            if (config('salora.lab.require_second_person', true) && ($current->contains(fn ($r) => (int) $r->entered_by === $actor->id) || ($micro && (int) $micro->entered_by === $actor->id))) {
                 throw new LabException('second_person_required', 'Results must be verified by someone other than the person who entered them.', 403);
             }
+            if ($outcome === 'approved' && $current->contains(fn ($r) => $r->delta_flag) && ! $deltaReviewed) {
+                throw new LabException('delta_review_required', 'A result changed by more than the laboratory\'s limit since the last verified value. Confirm you have reviewed it (delta_reviewed) before approving.', 409,
+                    ['flagged' => $current->filter(fn ($r) => $r->delta_flag)->map(fn ($r) => ['parameter_id' => $r->parameter_id, 'previous' => $r->delta_previous, 'change_percent' => $r->delta_change_percent])->values()->all()]);
+            }
             LabResultVerification::query()->create(['request_item_id' => $item->id, 'outcome' => $outcome, 'verified_by' => $actor->id,
-                'comment' => $comment, 'verified_at' => now()]);
+                'comment' => $comment, 'verified_at' => now(), 'delta_reviewed' => $deltaReviewed && $current->contains(fn ($r) => $r->delta_flag)]);
             $item->forceFill(['status' => $outcome === 'approved' ? 'verified' : 'pending'])->save();
             $this->audit->record('lab_result.'.($outcome === 'approved' ? 'verified' : 'rejected'), ['entity_type' => 'lab_request_item', 'entity_id' => $item->id,
                 'justification' => $comment]);
@@ -413,7 +422,9 @@ class LabWorkflow
             throw new LabException('invalid_value', "{$parameter->name} must be one of: ".implode(', ', $parameter->options ?? []), 422);
         }
 
+        [$deltaFlag, $deltaPrevious, $deltaPercent] = $numeric === null ? [false, null, null] : $this->deltaCheck($parameter, $patient->id, $item->id, $numeric);
         $result = LabResult::query()->create(['request_item_id' => $item->id, 'parameter_id' => $parameter->id, 'patient_id' => $patient->id, 'value' => $value,
+            'delta_flag' => $deltaFlag, 'delta_previous' => $deltaPrevious, 'delta_change_percent' => $deltaPercent,
             'numeric_value' => $numeric, 'unit' => $parameter->unit, 'flag' => $flag, 'reference_text' => $reference, 'supersedes_id' => $supersedes,
             'correction_reason' => $reason, 'entered_by' => $actor->id, 'entered_at' => now(),
             'comment' => $comment !== null && trim($comment) !== '' ? trim($comment) : null]);
@@ -429,6 +440,52 @@ class LabWorkflow
         }
 
         return $result;
+    }
+
+    /**
+     * Compare a numeric value with the same patient's last VERIFIED value of that parameter (within `salora.lab.delta_window_days`, default 30). The limit is the
+     * laboratory's own, set on the parameter (`delta_percent`); a parameter without one is never flagged.
+     *
+     * @return array{0: bool, 1: ?float, 2: ?float} flagged, previous value, percentage change
+     */
+    private function deltaCheck(LabTestParameter $parameter, string $patientId, string $itemId, float $value): array
+    {
+        if ($parameter->delta_percent === null) {
+            return [false, null, null];
+        }
+        $window = now()->subDays((int) config('salora.lab.delta_window_days', 30));
+        $previous = LabResult::query()->where('patient_id', $patientId)->where('parameter_id', $parameter->id)->where('request_item_id', '!=', $itemId)->whereNotNull('numeric_value')
+            ->where('entered_at', '>=', $window)->whereIn('request_item_id', LabRequestItem::query()->where('status', 'verified')->select('id'))
+            ->whereNotIn('id', LabResult::query()->whereNotNull('supersedes_id')->select('supersedes_id'))->orderByDesc('entered_at')->orderByDesc('id')->first();
+        if (! $previous || (float) $previous->numeric_value === 0.0) {
+            return [false, $previous?->numeric_value, null];
+        }
+        $change = round(($value - (float) $previous->numeric_value) / abs((float) $previous->numeric_value) * 100, 1);
+
+        return [abs($change) > (float) $parameter->delta_percent, (float) $previous->numeric_value, $change];
+    }
+
+    /**
+     * Auto-verification, only where the organization has switched it on (`salora.lab.auto_verification`, off by default) AND the laboratory marked this test
+     * `auto_verify`: every value must sit inside a range the laboratory configured (flag `normal`), none may be delta-flagged, and QC already had to pass to
+     * enter the results. Anything else waits for a second person. The verification is recorded as automatic and audited.
+     */
+    private function tryAutoVerify(LabRequestItem $item, LabTest $test, Collection $rows, User $actor): void
+    {
+        if (! config('salora.lab.auto_verification', false) || ! $test->auto_verify || $test->kind !== 'standard') {
+            return;
+        }
+        if ($rows->isEmpty() || $rows->contains(fn ($r) => $r->flag !== 'normal' || $r->delta_flag)) {
+            return;
+        }
+        LabResultVerification::query()->create(['request_item_id' => $item->id, 'outcome' => 'approved', 'verified_by' => $actor->id, 'comment' => 'Auto-verified: every value is inside the laboratory\'s own range.',
+            'verified_at' => now(), 'auto' => true]);
+        $item->forceFill(['status' => 'verified'])->save();
+        $this->audit->record('lab_result.auto_verified', ['entity_type' => 'lab_request_item', 'entity_id' => $item->id]);
+        $request = LabRequest::query()->findOrFail($item->request_id);
+        if (! LabRequestItem::query()->where('request_id', $request->id)->whereNotIn('status', ['verified', 'cancelled'])->exists() && $request->status !== 'completed') {
+            $request->forceFill(['status' => 'completed'])->save();
+        }
     }
 
     private function event(LabSample $sample, string $event, User $actor, ?string $note = null): void

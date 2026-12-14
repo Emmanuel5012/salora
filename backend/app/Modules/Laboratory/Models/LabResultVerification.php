@@ -10,7 +10,7 @@ class LabResultVerification extends TenantRecord
 
     protected $table = 'lab_result_verifications';
 
-    protected $fillable = ['request_item_id','outcome','verified_by','comment','verified_at'];
+    protected $fillable = ['request_item_id','outcome','verified_by','comment','verified_at','auto','delta_reviewed'];
 
     protected function casts(): array
     {

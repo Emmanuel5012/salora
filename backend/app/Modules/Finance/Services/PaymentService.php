@@ -70,6 +70,12 @@ class PaymentService
         }
     }
 
+    /** A payment funded from a patient deposit. The caller (DepositService) holds the invoice lock inside a transaction and has checked the deposit. */
+    public function applyDeposit(Invoice $invoice, int $amount, string $depositNumber, User $actor): Payment
+    {
+        return $this->apply($invoice, 'deposit', $amount, $depositNumber, null, null, $actor);
+    }
+
     /** Create the payment row and ledger entry. Caller holds the invoice row lock inside a transaction. */
     private function apply(Invoice $invoice, string $method, int $amount, ?string $reference, ?string $idempotencyKey, ?PaymentIntent $intent, ?User $actor): Payment
     {
@@ -236,6 +242,9 @@ class PaymentService
     {
         return DB::transaction(function () use ($paymentId, $amount, $reason, $actor) {
             $payment = Payment::query()->whereKey($paymentId)->lockForUpdate()->firstOrFail();
+            if ($payment->method === 'deposit') {
+                throw new FinanceException('deposit_payment_not_refundable', 'This payment came from a deposit, which is not in the till. Credit the invoice instead.', 409);
+            }
             $open = (int) Refund::query()->where('payment_id', $payment->id)->whereIn('status', ['requested', 'approved'])->sum('amount_minor');
             if ($amount <= 0 || $amount > (int) $payment->amount_minor - $open) {
                 throw new FinanceException('invalid_refund_amount', 'The refund is more than what is left of this payment.', 422, ['refundable_minor' => (int) $payment->amount_minor - $open]);

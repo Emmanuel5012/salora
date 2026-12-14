@@ -193,8 +193,8 @@ class LabRequestController extends Controller
             'tests' => $items->map(function ($item) use ($names) {
                 $v = LabResultVerification::query()->where('request_item_id', $item->id)->where('outcome', 'approved')->orderByDesc('verified_at')->orderByDesc('id')->first();
 
-                return ['test' => $item->test_name, 'verified_by' => $names($v?->verified_by), 'verified_at' => $v?->verified_at?->toIso8601String(),
-                    'results' => $this->lab->currentResults($item)->map(fn ($r) => $this->resultRow($r))->all()];
+                return ['test' => $item->test_name, 'verified_by' => $v?->auto ? 'Automatic verification' : $names($v?->verified_by), 'verified_at' => $v?->verified_at?->toIso8601String(), 'auto_verified' => (bool) $v?->auto,
+                    'results' => $this->lab->currentResults($item)->map(fn ($r) => $this->resultRow($r))->all(), 'microbiology' => $this->microFor($item)];
             })->all(),
             'pending_tests' => $pending,
         ]]);
@@ -260,8 +260,8 @@ class LabRequestController extends Controller
     {
         Gate::authorize('lab-results.verify');
         $item = $this->findItem($itemId);
-        $data = $request->validate(['outcome' => ['required', Rule::in(['approved', 'rejected'])], 'comment' => ['required_if:outcome,rejected', 'nullable', 'string', 'max:500']]);
-        $item = $this->lab->verify($item, $data['outcome'], $data['comment'] ?? null, $request->user());
+        $data = $request->validate(['outcome' => ['required', Rule::in(['approved', 'rejected'])], 'comment' => ['required_if:outcome,rejected', 'nullable', 'string', 'max:500'], 'delta_reviewed' => ['sometimes', 'boolean']]);
+        $item = $this->lab->verify($item, $data['outcome'], $data['comment'] ?? null, $request->user(), (bool) ($data['delta_reviewed'] ?? false));
 
         return response()->json(['data' => ['id' => $item->id, 'status' => $item->status]]);
     }
@@ -375,7 +375,23 @@ class LabRequestController extends Controller
 
         return ['id' => $r->id, 'parameter_id' => $r->parameter_id, 'parameter' => $p?->name, 'value' => $r->value, 'unit' => $r->unit, 'flag' => $r->flag,
             'reference' => $r->reference_text, 'entered_by' => $r->entered_by, 'entered_at' => $r->entered_at, 'supersedes_id' => $r->supersedes_id,
-            'correction_reason' => $r->correction_reason, 'comment' => $r->comment];
+            'correction_reason' => $r->correction_reason, 'comment' => $r->comment,
+            'delta_flag' => (bool) $r->delta_flag, 'delta_previous' => $r->delta_previous, 'delta_change_percent' => $r->delta_change_percent];
+    }
+
+    /** The current culture and sensitivity report of a test, or null for an ordinary test. */
+    private function microFor(LabRequestItem $item): ?array
+    {
+        $r = \App\Modules\Laboratory\Models\MicroReport::query()->where('request_item_id', $item->id)->orderByDesc('version')->first();
+        if (! $r) {
+            return null;
+        }
+        $isolates = \App\Modules\Laboratory\Models\MicroIsolate::query()->where('report_id', $r->id)->orderBy('position')->get();
+        $susc = \App\Modules\Laboratory\Models\MicroSusceptibility::query()->whereIn('isolate_id', $isolates->pluck('id'))->get()->groupBy('isolate_id');
+
+        return ['version' => $r->version, 'growth' => $r->growth, 'gram_stain' => $r->gram_stain, 'comment' => $r->comment,
+            'isolates' => $isolates->map(fn ($i) => ['organism' => $i->organism, 'colony_count' => $i->colony_count,
+                'susceptibilities' => ($susc[$i->id] ?? collect())->map(fn ($s) => ['antibiotic' => $s->antibiotic, 'interpretation' => $s->interpretation, 'mic' => $s->mic, 'zone_mm' => $s->zone_mm])->values()])->values()];
     }
 
     /** @return array<int, string> test ids from the request's tests plus the tests of its panels (active panels only) */

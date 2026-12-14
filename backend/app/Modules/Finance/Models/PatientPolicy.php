@@ -9,7 +9,7 @@ class PatientPolicy extends TenantRecord
 {
     use Auditable;
 
-    protected $fillable = ['patient_id', 'insurer_id', 'plan_name', 'member_number', 'member_number_index', 'coverage_percent', 'valid_from', 'valid_to', 'is_active'];
+    protected $fillable = ['patient_id', 'insurer_id', 'plan_name', 'member_number', 'member_number_index', 'coverage_percent', 'valid_from', 'valid_to', 'is_active', 'annual_deductible_minor', 'copay_fixed_minor'];
 
     protected $hidden = ['member_number_index'];
 

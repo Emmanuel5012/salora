@@ -30,11 +30,17 @@ class LedgerService
 
     public const DISCOUNTS = '4900';
 
+    public const VAT_PAYABLE = '2100';
+
+    public const DEPOSITS = '2200';
+
     private const CHART = [
         '1000' => ['Cash on hand', 'asset'],
         '1010' => ['Bank and gateway clearing', 'asset'],
         '1200' => ['Patient receivables', 'asset'],
         '1210' => ['Insurer and HMO receivables', 'asset'],
+        '2100' => ['VAT payable', 'liability'],
+        '2200' => ['Patient deposits held', 'liability'],
         '4000' => ['Consultation and service revenue', 'revenue'],
         '4100' => ['Laboratory revenue', 'revenue'],
         '4200' => ['Imaging revenue', 'revenue'],
@@ -55,7 +61,7 @@ class LedgerService
 
     public static function cashAccountFor(string $method): string
     {
-        return $method === 'cash' ? self::CASH : self::BANK;
+        return $method === 'cash' ? self::CASH : ($method === 'deposit' ? self::DEPOSITS : self::BANK);
     }
 
     /** @return array<string,string> code => id */

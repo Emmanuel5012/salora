@@ -28,7 +28,7 @@ class BillingService
 
     public static function balance(Invoice $i): int
     {
-        return max(0, (int) $i->total_minor - (int) $i->paid_minor - (int) $i->insurer_minor);
+        return max(0, (int) $i->total_minor - (int) $i->credited_minor - (int) $i->paid_minor - (int) $i->insurer_minor);
     }
 
     /** quantity (decimal string) x unit price, rounded half-up to whole minor units. */
@@ -61,7 +61,8 @@ class BillingService
         return DB::transaction(function () use ($invoiceId, $serviceId, $quantity) {
             $invoice = $this->lockDraft($invoiceId);
             $service = BillableService::query()->where('is_active', true)->findOrFail($serviceId);
-            $this->insertItem($invoice, 'service', $service->id, null, $service->category === 'other' ? 'other' : $service->category, $service->name, $quantity, (int) $service->price_minor);
+            $price = $invoice->price_list_insurer_id ? DB::table('insurer_service_prices')->where('organization_id', $invoice->organization_id)->where('insurer_id', $invoice->price_list_insurer_id)->where('service_id', $service->id)->value('price_minor') : null;
+            $this->insertItem($invoice, 'service', $service->id, null, $service->category === 'other' ? 'other' : $service->category, $service->name, $quantity, (int) ($price ?? $service->price_minor));
 
             return $this->retotal($invoice, true);
         });
@@ -121,6 +122,12 @@ class BillingService
 
             return $this->retotal($invoice, true);
         });
+    }
+
+    /** Recompute an invoice's totals from its lines (used after re-pricing). A discount stays unless it now exceeds the subtotal. */
+    public function recalculate(string $invoiceId): Invoice
+    {
+        return DB::transaction(fn () => $this->retotal(Invoice::query()->whereKey($invoiceId)->lockForUpdate()->firstOrFail(), false));
     }
 
     public function removeItem(string $invoiceId, string $itemId): Invoice
@@ -186,6 +193,9 @@ class BillingService
             foreach ($byCategory as $code => $amount) {
                 $lines[] = [$code, 'credit', $amount];
             }
+            if ($invoice->vat_minor > 0) {
+                $lines[] = [LedgerService::VAT_PAYABLE, 'credit', (int) $invoice->vat_minor];
+            }
             $this->ledger->post('invoice', $invoice->id, "invoice.issue:{$invoice->id}", "Invoice {$invoice->number}", $lines, $invoice->facility_id, $actor);
             $this->audit->record('invoice.issued', ['entity_type' => 'invoice', 'entity_id' => $invoice->id, 'facility_id' => $invoice->facility_id, 'changes' => ['number' => $invoice->number, 'total_minor' => $invoice->total_minor]]);
 
@@ -203,6 +213,9 @@ class BillingService
             if ($invoice->status === 'issued') {
                 if ($invoice->paid_minor > 0) {
                     throw new FinanceException('invoice_has_payments', 'Refund the payments before voiding this invoice.', 409);
+                }
+                if ((int) $invoice->credited_minor > 0) {
+                    throw new FinanceException('invoice_has_credit_notes', 'This invoice has credit notes. Void is not possible; raise further credit notes or refund.', 409);
                 }
                 if ($invoice->insurer_minor > 0 || DB::table('claims')->where('organization_id', $invoice->organization_id)->where('invoice_id', $invoice->id)->whereIn('status', ['submitted', 'adjudicated', 'settled'])->exists()) {
                     throw new FinanceException('invoice_has_claims', 'Cancel or settle the insurance claims before voiding this invoice.', 409);
@@ -260,6 +273,24 @@ class BillingService
         }
     }
 
+    /**
+     * VAT on an invoice: the lines in the configured VAT categories, reduced pro rata by any discount, times the rate. Rate 0 (the default) means no VAT.
+     *
+     * @return array{0: int, 1: int, 2: float} taxable lines before discount, VAT, rate
+     */
+    private function vat(Invoice $invoice, int $subtotal): array
+    {
+        $rate = (float) config('salora.finance.vat_percent', 0);
+        $categories = (array) config('salora.finance.vat_categories', []);
+        if ($rate <= 0 || $categories === [] || $subtotal <= 0) {
+            return [0, 0, 0.0];
+        }
+        $taxable = (int) InvoiceItem::query()->where('invoice_id', $invoice->id)->whereIn('category', $categories)->sum('line_total_minor');
+        $afterDiscount = bcdiv(bcmul((string) $taxable, (string) ($subtotal - (int) $invoice->discount_minor), 6), (string) $subtotal, 6);
+
+        return [$taxable, (int) bcadd(bcdiv(bcmul($afterDiscount, (string) $rate, 6), '100', 6), '0.5', 0), $rate];
+    }
+
     /** $itemsChanged: a discount was agreed for a particular subtotal, so changing the lines voids it (it must be set again and re-approved). */
     private function retotal(Invoice $invoice, bool $itemsChanged = false): Invoice
     {
@@ -269,7 +300,11 @@ class BillingService
             $invoice->discount_reason = null;
         }
         $invoice->subtotal_minor = $subtotal;
-        $invoice->total_minor = $subtotal - (int) $invoice->discount_minor;
+        [$taxable, $vat, $rate] = $this->vat($invoice, $subtotal);
+        $invoice->taxable_minor = $taxable;
+        $invoice->vat_minor = $vat;
+        $invoice->vat_rate_percent = $rate;
+        $invoice->total_minor = $subtotal - (int) $invoice->discount_minor + $vat;
         $invoice->save();
 
         return $invoice->refresh();
@@ -279,6 +314,11 @@ class BillingService
     private function resolveSource(Invoice $invoice, string $type, string $id): array
     {
         $org = $invoice->organization_id;
+        if ($type === 'dispensation_item' && DB::table('dispensation_items as i')->join('dispensations as d', 'd.id', '=', 'i.dispensation_id')->where('i.organization_id', $org)->where('i.id', $id)
+            ->where('d.type', 'otc')->where('d.paid_minor', '>', 0)->exists()) {
+            // A counter sale is paid and in the books when it is made; putting it on an invoice as well would charge the customer, and count the income, twice.
+            throw new FinanceException('already_paid_at_counter', 'This counter sale was paid for at the till. It cannot also be billed on an invoice.', 409);
+        }
         $row = match ($type) {
             'lab_request_item' => DB::table('lab_request_items as i')->join('lab_requests as r', 'r.id', '=', 'i.request_id')
                 ->where('i.organization_id', $org)->where('i.id', $id)->where('r.patient_id', $invoice->patient_id)->where('r.facility_id', $invoice->facility_id)->where('i.status', '<>', 'cancelled')

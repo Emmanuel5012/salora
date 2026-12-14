@@ -21,7 +21,7 @@ $all = [
     'break_glass.use', 'access_grants.manage',
     'subscriptions.view',
     // Patients / scheduling (Phase 2)
-    'patients.view', 'patients.register', 'patients.update', 'patients.merge', 'patients.view_identifiers', 'patients.reverse_death', 'messaging.manage',
+    'patients.view', 'patients.register', 'patients.update', 'patients.merge', 'patients.view_identifiers', 'patients.reverse_death', 'messaging.manage', 'mortuary.manage',
     'patient-history.view', 'patient-history.manage',
     'appointments.view', 'appointments.manage', 'queues.manage',
     // Clinical (Phase 3)
@@ -70,10 +70,10 @@ return [
         'Medical Director' => array_merge($clinicalRead, ['organization.view', 'facilities.view', 'departments.view', 'users.view',
             'audit.view', 'audit.review_break_glass', 'reports.view', 'facilities.access_all', 'patients.reverse_death']),
         'Department Head' => array_merge($clinicalRead, ['facilities.view', 'departments.view', 'users.view', 'reports.view', 'appointments.manage']),
-        'Doctor' => array_merge($clinicalRead, ['clinical-notes.write', 'clinical-notes.sign', 'diagnoses.modify', 'vitals.record',
+        'Doctor' => array_merge($clinicalRead, ['mortuary.manage', 'clinical-notes.write', 'clinical-notes.sign', 'diagnoses.modify', 'vitals.record',
             'prescriptions.write', 'encounters.manage', 'referrals.manage', 'lab-requests.create', 'critical-results.acknowledge', 'imaging-requests.create', 'imaging-results.view', 'patient-history.manage', 'queues.manage', 'break_glass.use', 'facilities.view', 'departments.view',
             'admissions.manage', 'emergency.manage', 'theatre.manage', 'sync.conflicts.resolve']),
-        'Nurse' => ['patients.view', 'prescriptions.view', 'lab-samples.collect', 'critical-results.acknowledge', 'encounters.manage', 'patient-history.view', 'patient-history.manage', 'queues.manage', 'clinical-notes.view', 'vitals.record', 'nursing.manage', 'appointments.view',
+        'Nurse' => ['mortuary.manage', 'patients.view', 'prescriptions.view', 'lab-samples.collect', 'critical-results.acknowledge', 'encounters.manage', 'patient-history.view', 'patient-history.manage', 'queues.manage', 'clinical-notes.view', 'vitals.record', 'nursing.manage', 'appointments.view',
             'lab-results.view', 'break_glass.use', 'facilities.view', 'departments.view', 'admissions.manage', 'emergency.manage', 'theatre.manage', 'sync.conflicts.resolve'],
         'Receptionist' => ['patients.view', 'patients.view_identifiers', 'patients.register', 'patients.update', 'appointments.view', 'appointments.manage', 'sync.conflicts.resolve',
             'queues.manage', 'facilities.view', 'departments.view'],
@@ -196,6 +196,20 @@ return [
     'pharmacy' => [
         'otc_void_window_hours' => (int) env('PHARMACY_OTC_VOID_WINDOW_HOURS', 24),
         'void_requires_other_person' => filter_var(env('PHARMACY_VOID_REQUIRES_OTHER_PERSON', false), FILTER_VALIDATE_BOOLEAN),
+        // A discount above this share of the sale needs a supervisor's confirmation; so does every void when void_requires_supervisor is on.
+        'discount_approval_percent' => (int) env('PHARMACY_DISCOUNT_APPROVAL_PERCENT', 10),
+        'void_requires_supervisor' => filter_var(env('PHARMACY_VOID_REQUIRES_SUPERVISOR', false), FILTER_VALIDATE_BOOLEAN),
+        // With this on, a counter sale can only be rung up while the seller has an open cash shift at that facility.
+        'require_open_shift' => filter_var(env('PHARMACY_REQUIRE_OPEN_SHIFT', false), FILTER_VALIDATE_BOOLEAN),
+        // VAT on counter sales. 0 (the default) means none: medicines are generally VAT-exempt in Nigeria.
+        'vat_percent' => (float) env('PHARMACY_VAT_PERCENT', 0),
+    ],
+
+    // Finance. VAT is OFF (rate 0) unless a rate is set. It applies to lines in the listed categories only (medical services and medicines are generally
+    // exempt in Nigeria, so the default list is empty); it is added on top of the discounted line total and posted to the VAT payable account.
+    'finance' => [
+        'vat_percent' => (float) env('FINANCE_VAT_PERCENT', 0),
+        'vat_categories' => array_values(array_filter(array_map('trim', explode(',', (string) env('FINANCE_VAT_CATEGORIES', ''))))),
     ],
 
     // Insurance claims. A rejected claim can be resubmitted (as a new claim that points back at it) at most this many times down a chain.
@@ -210,6 +224,10 @@ return [
         // 'qc_required' => false disables the requirement (a failed latest QC run always blocks).
         'qc_required' => true,
         'qc_max_age_hours' => 24,
+        // A numeric result is compared with the same patient's last VERIFIED value within this many days when the parameter has a delta limit.
+        'delta_window_days' => (int) env('LAB_DELTA_WINDOW_DAYS', 30),
+        // Auto-verification (no second person) is OFF unless this is switched on, and then applies only to tests the laboratory marked auto_verify. Policy decision for the hospital.
+        'auto_verification' => filter_var(env('LAB_AUTO_VERIFICATION', false), FILTER_VALIDATE_BOOLEAN),
     ],
 
     // Public marketplace. Nigeria only: states are Nigeria's 36 plus the FCT, phones are Nigerian mobile numbers, currency is NGN.

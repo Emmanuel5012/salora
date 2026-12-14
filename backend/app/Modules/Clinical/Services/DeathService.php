@@ -74,6 +74,15 @@ class DeathService
             if (! $record || $patient->status !== 'deceased') {
                 throw new ClinicalException('no_death_record', 'There is no standing death record for this patient.', 404);
             }
+            if (\App\Modules\Clinical\Models\MortuaryCase::query()->where('death_record_id', $record->id)->where('status', 'released')->exists()) {
+                throw new ClinicalException('already_released', 'The body has already been released to the family, so this death record cannot be reversed here.', 409);
+            }
+            \App\Modules\Clinical\Models\DeathCertificate::query()->where('death_record_id', $record->id)->whereNull('voided_at')
+                ->update(['voided_at' => now(), 'voided_by' => $actor->id, 'void_reason' => 'Death record reversed: '.mb_substr($reason, 0, 400), 'active_key' => null]);
+            foreach (\App\Modules\Clinical\Models\MortuaryCase::query()->where('death_record_id', $record->id)->where('status', 'received')->get() as $case) {
+                $case->forceFill(['status' => 'cancelled', 'active_key' => null])->save();
+                \App\Modules\Clinical\Models\MortuaryEvent::query()->create(['case_id' => $case->id, 'event' => 'cancelled', 'note' => 'Death record reversed', 'actor_user_id' => $actor->id, 'occurred_at' => now()]);
+            }
             $record->forceFill(['reversed_at' => now(), 'reversed_by' => $actor->id, 'reversal_reason' => $reason, 'active_key' => null])->save();
             $patient->forceFill(['status' => 'active', 'deceased_at' => null])->save();
             $this->audit->record('patient.death_reversed', ['entity_type' => 'patient', 'entity_id' => $patient->id, 'facility_id' => $record->facility_id, 'justification' => $reason]);

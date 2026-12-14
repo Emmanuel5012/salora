@@ -17,8 +17,11 @@ use App\Http\Controllers\Api\V1\Platform\PlatformMarketplaceController;
 use App\Http\Controllers\Api\V1\PublicMarketplaceController;
 use App\Http\Controllers\Api\V1\EmergencyController;
 use App\Http\Controllers\Api\V1\HrController;
+use App\Http\Controllers\Api\V1\HrExtrasController;
 use App\Http\Controllers\Api\V1\TheatreController;
 use App\Http\Controllers\Api\V1\FinanceController;
+use App\Http\Controllers\Api\V1\FinanceExtrasController;
+use App\Http\Controllers\Api\V1\FluidAssessmentController;
 use App\Http\Controllers\Api\V1\FormularyController;
 use App\Http\Controllers\Api\V1\InsuranceController;
 use App\Http\Controllers\Api\V1\PreAuthorizationController;
@@ -28,8 +31,10 @@ use App\Http\Controllers\Api\V1\InventoryController;
 use App\Http\Controllers\Api\V1\PharmacyController;
 use App\Http\Controllers\Api\V1\ProcurementController;
 use App\Http\Controllers\Api\V1\LabCatalogueController;
+use App\Http\Controllers\Api\V1\LabExtrasController;
 use App\Http\Controllers\Api\V1\LabRequestController;
 use App\Http\Controllers\Api\V1\CommunicationController;
+use App\Http\Controllers\Api\V1\DeathAftercareController;
 use App\Http\Controllers\Api\V1\DeathController;
 use App\Http\Controllers\Api\V1\DiagnosisController;
 use App\Http\Controllers\Api\V1\EncounterController;
@@ -211,6 +216,18 @@ Route::prefix('v1')->group(function () {
                     Route::post('patients/{id}/death', [DeathController::class, 'store']);
                     Route::get('patients/{id}/death', [DeathController::class, 'show']);
                     Route::post('patients/{id}/death/reverse', [DeathController::class, 'reverse']);
+                    Route::post('death-records/{id}/certificate', [DeathAftercareController::class, 'issueCertificate']);
+                    Route::get('death-records/{id}/certificates', [DeathAftercareController::class, 'certificatesForDeath']);
+                    Route::post('death-certificates/{id}/void', [DeathAftercareController::class, 'voidCertificate']);
+                    Route::get('death-certificates/{id}/document', [DeathAftercareController::class, 'certificateDocument']);
+                    Route::post('death-records/{id}/notify-next-of-kin', [DeathAftercareController::class, 'notifyNextOfKin']);
+                    Route::post('death-records/{id}/mortuary', [DeathAftercareController::class, 'receive']);
+                    Route::get('mortuary-cases', [DeathAftercareController::class, 'cases']);
+                    Route::get('mortuary-cases/{id}', [DeathAftercareController::class, 'showCase']);
+                    Route::post('mortuary-cases/{id}/move', [DeathAftercareController::class, 'move']);
+                    Route::post('mortuary-cases/{id}/hold', [DeathAftercareController::class, 'hold']);
+                    Route::post('mortuary-cases/{id}/hold/lift', [DeathAftercareController::class, 'liftHold']);
+                    Route::post('mortuary-cases/{id}/release', [DeathAftercareController::class, 'release']);
                     Route::get('patients/{id}/appointments', [PatientController::class, 'appointments'])->middleware('module:scheduling');
 
                     Route::get('patients/{id}/medical-history', [PatientRecordController::class, 'history']);
@@ -286,6 +303,7 @@ Route::prefix('v1')->group(function () {
 
                     Route::get('prescriptions/{id}/document', [PrescriptionController::class, 'document']);
                     Route::post('prescriptions/{id}/revise', [PrescriptionController::class, 'revise']);
+                    Route::post('prescriptions/{id}/repeat', [PrescriptionController::class, 'repeat']);
 
                     Route::get('encounters/{id}/diagnoses', [DiagnosisController::class, 'forEncounter']);
                     Route::get('patients/{id}/diagnoses', [DiagnosisController::class, 'forPatient']);
@@ -294,10 +312,20 @@ Route::prefix('v1')->group(function () {
                     Route::get('referrals', [ReferralController::class, 'index']);
                     Route::get('referrals/{id}', [ReferralController::class, 'show']);
                     Route::get('referrals/{id}/letter', [ReferralController::class, 'letter']);
+                    Route::post('referrals/{id}/attachments', [ReferralController::class, 'attach']);
+                    Route::get('referrals/{id}/attachments', [ReferralController::class, 'attachments']);
+                    Route::get('referrals/{id}/attachments/{attachmentId}', [ReferralController::class, 'downloadAttachment']);
                     Route::patch('referrals/{id}', [ReferralController::class, 'update']);
                     Route::get('patients/{id}/referrals', [ReferralController::class, 'forPatient']);
 
                     Route::middleware('module:nursing')->group(function () {
+                        Route::post('encounters/{id}/fluid-entries', [FluidAssessmentController::class, 'addFluid']);
+                        Route::get('encounters/{id}/fluid-balance', [FluidAssessmentController::class, 'encounterBalance']);
+                        Route::get('patients/{id}/fluid-balance', [FluidAssessmentController::class, 'patientBalance']);
+                        Route::post('fluid-entries/{id}/entered-in-error', [FluidAssessmentController::class, 'fluidInError']);
+                        Route::post('encounters/{id}/nursing-assessments', [FluidAssessmentController::class, 'addAssessment']);
+                        Route::get('patients/{id}/nursing-assessments', [FluidAssessmentController::class, 'patientAssessments']);
+                        Route::post('nursing-assessments/{id}/entered-in-error', [FluidAssessmentController::class, 'assessmentInError']);
                         Route::get('patients/{id}/care-plans', [NursingController::class, 'carePlans']);
                         Route::post('encounters/{id}/care-plans', [NursingController::class, 'createCarePlan']);
                         Route::post('care-plans/{id}/tasks', [NursingController::class, 'addTask']);
@@ -321,6 +349,20 @@ Route::prefix('v1')->group(function () {
                     Route::patch('lab-tests/{id}', [LabCatalogueController::class, 'updateTest']);
                     Route::post('lab-tests/{id}/parameters', [LabCatalogueController::class, 'addParameter']);
                     Route::post('lab-parameters/{id}/ranges', [LabCatalogueController::class, 'addRange']);
+                    Route::patch('lab-parameters/{id}', [LabCatalogueController::class, 'updateParameter']);
+                    Route::post('lab-request-items/{id}/microbiology', [LabExtrasController::class, 'enterMicrobiology']);
+                    Route::get('lab-request-items/{id}/microbiology', [LabExtrasController::class, 'showMicrobiology']);
+                    Route::post('lab-request-items/{id}/outsource', [LabExtrasController::class, 'outsource']);
+                    Route::get('lab-outsourced', [LabExtrasController::class, 'outsourcedList']);
+                    Route::post('lab-outsourced/{id}/received', [LabExtrasController::class, 'outsourcedReceived']);
+                    Route::post('lab-outsourced/{id}/cancel', [LabExtrasController::class, 'outsourcedCancel']);
+                    Route::get('lab-instruments', [LabExtrasController::class, 'instruments']);
+                    Route::post('lab-instruments', [LabExtrasController::class, 'createInstrument']);
+                    Route::patch('lab-instruments/{id}', [LabExtrasController::class, 'updateInstrument']);
+                    Route::post('lab-instruments/{id}/results', [LabExtrasController::class, 'receiveInstrumentResults']);
+                    Route::get('lab-instrument-results', [LabExtrasController::class, 'instrumentResults']);
+                    Route::post('lab-instrument-results/accept', [LabExtrasController::class, 'acceptInstrumentResults']);
+                    Route::post('lab-instrument-results/{id}/reject', [LabExtrasController::class, 'rejectInstrumentResult']);
 
                     Route::get('lab-requests', [LabRequestController::class, 'index']);
                     Route::post('lab-requests', [LabRequestController::class, 'store']);
@@ -419,6 +461,11 @@ Route::prefix('v1')->group(function () {
                     Route::get('pharmacy/sales/{id}', [PharmacyController::class, 'sale']);
                     Route::get('pharmacy/sales/{id}/receipt', [PharmacyController::class, 'saleReceipt']);
                     Route::post('pharmacy/sales/{id}/void', [PharmacyController::class, 'voidSale']);
+                    Route::post('pharmacy/sales/{id}/return', [PharmacyController::class, 'returnGoods']);
+                    Route::post('pharmacy/shifts', [PharmacyController::class, 'openShift']);
+                    Route::get('pharmacy/shifts', [PharmacyController::class, 'shiftList']);
+                    Route::get('pharmacy/shifts/current', [PharmacyController::class, 'currentShift']);
+                    Route::post('pharmacy/shifts/{id}/close', [PharmacyController::class, 'closeShift']);
                     Route::get('pharmacy/dispensations', [PharmacyController::class, 'dispensations']);
                 });
 
@@ -435,6 +482,14 @@ Route::prefix('v1')->group(function () {
                     Route::delete('invoices/{id}/items/{itemId}', [FinanceController::class, 'removeItem']);
                     Route::put('invoices/{id}/discount', [FinanceController::class, 'discount']);
                     Route::post('invoices/{id}/issue', [FinanceController::class, 'issue']);
+                    Route::put('invoices/{id}/price-list', [FinanceExtrasController::class, 'setInvoicePriceList']);
+                    Route::post('invoices/{id}/credit-notes', [FinanceExtrasController::class, 'issueCreditNote']);
+                    Route::get('invoices/{id}/credit-notes', [FinanceExtrasController::class, 'creditNotes']);
+                    Route::get('credit-notes/{id}', [FinanceExtrasController::class, 'showCreditNote']);
+                    Route::post('deposits', [FinanceExtrasController::class, 'receiveDeposit']);
+                    Route::get('deposits', [FinanceExtrasController::class, 'deposits']);
+                    Route::post('deposits/{id}/apply', [FinanceExtrasController::class, 'applyDeposit']);
+                    Route::post('deposits/{id}/refund', [FinanceExtrasController::class, 'refundDeposit']);
                     Route::post('invoices/{id}/void', [FinanceController::class, 'void']);
                     Route::post('invoices/{id}/payments', [FinanceController::class, 'pay']);
                     Route::post('invoices/{id}/payment-intents', [FinanceController::class, 'createIntent']);
@@ -464,6 +519,11 @@ Route::prefix('v1')->group(function () {
                         Route::get('patient-policies/{id}', [InsuranceController::class, 'showPolicy']);
                         Route::patch('patient-policies/{id}', [InsuranceController::class, 'updatePolicy']);
                         Route::get('claims/aging', [InsuranceController::class, 'aging']);
+                        Route::get('claims/export', [FinanceExtrasController::class, 'submissionExport']);
+                        Route::post('claims/remittance/preview', [FinanceExtrasController::class, 'remittancePreview']);
+                        Route::post('claims/remittance/apply', [FinanceExtrasController::class, 'remittanceApply']);
+                        Route::get('insurers/{id}/prices', [FinanceExtrasController::class, 'insurerPrices']);
+                        Route::put('insurers/{id}/prices', [FinanceExtrasController::class, 'setInsurerPrices']);
                         Route::get('claims', [InsuranceController::class, 'claims']);
                         Route::post('claims', [InsuranceController::class, 'createClaim']);
                         Route::get('claims/{id}', [InsuranceController::class, 'showClaim']);
@@ -563,6 +623,25 @@ Route::prefix('v1')->group(function () {
 
                 // ---- Phase 7d: human resources (module: hr). The "my/..." routes are self-service for any staff member. ----
                 Route::middleware('module:hr')->group(function () {
+                    Route::get('hr/public-holidays', [HrExtrasController::class, 'holidays']);
+                    Route::post('hr/public-holidays', [HrExtrasController::class, 'addHoliday']);
+                    Route::delete('hr/public-holidays/{id}', [HrExtrasController::class, 'removeHoliday']);
+                    Route::put('hr/staff/{membershipId}/leave-entitlements', [HrExtrasController::class, 'setEntitlements']);
+                    Route::get('hr/staff/{membershipId}/leave-balance', [HrExtrasController::class, 'staffBalance']);
+                    Route::get('hr/training-courses', [HrExtrasController::class, 'courses']);
+                    Route::post('hr/training-courses', [HrExtrasController::class, 'createCourse']);
+                    Route::patch('hr/training-courses/{id}', [HrExtrasController::class, 'updateCourse']);
+                    Route::post('hr/staff/{membershipId}/training', [HrExtrasController::class, 'recordTraining']);
+                    Route::get('hr/staff/{membershipId}/training', [HrExtrasController::class, 'staffTraining']);
+                    Route::get('hr/training/compliance', [HrExtrasController::class, 'compliance']);
+                    Route::post('hr/staff/{membershipId}/appraisals', [HrExtrasController::class, 'createAppraisal']);
+                    Route::patch('hr/appraisals/{id}', [HrExtrasController::class, 'updateAppraisal']);
+                    Route::post('hr/appraisals/{id}/submit', [HrExtrasController::class, 'submitAppraisal']);
+                    Route::get('hr/appraisals', [HrExtrasController::class, 'appraisals']);
+                    Route::get('my/leave/balance', [HrExtrasController::class, 'myBalance']);
+                    Route::get('my/training', [HrExtrasController::class, 'myTraining']);
+                    Route::get('my/appraisals', [HrExtrasController::class, 'myAppraisals']);
+                    Route::post('my/appraisals/{id}/acknowledge', [HrExtrasController::class, 'acknowledgeAppraisal']);
                     Route::get('hr/staff', [HrController::class, 'staff']);
                     Route::put('hr/staff/{membershipId}/profile', [HrController::class, 'upsertProfile']);
                     Route::get('hr/shifts', [HrController::class, 'shifts']);

@@ -41,9 +41,9 @@ class InsuranceService
      * @param  ?string  $preAuthId  a pre-authorization to draw this claim on (required when the insurer demands one)
      * @param  ?Claim  $resubmits  the rejected claim this one tries again
      */
-    public function createClaim(string $invoiceId, string $policyId, int $amount, User $actor, ?string $preAuthId = null, ?Claim $resubmits = null, ?string $note = null): Claim
+    public function createClaim(string $invoiceId, string $policyId, int $amount, User $actor, ?string $preAuthId = null, ?Claim $resubmits = null, ?string $note = null, ?array $lines = null): Claim
     {
-        return DB::transaction(function () use ($invoiceId, $policyId, $amount, $actor, $preAuthId, $resubmits, $note) {
+        return DB::transaction(function () use ($invoiceId, $policyId, $amount, $actor, $preAuthId, $resubmits, $note, $lines) {
             $invoice = Invoice::query()->whereKey($invoiceId)->lockForUpdate()->firstOrFail();
             if ($invoice->status !== 'issued') {
                 throw new FinanceException('invoice_not_claimable', 'Only an issued invoice can be claimed.', 409);
@@ -60,12 +60,19 @@ class InsuranceService
             if (! $this->policyIsValid($policy)) {
                 throw new FinanceException('policy_not_valid', 'The policy is inactive or outside its validity dates.', 422);
             }
+            $lineRows = $lines !== null ? $this->claimLines($invoice, $lines) : null;
+            if ($lineRows !== null) {
+                $amount = (int) array_sum(array_column($lineRows, 'claimed_minor'));
+            }
+            // What the patient carries first: the policy's yearly deductible and a fixed co-payment. Only the rest is shared at the cover percentage.
+            [$deductibleTotal, $copayTotal, $deductibleNew, $copayNew] = $this->patientShare($invoice, $policy);
             // Cover limit counts what is already with insurers (open claims included), so two claims cannot exceed the policy share.
             $open = (int) Claim::query()->where('invoice_id', $invoice->id)->whereIn('status', ['draft', 'submitted', 'adjudicated', 'settled'])
                 ->selectRaw('coalesce(sum(case when approved_minor is null then claimed_minor else approved_minor end),0) as t')->value('t');
-            $coverCap = intdiv((int) $invoice->total_minor * (int) $policy->coverage_percent, 100);
+            $chargeable = max(0, (int) $invoice->total_minor - (int) $invoice->credited_minor);
+            $coverCap = intdiv(max(0, $chargeable - $deductibleTotal - $copayTotal) * (int) $policy->coverage_percent, 100);
             if ($amount <= 0 || $amount + $open > $coverCap) {
-                throw new FinanceException('exceeds_cover', 'The claim is more than this policy covers for the invoice.', 422, ['claimable_minor' => max(0, $coverCap - $open)]);
+                throw new FinanceException('exceeds_cover', 'The claim is more than this policy covers for the invoice.', 422, ['claimable_minor' => max(0, $coverCap - $open), 'deductible_minor' => $deductibleTotal, 'copay_minor' => $copayTotal]);
             }
             if ($amount > BillingService::balance($invoice)) {
                 throw new FinanceException('exceeds_balance', 'The claim is more than the outstanding balance.', 422, ['balance_minor' => BillingService::balance($invoice)]);
@@ -82,9 +89,13 @@ class InsuranceService
             }
             $claim = new Claim(['facility_id' => $invoice->facility_id, 'invoice_id' => $invoice->id, 'patient_id' => $invoice->patient_id, 'policy_id' => $policy->id, 'insurer_id' => $policy->insurer_id,
                 'pre_authorization_id' => $preAuth?->id, 'resubmission_of' => $resubmits?->id, 'resubmission_note' => $note, 'resubmission_count' => $resubmits ? (int) $resubmits->resubmission_count + 1 : 0,
-                'number' => 'CLM-'.str_pad((string) $this->numbers->next($this->tenant->requireId(), 'claim'), 6, '0', STR_PAD_LEFT), 'claimed_minor' => $amount, 'created_by' => $actor->id]);
+                'number' => 'CLM-'.str_pad((string) $this->numbers->next($this->tenant->requireId(), 'claim'), 6, '0', STR_PAD_LEFT), 'claimed_minor' => $amount, 'created_by' => $actor->id,
+                'deductible_applied_minor' => $deductibleNew, 'copay_applied_minor' => $copayNew]);
             $claim->status = 'draft';
             $claim->save();
+            foreach ($lineRows ?? [] as $row) {
+                DB::table('claim_lines')->insert($row + ['id' => (string) \Illuminate\Support\Str::ulid(), 'organization_id' => $claim->organization_id, 'claim_id' => $claim->id]);
+            }
             $this->audit->record('claim.created', ['entity_type' => 'claim', 'entity_id' => $claim->id, 'facility_id' => $claim->facility_id, 'changes' => ['claimed_minor' => $amount]]);
 
             return $claim->refresh();
@@ -120,12 +131,23 @@ class InsuranceService
     }
 
     /** Record the payer's decision. The unapproved part goes back to the patient's balance. */
-    public function adjudicate(string $claimId, int $approved, ?string $authorizationCode, ?string $rejectionReason, User $actor): Claim
+    public function adjudicate(string $claimId, ?int $approved, ?string $authorizationCode, ?string $rejectionReason, User $actor, ?array $lineDecisions = null): Claim
     {
-        return DB::transaction(function () use ($claimId, $approved, $authorizationCode, $rejectionReason, $actor) {
+        return DB::transaction(function () use ($claimId, $approved, $authorizationCode, $rejectionReason, $actor, $lineDecisions) {
             [$claim, $invoice] = $this->lockClaimAndInvoice($claimId);
             if ($claim->status !== 'submitted') {
                 throw new FinanceException('claim_not_submitted', 'Only a submitted claim can be adjudicated.', 409);
+            }
+            $claimLines = DB::table('claim_lines')->where('organization_id', $claim->organization_id)->where('claim_id', $claim->id)->get();
+            if ($claimLines->isNotEmpty()) {
+                if ($lineDecisions === null) {
+                    throw new FinanceException('line_decisions_required', 'This claim is made of lines: give the insurer\'s decision for each one.', 422, ['lines' => $claimLines->pluck('invoice_item_id')->all()]);
+                }
+                [$approved, $rejectionReason] = $this->applyLineDecisions($claimLines, $lineDecisions);
+            } elseif ($lineDecisions !== null) {
+                throw new FinanceException('not_a_lines_claim', 'This claim has no lines.', 422);
+            } elseif ($approved === null) {
+                throw new FinanceException('invalid_approved_amount', 'Give the approved amount.');
             }
             if ($approved < 0 || $approved > (int) $claim->claimed_minor) {
                 throw new FinanceException('invalid_approved_amount', 'The approved amount must be between zero and the claimed amount.');
@@ -151,6 +173,93 @@ class InsuranceService
 
             return $claim->refresh();
         });
+    }
+
+    /**
+     * Per-line decisions: every line must be answered, an approval cannot exceed what was claimed for the line, and a line not fully approved needs a reason.
+     *
+     * @param  \Illuminate\Support\Collection  $claimLines
+     * @return array{0: int, 1: ?string} the total approved and the reasons, joined
+     */
+    private function applyLineDecisions($claimLines, array $decisions): array
+    {
+        $byItem = collect($decisions)->keyBy('invoice_item_id');
+        if ($byItem->count() !== count($decisions) || $byItem->keys()->diff($claimLines->pluck('invoice_item_id'))->isNotEmpty() || $claimLines->pluck('invoice_item_id')->diff($byItem->keys())->isNotEmpty()) {
+            throw new FinanceException('line_decisions_mismatch', 'Give exactly one decision for every line of the claim.', 422);
+        }
+        $approved = 0;
+        $reasons = [];
+        foreach ($claimLines as $line) {
+            $d = $byItem[$line->invoice_item_id];
+            $a = (int) $d['approved_minor'];
+            if ($a < 0 || $a > (int) $line->claimed_minor) {
+                throw new FinanceException('invalid_approved_amount', "'{$line->description}': the approved amount must be between zero and the amount claimed.", 422);
+            }
+            $reason = isset($d['rejection_reason']) ? trim((string) $d['rejection_reason']) : '';
+            if ($a < (int) $line->claimed_minor && $reason === '') {
+                throw new FinanceException('rejection_reason_required', "Say why '{$line->description}' was not fully approved.", 422);
+            }
+            DB::table('claim_lines')->where('id', $line->id)->update(['approved_minor' => $a, 'rejection_reason' => $a < (int) $line->claimed_minor ? mb_substr($reason, 0, 300) : null]);
+            $approved += $a;
+            if ($a < (int) $line->claimed_minor) {
+                $reasons[] = "{$line->description}: {$reason}";
+            }
+        }
+
+        return [$approved, $reasons === [] ? null : mb_substr(implode(' | ', $reasons), 0, 500)];
+    }
+
+    /**
+     * The deductible and fixed co-payment the patient carries on this invoice, and how much of each this claim newly accounts for. The deductible is the
+     * policy's yearly amount less what claims on OTHER invoices in the same calendar year already used; once an invoice has claims its figures are fixed.
+     *
+     * @return array{0: int, 1: int, 2: int, 3: int} deductible, co-pay (whole invoice), deductible new, co-pay new
+     */
+    private function patientShare(Invoice $invoice, PatientPolicy $policy): array
+    {
+        $chargeable = max(0, (int) $invoice->total_minor - (int) $invoice->credited_minor);
+        $mine = Claim::query()->where('invoice_id', $invoice->id)->where('policy_id', $policy->id)->whereNotIn('status', ['cancelled', 'rejected']);
+        if ((clone $mine)->exists()) {
+            $d = (int) (clone $mine)->sum('deductible_applied_minor');
+            $c = (int) (clone $mine)->sum('copay_applied_minor');
+
+            return [$d, $c, 0, 0];
+        }
+        $used = (int) Claim::query()->where('policy_id', $policy->id)->where('invoice_id', '!=', $invoice->id)->whereNotIn('status', ['cancelled', 'rejected'])->whereYear('created_at', now()->year)->sum('deductible_applied_minor');
+        $deductible = min(max(0, (int) $policy->annual_deductible_minor - $used), $chargeable);
+        $copay = min((int) $policy->copay_fixed_minor, max(0, $chargeable - $deductible));
+
+        return [$deductible, $copay, $deductible, $copay];
+    }
+
+    /**
+     * Lines of a claim: invoice items, each with the amount claimed for it (at most the line total), none already claimed on a live claim.
+     *
+     * @param  array<int, array{invoice_item_id: string, amount_minor: int}>  $lines
+     * @return array<int, array{invoice_item_id: string, description: string, claimed_minor: int}>
+     */
+    private function claimLines(Invoice $invoice, array $lines): array
+    {
+        $out = [];
+        $seen = [];
+        foreach ($lines as $l) {
+            $item = \App\Modules\Finance\Models\InvoiceItem::query()->where('invoice_id', $invoice->id)->find($l['invoice_item_id'] ?? '') ?? throw new FinanceException('item_not_found', 'That line is not on this invoice.', 404);
+            if (isset($seen[$item->id])) {
+                throw new FinanceException('duplicate_line', 'A line can appear once in a claim.', 422);
+            }
+            $seen[$item->id] = true;
+            $a = (int) ($l['amount_minor'] ?? 0);
+            if ($a < 1 || $a > (int) $item->line_total_minor) {
+                throw new FinanceException('invalid_line_amount', "'{$item->description}': the amount must be between 1 and the line total.", 422, ['line_total_minor' => (int) $item->line_total_minor]);
+            }
+            $taken = DB::table('claim_lines as cl')->join('claims as c', 'c.id', '=', 'cl.claim_id')->where('cl.organization_id', $invoice->organization_id)->where('cl.invoice_item_id', $item->id)->whereNotIn('c.status', ['cancelled', 'rejected'])->exists();
+            if ($taken) {
+                throw new FinanceException('line_already_claimed', "'{$item->description}' is already on another claim.", 409);
+            }
+            $out[] = ['invoice_item_id' => $item->id, 'description' => mb_substr($item->description, 0, 255), 'claimed_minor' => $a];
+        }
+
+        return $out;
     }
 
     /** The insurer paid (all or part). Repeating the same payer reference is refused, so a re-keyed remittance cannot double-count. */
@@ -217,7 +326,12 @@ class InsuranceService
             if ((int) $parent->resubmission_count >= $max) {
                 throw new FinanceException('resubmission_limit', "A claim can be resubmitted at most {$max} times.", 409);
             }
-            $new = $this->createClaim($parent->invoice_id, $parent->policy_id, $amount ?? (int) $parent->claimed_minor, $actor, $preAuthId ?? $parent->pre_authorization_id, $parent, $note);
+            $parentLines = DB::table('claim_lines')->where('organization_id', $parent->organization_id)->where('claim_id', $parent->id)->get(['invoice_item_id', 'claimed_minor']);
+            if ($parentLines->isNotEmpty() && $amount !== null) {
+                throw new FinanceException('lines_claim_amount_fixed', 'This claim is made of lines; the amount follows the lines and cannot be overridden.', 422);
+            }
+            $new = $this->createClaim($parent->invoice_id, $parent->policy_id, $amount ?? (int) $parent->claimed_minor, $actor, $preAuthId ?? $parent->pre_authorization_id, $parent, $note,
+                $parentLines->isEmpty() ? null : $parentLines->map(fn ($l) => ['invoice_item_id' => $l->invoice_item_id, 'amount_minor' => (int) $l->claimed_minor])->all());
             $parent->resubmitted_as = $new->id;
             $parent->save();
             $this->audit->record('claim.resubmitted', ['entity_type' => 'claim', 'entity_id' => $parent->id, 'facility_id' => $parent->facility_id, 'justification' => $note, 'changes' => ['new_claim_id' => $new->id]]);

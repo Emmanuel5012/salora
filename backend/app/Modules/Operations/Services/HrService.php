@@ -59,12 +59,81 @@ class HrService
             if (LeaveRequest::query()->where('membership_id', $membershipId)->whereIn('status', ['requested', 'approved'])->where('starts_on', '<=', $d['ends_on'])->where('ends_on', '>=', $d['starts_on'])->exists()) {
                 throw new OperationsException('leave_overlap', 'You already have leave requested or approved in that period.', 409);
             }
+            $this->assertWithinEntitlement($membershipId, $d['type'], \Illuminate\Support\Carbon::parse($d['starts_on']), \Illuminate\Support\Carbon::parse($d['ends_on']));
             $l = new LeaveRequest(['membership_id' => $membershipId, 'type' => $d['type'], 'starts_on' => $d['starts_on'], 'ends_on' => $d['ends_on'], 'reason' => $d['reason'] ?? null]);
             $l->status = 'requested';
             $l->save();
 
             return $l->refresh();
         });
+    }
+
+    /** Monday to Friday, less the hospital's public holidays, between two dates (both included). */
+    public function workingDays(\Illuminate\Support\Carbon $from, \Illuminate\Support\Carbon $to): int
+    {
+        if ($to->lt($from)) {
+            return 0;
+        }
+        $holidays = DB::table('public_holidays')->where('organization_id', $this->tenant->requireId())->whereBetween('holiday_date', [$from->toDateString(), $to->toDateString()])->pluck('holiday_date')
+            ->map(fn ($d) => substr((string) $d, 0, 10))->all();
+        $n = 0;
+        for ($d = $from->copy()->startOfDay(); $d->lte($to); $d->addDay()) {
+            if (! $d->isWeekend() && ! in_array($d->toDateString(), $holidays, true)) {
+                $n++;
+            }
+        }
+
+        return $n;
+    }
+
+    /** Working days of a leave period that fall inside one calendar year. */
+    private function daysInYear(\Illuminate\Support\Carbon $from, \Illuminate\Support\Carbon $to, int $year): int
+    {
+        $start = $from->copy()->max(\Illuminate\Support\Carbon::create($year, 1, 1));
+        $end = $to->copy()->min(\Illuminate\Support\Carbon::create($year, 12, 31));
+
+        return $this->workingDays($start, $end);
+    }
+
+    /**
+     * Refuse a request that would take the person over their yearly allowance for that leave type. Only types with an entitlement row are capped; leave
+     * spanning New Year is counted year by year. Requested and approved leave both count, so two pending requests cannot together exceed the allowance.
+     */
+    private function assertWithinEntitlement(string $membershipId, string $type, \Illuminate\Support\Carbon $from, \Illuminate\Support\Carbon $to, ?string $exceptLeaveId = null): void
+    {
+        for ($year = $from->year; $year <= $to->year; $year++) {
+            $allowed = DB::table('leave_entitlements')->where('organization_id', $this->tenant->requireId())->where('membership_id', $membershipId)->where('year', $year)->where('type', $type)->value('days_allowed');
+            if ($allowed === null) {
+                continue;
+            }
+            $used = 0;
+            LeaveRequest::query()->where('membership_id', $membershipId)->where('type', $type)->whereIn('status', ['requested', 'approved'])->when($exceptLeaveId, fn ($q) => $q->where('id', '!=', $exceptLeaveId))
+                ->where('starts_on', '<=', "{$year}-12-31")->where('ends_on', '>=', "{$year}-01-01")->get()->each(function ($l) use (&$used, $year) {
+                    $used += $this->daysInYear($l->starts_on->copy(), $l->ends_on->copy(), $year);
+                });
+            $asking = $this->daysInYear($from, $to, $year);
+            if ($used + $asking > (float) $allowed) {
+                throw new OperationsException('insufficient_balance', "That would use {$asking} working day(s) of {$type} leave in {$year}, but only ".max(0, (float) $allowed - $used).' of '.(float) $allowed.' remain.', 409,
+                    ['year' => $year, 'allowed' => (float) $allowed, 'used_or_pending' => $used, 'requested' => $asking]);
+            }
+        }
+    }
+
+    /** @return array<string, array{allowed: float, approved: float, pending: float, remaining: float}> per leave type that has an allowance for the year */
+    public function leaveBalance(string $membershipId, int $year): array
+    {
+        $out = [];
+        foreach (DB::table('leave_entitlements')->where('organization_id', $this->tenant->requireId())->where('membership_id', $membershipId)->where('year', $year)->get() as $e) {
+            $sum = ['approved' => 0, 'requested' => 0];
+            LeaveRequest::query()->where('membership_id', $membershipId)->where('type', $e->type)->whereIn('status', ['requested', 'approved'])
+                ->where('starts_on', '<=', "{$year}-12-31")->where('ends_on', '>=', "{$year}-01-01")->get()
+                ->each(function ($l) use (&$sum, $year) {
+                    $sum[$l->status] += $this->daysInYear($l->starts_on->copy(), $l->ends_on->copy(), $year);
+                });
+            $out[$e->type] = ['allowed' => (float) $e->days_allowed, 'approved' => (float) $sum['approved'], 'pending' => (float) $sum['requested'], 'remaining' => (float) $e->days_allowed - $sum['approved'] - $sum['requested']];
+        }
+
+        return $out;
     }
 
     /** @return array{0: LeaveRequest, 1: int} the request and how many planned shifts now clash with approved leave */

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Death follow-ups, nursing and HR, prescribing and referrals, laboratory, finance, counter sales
+- **Death:** medical certificate of cause of death (data, not a registration), mortuary chain of custody with coroner holds and release rules, next-of-kin contact request (never says why). New permission `mortuary.manage`.
+- **Nursing:** fluid balance charts and Braden/Morse/GCS/pain assessments. **HR:** public holidays, leave allowances and balances (working days), training with compliance, appraisals.
+- **Prescribing:** repeat prescriptions, controlled-medicine rules, drug-class allergy matching, contraindicated-interaction check at prescribing. **Referrals:** patient consent (or recorded override), attachments, patient notice. **Behaviour change:** a referral without consent or an override reason is refused.
+- **Laboratory:** delta checks, opt-in auto-verification (off by default), culture and sensitivity, outsourced tests, analyser result staging.
+- **Finance:** VAT (off by default), credit notes, patient deposits, per-payer price lists, deductible and fixed co-pay, claims by line with per-line decisions, remittance import and submission export. **Behaviour change:** invoice balance is now total less credits, payments and insurer share.
+- **Counter sales:** posted to the ledger (reversed on void/return), discounts with supervisor approval, optional VAT, partial returns, cash shifts. **Behaviour change:** a paid counter sale can no longer be put on an invoice (it would be charged and counted twice).
+- Migrations `2026_02_16` to `2026_02_22`. **Existing databases must re-run the seeder** for `mortuary.manage` and the new chart accounts are created on first use.
+- **Not done:** automatic refund payout through a payment provider (the gateway adapter has no refund call), electronic transmission to insurers or HMOs, real analyser protocols (HL7/ASTM) and instrument connections, civil death registration, drug interaction content (the organization loads its own), per-line VAT rates, VAT on counter-sale returns beyond proportional shares, a hospital-wide cash-office (multi-till) reconciliation.
+
 ### Wards, theatre, emergency, notifications and reports
 - **Bed-day billing:** wards have a daily rate; each calendar day of a stay is recorded once (admission day in, discharge day out, minimum one day) at the rate of the ward the patient was in; the days are put on a draft invoice with `POST /admissions/{id}/bed-days/bill`. New schedule `admissions:accrue-bed-days` (daily 00:15).
 - **Ward rounds** and **ward handover** (SBAR per admitted patient, omissions flagged, acknowledged by the incoming nurse).

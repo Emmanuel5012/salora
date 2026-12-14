@@ -204,3 +204,11 @@ erDiagram
 ```
 
 Conventions that carry over: ULID primary keys; `organization_id` with composite foreign keys wherever a row belongs to a tenant; append-only tables (`integration_delivery_logs`, `booking_request_history`) protected by the same database trigger used elsewhere, and `integration_events` allowed to change only status, attempts and acknowledgement fields; secrets stored as hashes or encrypted, never in logs. `provider_public_profiles` and `provider_service_publications` are **central** data (the published public copy) and are read by the public API without any tenant context, exactly as the existing `marketplace_*` tables are.
+
+## Later additions
+- **Death follow-ups:** `death_certificates` (causes encrypted, one standing per death via `active_key`), `mortuary_cases` (one live case per death) and append-only `mortuary_events`.
+- **Nursing and HR:** `fluid_entries`, `nursing_assessments` (answers stored with the score); `public_holidays`, `leave_entitlements`, `training_courses`, `training_records`, `appraisals` (text encrypted).
+- **Prescribing and referrals:** `prescriptions.repeats_allowed/repeats_remaining/repeat_*` (a prescription is repeated once: unique `repeat_of_id`); `referrals.consent_basis`, `consent_override_reason` (encrypted); `referral_attachments`.
+- **Laboratory:** `lab_test_parameters.delta_percent`, `lab_results.delta_*`, `lab_tests.kind/auto_verify`, `lab_result_verifications.auto/delta_reviewed`; append-only `micro_reports`, `micro_isolates`, `micro_susceptibilities`; `lab_outsourced`; `lab_instruments`, `lab_instrument_results` (staging).
+- **Finance:** `invoices.credited_minor/taxable_minor/vat_minor/vat_rate_percent/price_list_insurer_id`; `credit_notes`, `credit_note_lines`; `patient_deposits`, `deposit_applications`; `insurer_service_prices`; `patient_policies.annual_deductible_minor/copay_fixed_minor`; `claims.deductible_applied_minor/copay_applied_minor`; `claim_lines`. Chart accounts 2100 VAT payable and 2200 Patient deposits held.
+- **Counter sales:** `dispensations.gross_minor/discount_*/vat_minor/approved_by/shift_id`; `cash_shifts` (one open per person per facility); append-only `dispensation_returns` and `dispensation_return_lines`; `dispensation_voids.shift_id/approved_by`.

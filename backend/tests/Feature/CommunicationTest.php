@@ -51,6 +51,7 @@ class CommunicationTest extends TestCase
         $this->scientist = $this->member($this->org, 'Laboratory Scientist', [$this->f1->id]);
         $this->scientist2 = $this->member($this->org, 'Laboratory Scientist', [$this->f1->id]);
         $this->patient = $this->makePatient($this->org, $this->f1);
+        $this->inTenant($this->org, fn () => $this->patient->consents()->create(["type" => "data_sharing", "granted" => true, "granted_at" => now()]));   // referrals need the patient's consent to share
     }
 
     private function as($user)

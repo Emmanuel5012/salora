@@ -14,6 +14,9 @@ use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
+use App\Modules\Clinical\Models\ReferralAttachment;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Illuminate\Validation\Rule;
 
 /**
@@ -38,7 +41,7 @@ class ReferralController extends Controller
             'to_name' => ['required_without:to_facility_id', 'nullable', 'string', 'max:255'],
             'specialty' => ['nullable', 'string', 'max:100'],
             'urgency' => ['sometimes', Rule::in(['routine', 'urgent', 'emergency'])],
-            'reason' => ['required', 'string', 'min:5', 'max:4000'],
+            'reason' => ['required', 'string', 'min:5', 'max:4000'], 'consent_override_reason' => ['nullable', 'string', 'max:1000'],
         ]);
 
         return response()->json(['data' => $this->referrals->issue($encounter, $data, $request->user())], 201);
@@ -107,6 +110,44 @@ class ReferralController extends Controller
         return response()->json(['data' => $this->referrals->transition($referral, $data['status'], $request->user(), $data['reason'] ?? null, $data['outcome'] ?? null)]);
     }
 
+    // ---- attachments
+
+    private const MIME_TO_EXT = ['application/pdf' => 'pdf', 'image/jpeg' => 'jpg', 'image/png' => 'png'];
+
+    /** The sending side attaches a report, image or letter (PDF, JPEG or PNG, up to 10 MB) while the referral is open. */
+    public function attach(Request $request, string $id): JsonResponse
+    {
+        $referral = $this->party($request, $id, write: true);
+        abort_unless($this->referrals->sides($referral, $request->user())['sender'], 403, 'Only the referring side can attach documents.');
+        abort_unless(in_array($referral->status, ['issued', 'accepted'], true), 409, 'This referral is closed.');
+        $request->validate(['file' => ['required', 'file', 'max:10240', 'mimetypes:application/pdf,image/jpeg,image/png']]);
+        $file = $request->file('file');
+        $ext = self::MIME_TO_EXT[$file->getMimeType()] ?? abort(422, 'Unsupported file type.');   // the extension comes from the sniffed type, never the client's file name
+        abort_if(ReferralAttachment::query()->where('referral_id', $referral->id)->count() >= 10, 422, 'A referral can carry at most 10 documents.');
+        $path = Storage::disk('local')->putFileAs("referrals/{$referral->organization_id}/{$referral->id}", $file, (string) \Illuminate\Support\Str::ulid().'.'.$ext);
+        $att = ReferralAttachment::query()->create(['referral_id' => $referral->id, 'original_name' => mb_substr(basename($file->getClientOriginalName()), 0, 200), 'mime' => $file->getMimeType(),
+            'size_bytes' => $file->getSize(), 'sha256' => hash_file('sha256', $file->getRealPath()), 'storage_path' => $path, 'uploaded_by' => $request->user()->id]);
+        $this->audit->record('referral.attachment_added', ['entity_type' => 'referral', 'entity_id' => $referral->id, 'facility_id' => $this->facilityOf($referral), 'changes' => ['mime' => $att->mime, 'size_bytes' => $att->size_bytes]]);
+
+        return response()->json(['data' => $att], 201);
+    }
+
+    public function attachments(Request $request, string $id): JsonResponse
+    {
+        $referral = $this->party($request, $id);
+
+        return response()->json(['data' => ReferralAttachment::query()->where('referral_id', $referral->id)->orderBy('created_at')->get()]);
+    }
+
+    public function downloadAttachment(Request $request, string $id, string $attachmentId): StreamedResponse
+    {
+        $referral = $this->party($request, $id);
+        $att = ReferralAttachment::query()->where('referral_id', $referral->id)->findOrFail($attachmentId);
+        $this->audit->record('referral.attachment_downloaded', ['entity_type' => 'referral', 'entity_id' => $referral->id, 'facility_id' => $this->facilityOf($referral)]);
+
+        return Storage::disk('local')->download($att->storage_path, preg_replace('/[^A-Za-z0-9._ -]/', '_', $att->original_name), ['Content-Type' => $att->mime, 'X-Content-Type-Options' => 'nosniff']);
+    }
+
     /** The referral, if this user is on the sending or receiving side of it; otherwise 404 (its existence is not revealed). */
     private function party(Request $request, string $id, bool $write = false): Referral
     {
@@ -115,6 +156,9 @@ class ReferralController extends Controller
         $referral = Referral::query()->findOrFail($id);
         $sides = $this->referrals->sides($referral, $request->user());
         abort_unless($sides['sender'] || ($sides['receiver'] && Gate::allows('referrals.manage')), 404);
+        if (! $sides['sender'] && ! $this->referrals->receiverMayRead($referral)) {
+            abort(403, 'The patient has withdrawn consent to share this referral.');
+        }
 
         return $referral;
     }

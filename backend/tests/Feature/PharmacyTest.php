@@ -100,7 +100,7 @@ class PharmacyTest extends TestCase
     private function prescribe(string $enc, array $items, array $extra = []): array
     {
         $rows = array_map(fn ($i) => $i + ['dose' => '1 unit', 'route' => 'oral', 'frequency' => 'twice daily'], $items);
-        $res = $this->as($this->doctor)->postJson("/api/v1/encounters/{$enc}/prescriptions", ['items' => $rows] + $extra + ['duplicate_override_reason' => 'Test setup: the same patient is prescribed the same medicine again.'])->assertCreated();
+        $res = $this->as($this->doctor)->postJson("/api/v1/encounters/{$enc}/prescriptions", ['items' => $rows] + $extra + ['duplicate_override_reason' => 'Test setup: the same patient is prescribed the same medicine again.', 'interaction_override_reason' => 'Test setup: the pharmacist screens interactions at verification.'])->assertCreated();
 
         return [$res->json('data.id'), array_column($res->json('data.items'), 'id')];
     }
@@ -350,7 +350,7 @@ class PharmacyTest extends TestCase
     public function test_controlled_medicines_need_a_valid_second_person(): void
     {
         $this->stock($this->morphine, 20);
-        [$rx, $items] = $this->prescribe($this->encounter(), [['medication_name' => 'Morphine', 'medication_id' => $this->morphine, 'quantity' => 4]]);
+        [$rx, $items] = $this->prescribe($this->encounter(), [['medication_name' => 'Morphine', 'medication_id' => $this->morphine, 'quantity' => 4, 'duration_days' => 4]]);
         $this->verify($rx)->assertOk();
         $line = ['prescription_item_id' => $items[0], 'quantity' => 2];
         $mid = fn ($user) => $this->membershipId($this->org, $user);
@@ -375,7 +375,7 @@ class PharmacyTest extends TestCase
         $this->stock($this->morphine, 20);
         [$rx, $items] = $this->prescribe($this->encounter(), [
             ['medication_name' => 'Paracetamol 500mg', 'medication_id' => $this->paracetamol, 'quantity' => 10],
-            ['medication_name' => 'Morphine', 'medication_id' => $this->morphine, 'quantity' => 4],
+            ['medication_name' => 'Morphine', 'medication_id' => $this->morphine, 'quantity' => 4, 'duration_days' => 4],
             ['medication_name' => 'Free text cough syrup', 'quantity' => 1],
         ]);
 
@@ -517,7 +517,7 @@ class PharmacyTest extends TestCase
     public function test_guessing_a_colleagues_password_as_witness_is_throttled(): void
     {
         $this->stock($this->morphine, 20);
-        [$rx, $items] = $this->prescribe($this->encounter(), [['medication_name' => 'Morphine', 'medication_id' => $this->morphine, 'quantity' => 4]]);
+        [$rx, $items] = $this->prescribe($this->encounter(), [['medication_name' => 'Morphine', 'medication_id' => $this->morphine, 'quantity' => 4, 'duration_days' => 4]]);
         $this->verify($rx)->assertOk();
         $line = ['prescription_item_id' => $items[0], 'quantity' => 1, 'witness_membership_id' => $this->membershipId($this->org, $this->pharmacist2)];
 
@@ -544,7 +544,7 @@ class PharmacyTest extends TestCase
 
     public function test_a_pharmacist_cannot_substitute_a_medicine_the_prescriber_chose(): void
     {
-        [$rx, $items] = $this->prescribe($this->encounter(), [['medication_name' => 'Morphine', 'medication_id' => $this->morphine, 'quantity' => 2]]);
+        [$rx, $items] = $this->prescribe($this->encounter(), [['medication_name' => 'Morphine', 'medication_id' => $this->morphine, 'quantity' => 2, 'duration_days' => 2]]);
 
         $this->verify($rx, ['mappings' => [['prescription_item_id' => $items[0], 'medication_id' => $this->paracetamol]]])->assertStatus(422)->assertJsonPath('error.code', 'substitution_not_allowed');
         $this->assertSame($this->morphine, DB::table('prescription_items')->where('id', $items[0])->value('medication_id'));

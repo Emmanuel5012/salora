@@ -117,7 +117,7 @@ class LabCatalogueController extends Controller
             'code' => ['required', 'string', 'max:30', 'alpha_dash'], 'name' => ['required', 'string', 'max:255'],
             'specimen_type' => ['required', Rule::in(self::SPECIMENS)], 'container' => ['nullable', 'string', 'max:60'],
             'collection_instructions' => ['nullable', 'string', 'max:2000'], 'turnaround_hours' => ['nullable', 'integer', 'between:1,2000'],
-            'price_minor' => ['nullable', 'integer', 'min:0'],
+            'price_minor' => ['nullable', 'integer', 'min:0'], 'kind' => ['sometimes', Rule::in(['standard', 'microbiology'])],
         ]);
         abort_if(LabTest::query()->where('code', $data['code'])->exists(), 422, 'That test code already exists.');
 
@@ -131,7 +131,7 @@ class LabCatalogueController extends Controller
         $test->update($request->validate([
             'name' => ['sometimes', 'string', 'max:255'], 'container' => ['nullable', 'string', 'max:60'], 'is_active' => ['sometimes', 'boolean'],
             'collection_instructions' => ['nullable', 'string', 'max:2000'], 'turnaround_hours' => ['nullable', 'integer', 'between:1,2000'],
-            'price_minor' => ['nullable', 'integer', 'min:0'],
+            'price_minor' => ['nullable', 'integer', 'min:0'], 'auto_verify' => ['sometimes', 'boolean'],
         ]));
 
         return response()->json(['data' => $test]);
@@ -144,11 +144,22 @@ class LabCatalogueController extends Controller
         $data = $request->validate([
             'code' => ['required', 'string', 'max:30', 'alpha_dash'], 'name' => ['required', 'string', 'max:255'], 'unit' => ['nullable', 'string', 'max:30'],
             'result_type' => ['sometimes', Rule::in(['numeric', 'text', 'option'])], 'options' => ['required_if:result_type,option', 'nullable', 'array', 'min:1'],
-            'options.*' => ['string', 'max:100'], 'sort_order' => ['sometimes', 'integer', 'min:0'],
+            'options.*' => ['string', 'max:100'], 'sort_order' => ['sometimes', 'integer', 'min:0'], 'delta_percent' => ['nullable', 'numeric', 'between:0.1,1000'],
         ]);
         abort_if(LabTestParameter::query()->where('test_id', $test->id)->where('code', $data['code'])->exists(), 422, 'That parameter code already exists on this test.');
 
         return response()->json(['data' => LabTestParameter::query()->create($data + ['test_id' => $test->id])], 201);
+    }
+
+    /** Set a parameter's delta limit (percent change against the patient's last verified value that is flagged for review) or its unit. */
+    public function updateParameter(Request $request, string $id): JsonResponse
+    {
+        Gate::authorize('lab-tests.manage');
+        $p = LabTestParameter::query()->findOrFail($id);
+        abort_unless($p->result_type === 'numeric' || ! $request->has('delta_percent'), 422, 'A delta limit applies to numeric parameters.');
+        $p->update($request->validate(['delta_percent' => ['nullable', 'numeric', 'between:0.1,1000'], 'unit' => ['nullable', 'string', 'max:30']]));
+
+        return response()->json(['data' => $p->refresh()]);
     }
 
     /** Ranges are authored by the laboratory. The system ships none. */

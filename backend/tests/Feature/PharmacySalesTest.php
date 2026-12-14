@@ -304,7 +304,9 @@ class PharmacySalesTest extends TestCase
         $id = $this->sell(null, ['patient_id' => $this->patient->id])->json('data.id');
         $item = DB::table('dispensation_items')->where('dispensation_id', $id)->value('id');
         $inv = $this->as($this->accountant)->postJson('/api/v1/invoices', ['facility_id' => $this->f1->id, 'patient_id' => $this->patient->id])->assertCreated()->json('data.id');
-        $this->as($this->accountant)->postJson("/api/v1/invoices/{$inv}/items", ['type' => 'dispensation_item', 'source_id' => $item])->assertCreated();
+        // (A counter sale cannot be billed through the API any more, because it was paid at the till; this is a sale billed before that rule existed.)
+        DB::table('invoice_items')->insert(['id' => (string) \Illuminate\Support\Str::ulid(), 'organization_id' => $this->org->id, 'invoice_id' => $inv, 'source_type' => 'dispensation_item', 'source_id' => $item,
+            'source_key' => 'dispensation_item:'.$item, 'category' => 'pharmacy', 'description' => 'Ibuprofen', 'quantity' => 4, 'unit_price_minor' => 15000, 'line_total_minor' => 60000, 'created_at' => now()]);
 
         $this->void($id)->assertStatus(409)->assertJsonPath('error.code', 'already_billed');
         $this->assertSame(36.0, $this->onShelf($this->ibuprofen));

@@ -144,9 +144,15 @@ class FinanceTest extends TestCase
 
     private function dispensedItem($patient = null): string
     {
-        $id = $this->as($this->pharmacist)->postJson('/api/v1/pharmacy/sales', ['location_id' => $this->shelf, 'payment_method' => 'cash', 'patient_id' => ($patient ?? $this->patient)->id, 'items' => [['medication_id' => $this->ibuprofen, 'quantity' => 2]]])->assertCreated()->json('data.id');
+        // A hospital supply on a prescription (a counter sale is paid at the till and is not billed on an invoice).
+        $patient ??= $this->patient;
+        $enc = $this->as($this->doctor)->postJson('/api/v1/encounters', ['patient_id' => $patient->id, 'facility_id' => $this->f1->id])->assertCreated()->json('data.id');
+        $rx = $this->as($this->doctor)->postJson("/api/v1/encounters/{$enc}/prescriptions", ['items' => [['medication_name' => 'Ibuprofen', 'medication_id' => $this->ibuprofen, 'dose' => '400 mg', 'route' => 'oral',
+            'frequency' => 'daily', 'quantity' => 2, 'duration_days' => 1]], 'duplicate_override_reason' => 'Test setup: the same medicine prescribed again for the same patient.'])->assertCreated()->json('data');
+        $this->as($this->pharmacist)->postJson("/api/v1/pharmacy/prescriptions/{$rx['id']}/verify", ['outcome' => 'approved'])->assertOk();
+        $this->as($this->pharmacist)->postJson("/api/v1/pharmacy/prescriptions/{$rx['id']}/dispense", ['location_id' => $this->shelf, 'items' => [['prescription_item_id' => $rx['items'][0]['id'], 'quantity' => 2]]])->assertCreated();
 
-        return DB::table('dispensation_items')->where('dispensation_id', $id)->value('id');
+        return DB::table('dispensation_items')->where('prescription_item_id', $rx['items'][0]['id'])->value('id');
     }
 
     // ------------------------------------------------------------ invoices and the ledger

@@ -15,12 +15,12 @@ class FinanceReportService
         $buckets = ['0-30' => 0, '31-60' => 0, '61-90' => 0, '90+' => 0];
         $count = 0;
         DB::table('invoices')->where('organization_id', $this->tenant->requireId())->where('status', 'issued')
-            ->whereRaw('total_minor - paid_minor - insurer_minor > 0')
+            ->whereRaw('total_minor - credited_minor - paid_minor - insurer_minor > 0')
             ->when($facilityIds !== null, fn ($q) => $q->whereIn('facility_id', $facilityIds))
             ->orderBy('id')->each(function ($i) use (&$buckets, &$count) {
                 $age = (int) now()->diffInDays($i->issued_at ? \Carbon\Carbon::parse($i->issued_at) : now(), true);
                 $key = $age <= 30 ? '0-30' : ($age <= 60 ? '31-60' : ($age <= 90 ? '61-90' : '90+'));
-                $buckets[$key] += (int) $i->total_minor - (int) $i->paid_minor - (int) $i->insurer_minor;
+                $buckets[$key] += (int) $i->total_minor - (int) $i->credited_minor - (int) $i->paid_minor - (int) $i->insurer_minor;
                 $count++;
             });
 
@@ -45,7 +45,7 @@ class FinanceReportService
     public function reconcile(): array
     {
         $org = $this->tenant->requireId();
-        $invoiceBalances = (int) DB::table('invoices')->where('organization_id', $org)->where('status', 'issued')->selectRaw('coalesce(sum(total_minor - paid_minor - insurer_minor),0) as t')->value('t');
+        $invoiceBalances = (int) DB::table('invoices')->where('organization_id', $org)->where('status', 'issued')->selectRaw('coalesce(sum(total_minor - credited_minor - paid_minor - insurer_minor),0) as t')->value('t');
         $claimsOwed = (int) DB::table('claims')->where('organization_id', $org)->whereIn('status', ['submitted', 'adjudicated', 'settled', 'rejected'])
             ->selectRaw('coalesce(sum(case when status = \'submitted\' then claimed_minor else approved_minor - settled_minor end),0) as t')->value('t');
         $ar = $this->ledger->balance(LedgerService::RECEIVABLE_PATIENTS);

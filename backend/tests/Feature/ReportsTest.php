@@ -54,6 +54,7 @@ class ReportsTest extends TestCase
         $this->cashier = $this->member($this->org, 'Cashier', [$this->f1->id]);
         $this->patient = $this->makePatient($this->org, $this->f1);
         $this->patient2 = $this->makePatient($this->org, $this->f1);
+        $this->inTenant($this->org, fn () => $this->patient->consents()->create(["type" => "data_sharing", "granted" => true, "granted_at" => now()]));
         $ward = $this->as($admin)->postJson('/api/v1/wards', ['facility_id' => $this->f1->id, 'name' => 'Medical', 'type' => 'general'])->json('data.id');
         $this->bed = $this->as($admin)->postJson("/api/v1/wards/{$ward}/beds", ['labels' => ['B1', 'B2', 'B3', 'B4']])->json('data.0.id');
     }

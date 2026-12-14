@@ -80,6 +80,7 @@ class InsuranceController extends Controller
             'insurer_id' => ['required', Rule::exists('insurers', 'id')->where('organization_id', $org)->where('is_active', true)],
             'plan_name' => ['nullable', 'string', 'max:255'], 'member_number' => ['required', 'string', 'min:3', 'max:60'],
             'coverage_percent' => ['required', 'integer', 'min:1', 'max:100'], 'valid_from' => ['nullable', 'date'], 'valid_to' => ['nullable', 'date', 'after_or_equal:valid_from'],
+            'annual_deductible_minor' => ['sometimes', 'integer', 'min:0', 'max:100000000000'], 'copay_fixed_minor' => ['sometimes', 'integer', 'min:0', 'max:100000000000'],
         ]);
         $data['member_number_index'] = BlindIndex::make($data['member_number']);
         if (PatientPolicy::query()->where('patient_id', $data['patient_id'])->where('insurer_id', $data['insurer_id'])->where('member_number_index', $data['member_number_index'])->exists()) {
@@ -98,7 +99,7 @@ class InsuranceController extends Controller
     {
         Gate::authorize('insurance.manage');
         $policy = PatientPolicy::query()->findOrFail($id);
-        $input = $request->validate(['coverage_percent' => ['sometimes', 'integer', 'min:1', 'max:100'], 'valid_from' => ['nullable', 'date'], 'valid_to' => ['nullable', 'date'], 'is_active' => ['sometimes', 'boolean'], 'plan_name' => ['nullable', 'string', 'max:255']]);
+        $input = $request->validate(['coverage_percent' => ['sometimes', 'integer', 'min:1', 'max:100'], 'valid_from' => ['nullable', 'date'], 'valid_to' => ['nullable', 'date'], 'is_active' => ['sometimes', 'boolean'], 'annual_deductible_minor' => ['sometimes', 'integer', 'min:0', 'max:100000000000'], 'copay_fixed_minor' => ['sometimes', 'integer', 'min:0', 'max:100000000000'], 'plan_name' => ['nullable', 'string', 'max:255']]);
         $from = \array_key_exists('valid_from', $input) ? $input['valid_from'] : $policy->valid_from?->format('Y-m-d');
         $to = \array_key_exists('valid_to', $input) ? $input['valid_to'] : $policy->valid_to?->format('Y-m-d');
         if ($from && $to && $to < $from) {
@@ -142,13 +143,17 @@ class InsuranceController extends Controller
         $data = $request->validate([
             'invoice_id' => ['required', Rule::exists('invoices', 'id')->where('organization_id', $org)],
             'policy_id' => ['required', Rule::exists('patient_policies', 'id')->where('organization_id', $org)],
-            'amount_minor' => ['required', 'integer', 'min:1', 'max:100000000000'],
+            'amount_minor' => ['required_without:lines', 'nullable', 'integer', 'min:1', 'max:100000000000'],
+            'lines' => ['sometimes', 'array', 'min:1', 'max:100'], 'lines.*.invoice_item_id' => ['required', 'string', 'size:26'], 'lines.*.amount_minor' => ['required', 'integer', 'min:1', 'max:100000000000'],
             'pre_authorization_id' => ['nullable', Rule::exists('pre_authorizations', 'id')->where('organization_id', $org)],
         ]);
+        if (isset($data['lines']) && isset($data['amount_minor']) && (int) $data['amount_minor'] !== (int) array_sum(array_column($data['lines'], 'amount_minor'))) {
+            return response()->json(['error' => ['code' => 'amount_mismatch', 'message' => 'The amount must equal the sum of the lines (leave it out to use the sum).']], 422);
+        }
         $invoice = Invoice::query()->findOrFail($data['invoice_id']);
         abort_unless($this->tenant->membership()->canAccessFacility($invoice->facility_id), 404);
 
-        return response()->json(['data' => $this->insurance->createClaim($invoice->id, $data['policy_id'], $data['amount_minor'], $request->user(), $data['pre_authorization_id'] ?? null)], 201);
+        return response()->json(['data' => $this->insurance->createClaim($invoice->id, $data['policy_id'], (int) ($data['amount_minor'] ?? 0), $request->user(), $data['pre_authorization_id'] ?? null, null, null, $data['lines'] ?? null)], 201);
     }
 
     public function submitClaim(Request $request, string $id): JsonResponse
@@ -161,9 +166,10 @@ class InsuranceController extends Controller
     public function adjudicateClaim(Request $request, string $id): JsonResponse
     {
         Gate::authorize('insurance.manage');
-        $data = $request->validate(['approved_minor' => ['required', 'integer', 'min:0', 'max:100000000000'], 'authorization_code' => ['nullable', 'string', 'max:60'], 'rejection_reason' => ['nullable', 'string', 'max:500']]);
+        $data = $request->validate(['approved_minor' => ['required_without:lines', 'nullable', 'integer', 'min:0', 'max:100000000000'], 'authorization_code' => ['nullable', 'string', 'max:60'], 'rejection_reason' => ['nullable', 'string', 'max:500'],
+            'lines' => ['sometimes', 'array', 'min:1', 'max:100'], 'lines.*.invoice_item_id' => ['required', 'string', 'size:26'], 'lines.*.approved_minor' => ['required', 'integer', 'min:0', 'max:100000000000'], 'lines.*.rejection_reason' => ['nullable', 'string', 'max:300']]);
 
-        return response()->json(['data' => $this->insurance->adjudicate($this->claimOr404($id)->id, $data['approved_minor'], $data['authorization_code'] ?? null, $data['rejection_reason'] ?? null, $request->user())]);
+        return response()->json(['data' => $this->insurance->adjudicate($this->claimOr404($id)->id, isset($data['approved_minor']) ? (int) $data['approved_minor'] : null, $data['authorization_code'] ?? null, $data['rejection_reason'] ?? null, $request->user(), $data['lines'] ?? null)]);
     }
 
     public function settleClaim(Request $request, string $id): JsonResponse

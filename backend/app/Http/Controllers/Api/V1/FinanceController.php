@@ -73,7 +73,7 @@ class FinanceController extends Controller
             isset($f[$col]) && $q->where($col, $f[$col]);
         }
         if (! empty($f['unpaid'])) {
-            $q->where('status', 'issued')->whereRaw('total_minor - paid_minor - insurer_minor > 0');
+            $q->where('status', 'issued')->whereRaw('total_minor - credited_minor - paid_minor - insurer_minor > 0');
         }
 
         $rows = $q->limit(100)->get();
@@ -365,7 +365,7 @@ class FinanceController extends Controller
     private function present(Invoice $i, bool $detail = false): array
     {
         $out = $i->toArray() + ['balance_minor' => BillingService::balance($i),
-            'payment_status' => $i->status !== 'issued' ? null : ((int) $i->paid_minor + (int) $i->insurer_minor >= (int) $i->total_minor ? 'paid' : ((int) $i->paid_minor + (int) $i->insurer_minor > 0 ? 'partial' : 'unpaid'))];
+            'payment_status' => $i->status !== 'issued' ? null : ((int) $i->paid_minor + (int) $i->insurer_minor + (int) $i->credited_minor >= (int) $i->total_minor ? 'paid' : ((int) $i->paid_minor + (int) $i->insurer_minor + (int) $i->credited_minor > 0 ? 'partial' : 'unpaid'))];
         if ($detail) {
             $patient = Patient::query()->find($i->patient_id);
             $out['patient'] = $patient ? ['id' => $patient->id, 'mrn' => $patient->mrn, 'name' => $patient->fullName()] : null;

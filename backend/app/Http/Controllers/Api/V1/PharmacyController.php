@@ -12,6 +12,7 @@ use App\Modules\Patients\Models\Patient;
 use App\Modules\Pharmacy\Models\Dispensation;
 use App\Modules\Pharmacy\Models\DispensationItem;
 use App\Modules\Pharmacy\Models\Medication;
+use App\Modules\Pharmacy\Services\CashShiftService;
 use App\Modules\Pharmacy\Services\OtcSaleService;
 use App\Modules\Pharmacy\Services\PharmacyService;
 use App\Support\Tenancy\TenantContext;
@@ -23,7 +24,7 @@ use Illuminate\Validation\Rule;
 
 class PharmacyController extends Controller
 {
-    public function __construct(private readonly TenantContext $tenant, private readonly PharmacyService $pharmacy, private readonly OtcSaleService $sales, private readonly AuditLogger $audit) {}
+    public function __construct(private readonly TenantContext $tenant, private readonly PharmacyService $pharmacy, private readonly OtcSaleService $sales, private readonly CashShiftService $shifts, private readonly AuditLogger $audit) {}
 
     /** Prescriptions waiting for the pharmacy at the caller's facilities. */
     public function queue(Request $request): JsonResponse
@@ -129,6 +130,8 @@ class PharmacyController extends Controller
             'location_id' => ['required', Rule::exists('stock_locations', 'id')->where('organization_id', $this->tenant->id())],
             'patient_id' => ['nullable', 'string'], 'override_reason' => ['nullable', 'string', 'max:2000'],
             'payment_method' => ['required', Rule::in(PharmacyService::PAYMENT_METHODS)], 'payment_reference' => ['nullable', 'string', 'max:100'],
+            'discount_minor' => ['sometimes', 'integer', 'min:0', 'max:100000000000'], 'discount_reason' => ['nullable', 'string', 'max:300'],
+            'supervisor_membership_id' => ['nullable', 'string', 'size:26'], 'supervisor_password' => ['nullable', 'string', 'max:200'],
             'items' => ['required', 'array', 'min:1', 'max:20'], 'items.*.medication_id' => ['required', 'string'], 'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:100000'],
         ]);
         $location = StockLocation::query()->where('is_active', true)->findOrFail($data['location_id']);
@@ -137,9 +140,13 @@ class PharmacyController extends Controller
             Patient::query()->where('status', 'active')->findOrFail($data['patient_id']);
         }
         $dispensation = $this->pharmacy->sell($location, $data['items'], $data['patient_id'] ?? null, $data['override_reason'] ?? null, $request->user(),
-            $data['payment_method'], $data['payment_reference'] ?? null);
+            $data['payment_method'], $data['payment_reference'] ?? null,
+            ['discount_minor' => $data['discount_minor'] ?? 0, 'discount_reason' => $data['discount_reason'] ?? null, 'supervisor_membership_id' => $data['supervisor_membership_id'] ?? null, 'supervisor_password' => $data['supervisor_password'] ?? null]);
 
-        return response()->json(['data' => $this->presentDispensation($dispensation) + ['receipt_number' => $dispensation->sale_number]], 201);
+        $net = ['receipt_number' => $dispensation->sale_number, 'sale_number' => $dispensation->sale_number, 'total_minor' => (int) $dispensation->paid_minor, 'gross_minor' => (int) $dispensation->gross_minor,
+            'discount_minor' => (int) $dispensation->discount_minor, 'vat_minor' => (int) $dispensation->vat_minor, 'payment_method' => $dispensation->payment_method];
+
+        return response()->json(['data' => array_merge($this->presentDispensation($dispensation), $net)], 201);
     }
 
     // ---- sales history, voids, receipts, till summary ----
@@ -193,10 +200,78 @@ class PharmacyController extends Controller
         Gate::authorize('pharmacy.manage');
         $sale = $this->findSale($id);
         $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:500'], 'disposition' => ['required', Rule::in(['restock', 'write_off'])],
-            'refund_method' => ['nullable', Rule::in(PharmacyService::PAYMENT_METHODS)], 'refund_reference' => ['nullable', 'string', 'max:100']]);
-        $this->sales->void($sale, $data['reason'], $data['disposition'], $data['refund_method'] ?? null, $data['refund_reference'] ?? null, $request->user());
+            'refund_method' => ['nullable', Rule::in(PharmacyService::PAYMENT_METHODS)], 'refund_reference' => ['nullable', 'string', 'max:100'],
+            'supervisor_membership_id' => ['nullable', 'string', 'size:26'], 'supervisor_password' => ['nullable', 'string', 'max:200']]);
+        $this->sales->void($sale, $data['reason'], $data['disposition'], $data['refund_method'] ?? null, $data['refund_reference'] ?? null, $request->user(), $request->only(['supervisor_membership_id', 'supervisor_password']));
 
         return response()->json(['data' => $this->sales->present($sale->refresh(), withItems: true)]);
+    }
+
+    /** Take back some of the goods from a sale. */
+    public function returnGoods(Request $request, string $id): JsonResponse
+    {
+        Gate::authorize('pharmacy.manage');
+        $sale = $this->findSale($id);
+        $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:500'], 'disposition' => ['required', Rule::in(['restock', 'write_off'])],
+            'lines' => ['required', 'array', 'min:1', 'max:50'], 'lines.*.dispensation_item_id' => ['required', 'string', 'size:26'], 'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'max:100000'],
+            'refund_method' => ['nullable', Rule::in(PharmacyService::PAYMENT_METHODS)], 'refund_reference' => ['nullable', 'string', 'max:100'],
+            'supervisor_membership_id' => ['nullable', 'string', 'size:26'], 'supervisor_password' => ['nullable', 'string', 'max:200']]);
+
+        return response()->json(['data' => $this->sales->partialReturn($sale, $data['lines'], $data['reason'], $data['disposition'], $data['refund_method'] ?? null, $data['refund_reference'] ?? null, $request->user(),
+            $request->only(['supervisor_membership_id', 'supervisor_password']))], 201);
+    }
+
+    // ---- cash shifts
+
+    public function openShift(Request $request): JsonResponse
+    {
+        Gate::authorize('pharmacy.manage');
+        $data = $request->validate(['facility_id' => ['required', Rule::exists('facilities', 'id')->where('organization_id', $this->tenant->id())], 'opening_float_minor' => ['required', 'integer', 'min:0', 'max:100000000000']]);
+        abort_unless($this->tenant->membership()->canAccessFacility($data['facility_id']), 404);
+
+        return response()->json(['data' => $this->shifts->open($data['facility_id'], $data['opening_float_minor'], $request->user())], 201);
+    }
+
+    public function closeShift(Request $request, string $id): JsonResponse
+    {
+        Gate::authorize('pharmacy.manage');
+        $this->shiftOr404($id);
+        $data = $request->validate(['counted_cash_minor' => ['required', 'integer', 'min:0', 'max:100000000000'], 'note' => ['nullable', 'string', 'max:300']]);
+
+        return response()->json(['data' => $this->shifts->close($id, $data['counted_cash_minor'], $data['note'] ?? null, $request->user())]);
+    }
+
+    public function currentShift(Request $request): JsonResponse
+    {
+        Gate::authorize('pharmacy.manage');
+        $facility = $request->validate(['facility_id' => ['required', 'string', 'size:26']])['facility_id'];
+        abort_unless($this->tenant->membership()->canAccessFacility($facility), 404);
+        $id = $this->shifts->currentFor($facility, $request->user());
+
+        return response()->json(['data' => $id ? $this->shifts->present($id) : null]);
+    }
+
+    public function shiftList(Request $request): JsonResponse
+    {
+        Gate::authorize('pharmacy.manage');
+        $q = \Illuminate\Support\Facades\DB::table('cash_shifts')->where('organization_id', $this->tenant->id())->orderByDesc('opened_at')->limit(100);
+        if (($ids = $this->tenant->membership()->accessibleFacilityIds()) !== null) {
+            $q->whereIn('facility_id', $ids);
+        }
+        if ($request->input('status') === 'open') {
+            $q->whereNull('closed_at');
+        } elseif ($request->input('status') === 'closed') {
+            $q->whereNotNull('closed_at');
+        }
+
+        return response()->json(['data' => $q->pluck('id')->map(fn ($i) => $this->shifts->present($i))]);
+    }
+
+    private function shiftOr404(string $id): void
+    {
+        $facility = \Illuminate\Support\Facades\DB::table('cash_shifts')->where('organization_id', $this->tenant->id())->where('id', $id)->value('facility_id');
+        abort_if($facility === null, 404);
+        abort_unless($this->tenant->membership()->canAccessFacility($facility), 404);
     }
 
     /** One day's till: sales and takings by payment method, voids and refunds. `date` defaults to today; `facility_id` narrows it. */

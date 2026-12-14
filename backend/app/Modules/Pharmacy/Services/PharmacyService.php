@@ -20,6 +20,7 @@ use App\Modules\Pharmacy\Models\Medication;
 use App\Modules\Pharmacy\Models\PrescriptionVerification;
 use App\Modules\Patients\Services\NumberSequence;
 use App\Support\Tenancy\TenantContext;
+use App\Modules\Finance\Services\LedgerService as LedgerServiceAlias;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
@@ -44,6 +45,8 @@ class PharmacyService
         private readonly AuditLogger $audit,
         private readonly NumberSequence $numbers,
         private readonly TenantContext $tenant,
+        private readonly \App\Modules\Finance\Services\LedgerService $ledger,
+        private readonly SupervisorApproval $supervisors,
     ) {}
 
     /** @return array<int, array{type: string, severity: string, detail: string, needs_override: bool, needs_acknowledgement: bool}> */
@@ -225,7 +228,7 @@ class PharmacyService
      * Over-the-counter sale: only non-controlled medicines that do not need a prescription, every one priced. The sale is numbered and records how the
      * customer paid at the counter (a record for till reconciliation, not a ledger posting; billing a patient uses an invoice instead).
      */
-    public function sell(StockLocation $location, array $lines, ?string $patientId, ?string $overrideReason, User $pharmacist, string $paymentMethod = 'cash', ?string $paymentReference = null): Dispensation
+    public function sell(StockLocation $location, array $lines, ?string $patientId, ?string $overrideReason, User $pharmacist, string $paymentMethod = 'cash', ?string $paymentReference = null, array $opts = []): Dispensation
     {
         if (! in_array($paymentMethod, self::PAYMENT_METHODS, true)) {
             throw new PharmacyException('invalid_payment_method', 'Payment method must be one of: '.implode(', ', self::PAYMENT_METHODS).'.', 422);
@@ -234,7 +237,7 @@ class PharmacyService
             throw new PharmacyException('payment_reference_required', 'Give the card terminal or transfer reference for a non-cash payment.', 422);
         }
 
-        return DB::transaction(function () use ($location, $lines, $patientId, $overrideReason, $pharmacist, $paymentMethod, $paymentReference) {
+        return DB::transaction(function () use ($location, $lines, $patientId, $overrideReason, $pharmacist, $paymentMethod, $paymentReference, $opts) {
             $meds = [];
             $screen = [];
             foreach ($lines as $line) {
@@ -255,12 +258,34 @@ class PharmacyService
                 }
             }
 
-            $total = 0;
+            $gross = 0;
             foreach ($lines as $line) {
-                $total += (int) round((float) bcmul($this->inventory->fmt($line['quantity']), (string) $meds[$line['medication_id']]->sale_price_minor, 3));
+                $gross += (int) round((float) bcmul($this->inventory->fmt($line['quantity']), (string) $meds[$line['medication_id']]->sale_price_minor, 3));
+            }
+            // A discount needs a reason; a large one needs a supervisor. VAT (if the hospital charges it) goes on top of the discounted price.
+            $discount = (int) ($opts['discount_minor'] ?? 0);
+            $approvedBy = null;
+            if ($discount > 0) {
+                if ($discount > $gross) {
+                    throw new PharmacyException('discount_too_large', 'A discount cannot be more than the sale.', 422);
+                }
+                if (mb_strlen(trim((string) ($opts['discount_reason'] ?? ''))) < 10) {
+                    throw new PharmacyException('discount_reason_required', 'A discount needs a written reason (at least 10 characters).', 422);
+                }
+                if ($discount * 100 > $gross * (int) config('salora.pharmacy.discount_approval_percent', 10)) {
+                    $approvedBy = $this->supervisors->confirm($opts['supervisor_membership_id'] ?? null, $opts['supervisor_password'] ?? null, $location->facility_id, $pharmacist, 'A discount of this size');
+                }
+            }
+            $vatRate = (float) config('salora.pharmacy.vat_percent', 0);
+            $vat = $vatRate > 0 ? (int) bcadd(bcdiv(bcmul((string) ($gross - $discount), (string) $vatRate, 6), '100', 6), '0.5', 0) : 0;
+            $total = $gross - $discount + $vat;
+            $shift = DB::table('cash_shifts')->where('organization_id', $this->tenant->requireId())->where('open_key', $pharmacist->id.':'.$location->facility_id)->value('id');
+            if ($shift === null && config('salora.pharmacy.require_open_shift', false)) {
+                throw new PharmacyException('shift_required', 'Open your cash shift before selling.', 409);
             }
             $dispensation = new Dispensation(['facility_id' => $location->facility_id, 'location_id' => $location->id, 'type' => 'otc', 'patient_id' => $patientId,
                 'dispensed_by' => $pharmacist->id, 'currency' => 'NGN', 'paid_minor' => $total, 'payment_method' => $paymentMethod,
+                'gross_minor' => $gross, 'discount_minor' => $discount, 'discount_reason' => $discount > 0 ? trim($opts['discount_reason']) : null, 'vat_minor' => $vat, 'approved_by' => $approvedBy, 'shift_id' => $shift,
                 'payment_reference' => $paymentReference !== null ? trim($paymentReference) : null,
                 'sale_number' => 'SALE-'.str_pad((string) $this->numbers->next($this->tenant->requireId(), 'pharmacy-sale'), 6, '0', STR_PAD_LEFT)]);
             $dispensation->save();
@@ -270,6 +295,21 @@ class PharmacyService
             if (! empty($conflicts)) {
                 $this->audit->record('dispensation.allergy_override', ['entity_type' => 'dispensation', 'entity_id' => $dispensation->id, 'justification' => $overrideReason,
                     'changes' => ['conflict_count' => count($conflicts), 'channel' => 'otc']]);
+            }
+            if ($discount > 0) {
+                $this->audit->record('pharmacy.sale_discount', ['entity_type' => 'dispensation', 'entity_id' => $dispensation->id, 'facility_id' => $location->facility_id, 'justification' => $opts['discount_reason'],
+                    'changes' => ['discount_minor' => $discount, 'approved_by' => $approvedBy]]);
+            }
+            // The takings and the revenue are in the books from the moment of sale.
+            $entry = [[LedgerServiceAlias::cashAccountFor($paymentMethod), 'debit', $total], [LedgerServiceAlias::revenueAccount('pharmacy'), 'credit', $gross]];
+            if ($discount > 0) {
+                $entry[] = [LedgerServiceAlias::DISCOUNTS, 'debit', $discount];
+            }
+            if ($vat > 0) {
+                $entry[] = [LedgerServiceAlias::VAT_PAYABLE, 'credit', $vat];
+            }
+            if ($total > 0) {
+                $this->ledger->post('otc_sale', $dispensation->id, "otc.sale:{$dispensation->id}", "Counter sale {$dispensation->sale_number}", $entry, $location->facility_id, $pharmacist);
             }
 
             return $dispensation;

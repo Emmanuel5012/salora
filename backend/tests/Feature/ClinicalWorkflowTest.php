@@ -38,6 +38,7 @@ class ClinicalWorkflowTest extends TestCase
         $this->doctor2 = $this->member($this->org, 'Doctor', [$this->f2->id]);
         $this->nurse = $this->member($this->org, 'Nurse', [$this->f1->id]);
         $this->patient = $this->makePatient($this->org, $this->f1);
+        $this->inTenant($this->org, fn () => $this->patient->consents()->create(["type" => "data_sharing", "granted" => true, "granted_at" => now()]));   // referrals need the patient's consent to share
     }
 
     private function as($user)

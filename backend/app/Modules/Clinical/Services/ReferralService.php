@@ -8,6 +8,9 @@ use App\Modules\Communication\Services\Notifier;
 use App\Modules\Clinical\Exceptions\ClinicalException;
 use App\Modules\Clinical\Models\Encounter;
 use App\Modules\Clinical\Models\Referral;
+use App\Modules\Communication\Services\MessagingService;
+use App\Modules\Patients\Models\Patient;
+use App\Modules\Patients\Models\PatientConsent;
 use App\Modules\Patients\Services\NumberSequence;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
@@ -43,16 +46,40 @@ class ReferralService
             throw new ClinicalException('self_referral', 'The destination is the facility the patient is already at.', 422);
         }
 
-        return DB::transaction(function () use ($encounter, $data, $by) {
+        // A referral shares the patient's information with someone else, so the patient's consent to sharing (data_sharing) must stand. Without it a reason of at
+        // least 15 characters records why the referral went ahead anyway (an emergency, say); it is stored and audited.
+        $consentOverride = $data['consent_override_reason'] ?? null;
+        unset($data['consent_override_reason']);
+        $basis = $this->hasConsent($encounter->patient_id) ? 'consent' : null;
+        if ($basis === null) {
+            if ($consentOverride === null || mb_strlen(trim($consentOverride)) < 15) {
+                throw new ClinicalException('consent_required', 'The patient has not consented to their information being shared. Record their consent, or give a reason for going ahead.', 409);
+            }
+            $basis = 'override';
+        }
+
+        return DB::transaction(function () use ($encounter, $data, $by, $basis, $consentOverride) {
             $existing = Referral::query()->where('encounter_id', $encounter->id)->whereIn('status', ['issued', 'accepted'])->get()
                 ->first(fn (Referral $r) => $this->sameDestination($r, $data) && mb_strtolower((string) $r->specialty) === mb_strtolower((string) ($data['specialty'] ?? '')));
             if ($existing) {
                 throw new ClinicalException('duplicate_referral', "An open referral to the same destination and specialty already exists ({$existing->referral_number}).", 409);
             }
-            $referral = Referral::query()->create($data + ['encounter_id' => $encounter->id, 'patient_id' => $encounter->patient_id, 'status' => 'issued', 'created_by' => $by->id,
+            $referral = Referral::query()->create($data + ['encounter_id' => $encounter->id, 'patient_id' => $encounter->patient_id, 'status' => 'issued', 'created_by' => $by->id, 'consent_basis' => $basis, 'consent_override_reason' => $basis === 'override' ? trim($consentOverride) : null,
                 'referral_number' => 'RFL-'.str_pad((string) $this->numbers->next($this->tenant->requireId(), 'referral'), 6, '0', STR_PAD_LEFT)]);
             $this->audit->record('referral.issued', ['entity_type' => 'referral', 'entity_id' => $referral->id, 'facility_id' => $encounter->facility_id,
                 'changes' => ['to_facility_id' => $referral->to_facility_id, 'urgency' => $referral->urgency]]);
+            if ($basis === 'override') {
+                $this->audit->record('referral.consent_override', ['entity_type' => 'referral', 'entity_id' => $referral->id, 'facility_id' => $encounter->facility_id, 'justification' => $consentOverride]);
+            }
+            Notifier::safely(function () use ($referral, $encounter, $by) {
+                $patient = Patient::query()->find($referral->patient_id);
+                $where = $referral->to_facility_id ? (\App\Modules\Facilities\Models\Facility::query()->whereKey($referral->to_facility_id)->value('name') ?? 'another facility') : $referral->to_name;
+                $from = \App\Modules\Facilities\Models\Facility::query()->whereKey($encounter->facility_id)->value('name') ?? 'the hospital';
+                if ($patient) {
+                    app(MessagingService::class)->toPatient($patient, 'referral_issued', 'A referral has been made for you', "A referral has been made for you to {$where}. Please contact {$from} to arrange your visit.",
+                        'transactional', 'self', 'referral', $referral->id, $by, 'referral:'.$referral->id);
+                }
+            });
             if ($referral->to_facility_id) {
                 Notifier::safely(fn () => app(Notifier::class)->toPermission('referrals.manage', $referral->to_facility_id, 'referral_received',
                     ($referral->urgency === 'routine' ? 'A patient has been referred to your facility' : 'An '.$referral->urgency.' referral has been sent to your facility'),
@@ -121,6 +148,20 @@ class ReferralService
 
             return $referral;
         });
+    }
+
+    /** The patient's latest data-sharing consent is granted and not revoked. */
+    public function hasConsent(string $patientId): bool
+    {
+        $c = PatientConsent::query()->where('patient_id', $patientId)->where('type', 'data_sharing')->orderByDesc('id')->first();
+
+        return $c !== null && $c->granted && $c->revoked_at === null;
+    }
+
+    /** May the RECEIVING side still read this referral? Yes if it went ahead on an override, or the consent it relied on still stands. */
+    public function receiverMayRead(Referral $referral): bool
+    {
+        return $referral->consent_basis !== 'consent' || $this->hasConsent($referral->patient_id);
     }
 
     private function sameDestination(Referral $r, array $data): bool
