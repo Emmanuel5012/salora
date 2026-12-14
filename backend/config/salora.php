@@ -21,7 +21,7 @@ $all = [
     'break_glass.use', 'access_grants.manage',
     'subscriptions.view',
     // Patients / scheduling (Phase 2)
-    'patients.view', 'patients.register', 'patients.update', 'patients.merge', 'patients.view_identifiers',
+    'patients.view', 'patients.register', 'patients.update', 'patients.merge', 'patients.view_identifiers', 'patients.reverse_death',
     'patient-history.view', 'patient-history.manage',
     'appointments.view', 'appointments.manage', 'queues.manage',
     // Clinical (Phase 3)
@@ -68,7 +68,7 @@ return [
         'Facility Manager' => ['organization.view', 'facilities.view', 'facilities.manage', 'marketplace.manage', 'procurement.approve', 'departments.view', 'departments.manage',
             'users.view', 'appointments.view', 'appointments.manage', 'reports.view', 'inventory.view'],
         'Medical Director' => array_merge($clinicalRead, ['organization.view', 'facilities.view', 'departments.view', 'users.view',
-            'audit.view', 'audit.review_break_glass', 'reports.view', 'facilities.access_all']),
+            'audit.view', 'audit.review_break_glass', 'reports.view', 'facilities.access_all', 'patients.reverse_death']),
         'Department Head' => array_merge($clinicalRead, ['facilities.view', 'departments.view', 'users.view', 'reports.view', 'appointments.manage']),
         'Doctor' => array_merge($clinicalRead, ['clinical-notes.write', 'clinical-notes.sign', 'diagnoses.modify', 'vitals.record',
             'prescriptions.write', 'encounters.manage', 'referrals.manage', 'lab-requests.create', 'critical-results.acknowledge', 'imaging-requests.create', 'imaging-results.view', 'patient-history.manage', 'queues.manage', 'break_glass.use', 'facilities.view', 'departments.view',

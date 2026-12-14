@@ -91,9 +91,22 @@ class EncounterController extends Controller
         $data = $request->validate([
             'disposition' => ['required', Rule::in(['discharged', 'admitted', 'referred', 'deceased', 'left_ama', 'follow_up'])],
             'follow_up_instructions' => ['nullable', 'string', 'max:2000'],
+            'died_at' => ['required_if:disposition,deceased', 'nullable', 'date'], 'cause_of_death' => ['nullable', 'string', 'max:2000'],
         ]);
+        if ($data['disposition'] === 'deceased') {
+            abort_unless($request->user()->can('clinical-notes.sign'), 403, 'Only a doctor can record a death.');
+        }
+        $done = \Illuminate\Support\Facades\DB::transaction(function () use ($encounter, $data, $request) {
+            $done = $this->encounters->complete($encounter, $data['disposition'], $data['follow_up_instructions'] ?? null);
+            if ($data['disposition'] === 'deceased') {
+                app(\App\Modules\Clinical\Services\DeathService::class)->record(\App\Modules\Patients\Models\Patient::query()->findOrFail($encounter->patient_id), \Illuminate\Support\Carbon::parse($data['died_at']),
+                    $encounter->type === 'emergency' ? 'ed' : 'clinic', $encounter->facility_id, $data['cause_of_death'] ?? null, $request->user(), ['encounter_id' => $encounter->id]);
+            }
 
-        return response()->json(['data' => $this->detail($this->encounters->complete($encounter, $data['disposition'], $data['follow_up_instructions'] ?? null))]);
+            return $done;
+        });
+
+        return response()->json(['data' => $this->detail($done)]);
     }
 
     public function cancel(Request $request, string $id): JsonResponse

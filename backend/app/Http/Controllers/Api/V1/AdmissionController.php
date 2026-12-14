@@ -175,8 +175,21 @@ class AdmissionController extends Controller
         Gate::authorize('admissions.manage');
         $a = Admission::query()->findOrFail($id);
         $this->facilityOr404($a->facility_id);
-        $data = $request->validate(['type' => ['required', Rule::in(['discharged', 'referred', 'lama', 'absconded', 'deceased'])], 'summary' => ['nullable', 'string', 'max:5000']]);
-        $out = $this->admissions->discharge($a->id, $data['type'], $data['summary'] ?? null, $request->user());
+        $data = $request->validate(['type' => ['required', Rule::in(['discharged', 'referred', 'lama', 'absconded', 'deceased'])], 'summary' => ['nullable', 'string', 'max:5000'],
+            'died_at' => ['required_if:type,deceased', 'nullable', 'date'], 'cause_of_death' => ['nullable', 'string', 'max:2000']]);
+        if ($data['type'] === 'deceased') {
+            // A death is certified by a doctor, and recording it updates the patient record and closes everything else open for them, so it is all one step.
+            abort_unless($request->user()->can('clinical-notes.sign'), 403, 'Only a doctor can record a death.');
+        }
+        $out = \Illuminate\Support\Facades\DB::transaction(function () use ($a, $data, $request) {
+            $out = $this->admissions->discharge($a->id, $data['type'], $data['summary'] ?? null, $request->user());
+            if ($data['type'] === 'deceased') {
+                app(\App\Modules\Clinical\Services\DeathService::class)->record(\App\Modules\Patients\Models\Patient::query()->findOrFail($a->patient_id), \Illuminate\Support\Carbon::parse($data['died_at']),
+                    'ward', $a->facility_id, $data['cause_of_death'] ?? null, $request->user(), ['admission_id' => $a->id, 'encounter_id' => $a->encounter_id]);
+            }
+
+            return $out;
+        });
         $this->audit->record('admission.discharged', ['entity_type' => 'admission', 'entity_id' => $out->id, 'facility_id' => $out->facility_id, 'changes' => ['type' => $data['type']]]);
 
         return response()->json(['data' => $this->present($out)]);

@@ -92,13 +92,29 @@ class EmergencyController extends Controller
             'outcome' => ['required', Rule::in(['admitted', 'discharged', 'transferred', 'lwbs', 'deceased'])], 'note' => ['nullable', 'string', 'max:500'],
             'bed_id' => ['required_if:outcome,admitted', 'nullable', Rule::exists('beds', 'id')->where('organization_id', $this->tenant->id())],
             'reason' => ['nullable', 'string', 'max:2000'], 'attending_membership_id' => ['nullable', 'string', 'size:26'],
+            'died_at' => ['nullable', 'date'], 'cause_of_death' => ['nullable', 'string', 'max:2000'],
         ]);
+        $dying = $data['outcome'] === 'deceased' && $v->patient_id !== null;   // an unidentified patient has no record to update: record the death once they are identified
+        if ($dying) {
+            abort_unless($request->user()->can('clinical-notes.sign'), 403, 'Only a doctor can record a death.');
+            abort_if(empty($data['died_at']), 422, 'Give the time of death.');
+        }
         if ($data['outcome'] === 'admitted') {
             Gate::authorize('admissions.manage');
             abort_unless(request()->attributes->get('organization')?->hasModule('admissions'), 403, 'The admissions module is not enabled for this organization.');
         }
 
-        return response()->json(['data' => $this->present($this->ed->close($v->id, $data['outcome'], $data['note'] ?? null, $data, $request->user()))]);
+        $closed = \Illuminate\Support\Facades\DB::transaction(function () use ($v, $data, $dying, $request) {
+            $closed = $this->ed->close($v->id, $data['outcome'], $data['note'] ?? null, $data, $request->user());
+            if ($dying) {
+                app(\App\Modules\Clinical\Services\DeathService::class)->record(\App\Modules\Patients\Models\Patient::query()->findOrFail($v->patient_id), \Illuminate\Support\Carbon::parse($data['died_at']),
+                    'ed', $v->facility_id, $data['cause_of_death'] ?? null, $request->user(), ['ed_visit_id' => $v->id]);
+            }
+
+            return $closed;
+        });
+
+        return response()->json(['data' => $this->present($closed)]);
     }
 
     private function visit(string $id): EdVisit

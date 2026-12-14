@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Patient death recording
+- **Fixed gap:** discharging an inpatient as `deceased`, closing an ED visit as `deceased` or completing an encounter as `deceased` used to leave the patient record `active`, with their appointments, prescriptions and open encounters still running. All three now record the death (`death_records`) and the patient becomes `deceased` with `deceased_at`, which blocks new encounters, admissions and orders.
+- Recording a death closes what was open for the patient: admission discharged (bed released for cleaning), open encounters and ED visits closed, future appointments and waiting-list entries cancelled, undispensed prescriptions cancelled. Counts are kept on the record (`effects`). Lab and imaging in progress finish; invoices are untouched.
+- New `POST /patients/{id}/death` (a death outside an admission/visit), `GET /patients/{id}/death`, and `POST /patients/{id}/death/reverse` for a record made in error (new permission `patients.reverse_death`: Organization Owner, Hospital Administrator, Medical Director; reason required, audited; the record is kept and the patient is active again, but cancelled appointments and prescriptions are not restored).
+- **Behaviour change:** the three `deceased` routes now need `died_at` and a doctor (`clinical-notes.sign`); nurses recording a death through a discharge or an ED close get 403. **Existing databases must re-run the seeder** to create the new permission; until then nobody can reverse a death record.
+- Migration `2026_02_12_000100`.
+- **Not done:** the medical certificate of cause of death and any civil registration or notification (no external system; the cause is the doctor's free text, not a coded cause), mortuary and body-release workflow, notifying next of kin, theatre deaths (a surgical case that ends in death is closed as a death through the standalone endpoint), unidentified ED patients who die are not linked to a record automatically after identification, undoing the clean-up on reversal.
+
 ### Insurance: pre-authorization, resubmission, claim form, ageing
 - **Pre-authorizations** (`/pre-authorizations`): staff record a request to the insurer for a planned service, then the insurer's answer (approved with authorization code, amount and valid-until date, or declined with a reason). A claim can be drawn on an approval (`pre_authorization_id`) and the claims on it cannot exceed it; cancelled and rejected claims give their share back; an approval past its date is expired. Insurers can be set to **require** a pre-authorization (`requires_preauth`), in which case a claim without one is refused.
 - **Filing deadline:** an insurer can carry `filing_days`; claims are refused at creation and at submission once that many days have passed since the invoice was issued.

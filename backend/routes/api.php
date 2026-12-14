@@ -29,6 +29,7 @@ use App\Http\Controllers\Api\V1\PharmacyController;
 use App\Http\Controllers\Api\V1\ProcurementController;
 use App\Http\Controllers\Api\V1\LabCatalogueController;
 use App\Http\Controllers\Api\V1\LabRequestController;
+use App\Http\Controllers\Api\V1\DeathController;
 use App\Http\Controllers\Api\V1\DiagnosisController;
 use App\Http\Controllers\Api\V1\EncounterController;
 use App\Http\Controllers\Api\V1\NursingController;
@@ -185,6 +186,9 @@ Route::prefix('v1')->group(function () {
                     Route::get('patients/{id}', [PatientController::class, 'show']);
                     Route::patch('patients/{id}', [PatientController::class, 'update']);
                     Route::post('patients/{id}/merge', [PatientController::class, 'merge']);
+                    Route::post('patients/{id}/death', [DeathController::class, 'store']);
+                    Route::get('patients/{id}/death', [DeathController::class, 'show']);
+                    Route::post('patients/{id}/death/reverse', [DeathController::class, 'reverse']);
                     Route::get('patients/{id}/appointments', [PatientController::class, 'appointments'])->middleware('module:scheduling');
 
                     Route::get('patients/{id}/medical-history', [PatientRecordController::class, 'history']);

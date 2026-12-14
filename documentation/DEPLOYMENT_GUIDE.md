@@ -83,6 +83,10 @@ The website stores nothing. Requests it makes to the API carry the phone number 
 
 Re-run `php artisan db:seed --force` (it is idempotent) so plans get their names and entitlements. Organizations created before this release keep their subscriptions and are then covered by the shipped package values; until the seeder has run they are treated as the most restricted package.
 
+## 9c. After upgrading to the patient-death release
+
+Re-run `php artisan db:seed --force` so the new permission `patients.reverse_death` exists and is given to the Organization Owner, Hospital Administrator and Medical Director templates, then run the migrations. Until the seeder runs nobody can reverse a death record. Recording a death through a discharge, an emergency-visit close or an encounter now needs a doctor and a time of death: tell nursing staff, who could previously close these as `deceased` without a record.
+
 ## 10. The administration portal (`admin-web`)
 
 Node 20+, `npm ci && npm run build && npm start` (port 3100) behind a reverse proxy with HTTPS. Never expose it on plain http: the sign-in cookie is marked Secure in production.
