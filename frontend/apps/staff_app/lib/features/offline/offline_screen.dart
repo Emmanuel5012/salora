@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../l10n/tr.dart';
+
 import '../../core/session.dart';
 import '../../core/ui.dart';
 import '../../offline/offline_manager.dart';
@@ -242,6 +244,12 @@ class _UnlockState extends State<_Unlock> {
             decoration: const InputDecoration(labelText: 'PIN', border: OutlineInputBorder()),
           ),
           FilledButton(onPressed: _go, child: const Text('Unlock')),
+          FutureBuilder<bool>(
+            future: widget.manager.biometricEnabled,
+            builder: (context, snap) => snap.data == true
+                ? OutlinedButton.icon(onPressed: widget.manager.unlockWithBiometric, icon: const Icon(Icons.fingerprint), label: Text(tr(context).useBiometric))
+                : const SizedBox.shrink(),
+          ),
         ],
       );
 
@@ -270,6 +278,44 @@ class _MustSync extends StatelessWidget {
           FilledButton(onPressed: manager.busy ? null : manager.syncNow, child: const Text('Sync now')),
           TextButton(onPressed: manager.lock, child: const Text('Lock')),
         ],
+      );
+}
+
+/// Fingerprint/face unlock for the offline data. The PIN keeps working either way.
+class _BiometricSwitch extends StatefulWidget {
+  const _BiometricSwitch({required this.manager});
+
+  final OfflineManager manager;
+
+  @override
+  State<_BiometricSwitch> createState() => _BiometricSwitchState();
+}
+
+class _BiometricSwitchState extends State<_BiometricSwitch> {
+  bool? _on;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.manager.biometricEnabled.then((v) => mounted ? setState(() => _on = v) : null);
+  }
+
+  @override
+  Widget build(BuildContext context) => SwitchListTile(
+        title: const Text('Unlock with fingerprint or face'),
+        subtitle: const Text('Your PIN still works. The phone checks your fingerprint or face; this app never stores it.'),
+        value: _on ?? false,
+        onChanged: _on == null
+            ? null
+            : (want) async {
+                if (want) {
+                  final ok = await widget.manager.enableBiometric();
+                  if (mounted) setState(() => _on = ok);
+                } else {
+                  await widget.manager.disableBiometric();
+                  if (mounted) setState(() => _on = false);
+                }
+              },
       );
 }
 
@@ -308,6 +354,10 @@ class _Ready extends StatelessWidget {
           const SizedBox(width: 8),
           OutlinedButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => OutboxScreen(manager: manager))), child: const Text('Outbox')),
         ]),
+        FutureBuilder<bool>(
+          future: Future.wait([manager.biometricEnabled, manager.biometric.available]).then((v) => v[0] || v[1]),
+          builder: (context, snap) => snap.data == true ? _BiometricSwitch(manager: manager) : const SizedBox.shrink(),
+        ),
         if (manager.lastReport != null && !manager.lastReport!.clean)
           Padding(
             padding: const EdgeInsets.only(top: 8),

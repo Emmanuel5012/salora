@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Documents, rescheduling, packages, integration, admin portal and staff app
+- **Print layouts** for receipts, prescription slips, referral letters, claim forms and lab reports as safe HTML (`?format=html`); no PDF library.
+- **Self-service rescheduling** of public booking requests; SMS to the requester on staff decisions and to patients on appointment moves (queued; delivery needs a provider).
+- **Packages:** `max_facilities` / `max_users` limits enforced; plan prices; package invoices and a daily billing command; encrypted tenant export. **Behaviour change:** an organization above its package limit cannot add facilities or people.
+- **Integration API:** `POST /payments/status` and `POST /notifications` (recorded and shown on the visitor's status page).
+- **Admin portal:** booking-request inbox, organization switcher, package prices, invoices and limits.
+- **Staff app:** screens for referrals, prescriptions, counter sales and receipts, claims and pre-authorizations, death recording; biometric unlock of the offline data; Hausa, Yoruba and Igbo for the home screen and unlock button.
+- **Not done:** marketplace listings projection into the provider tables (needs the in-process connection design: today it would show a listing twice); push notifications (needs a Firebase/Apple account and keys); iOS build and test (needs a Mac); e-signature; real SMS/email delivery; online collection of package fees; translations beyond the home screen; native-speaker review of the translations.
+
 ### Death follow-ups, nursing and HR, prescribing and referrals, laboratory, finance, counter sales
 - **Death:** medical certificate of cause of death (data, not a registration), mortuary chain of custody with coroner holds and release rules, next-of-kin contact request (never says why). New permission `mortuary.manage`.
 - **Nursing:** fluid balance charts and Braden/Morse/GCS/pain assessments. **HR:** public holidays, leave allowances and balances (working days), training with compliance, appraisals.

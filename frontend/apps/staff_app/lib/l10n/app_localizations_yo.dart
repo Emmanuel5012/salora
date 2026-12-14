@@ -1,0 +1,74 @@
+import 'app_localizations.dart';
+
+/// The translations for Yoruba (`yo`).
+class AppLocalizationsYo extends AppLocalizations {
+  AppLocalizationsYo([String locale = 'yo']) : super(locale);
+
+  @override
+  String get appTitle => 'Salora Òṣìṣẹ́';
+
+  @override
+  String homeHello(String name) {
+    return 'Báwo, $name';
+  }
+
+  @override
+  String get patients => 'Àwọn aláìsàn';
+
+  @override
+  String get patientsHint => 'Wá nípa orúkọ, nọ́mbà MRN tàbí nọ́mbà fóònù';
+
+  @override
+  String get appointments => 'Àwọn ìpàdé';
+
+  @override
+  String get queues => 'Àwọn ìlà';
+
+  @override
+  String get billing => 'Owó àti ìṣirò';
+
+  @override
+  String get billingHint => 'Àwọn ìwé owó àti ìsanwó';
+
+  @override
+  String get pharmacy => 'Ilé oògùn';
+
+  @override
+  String get pharmacyHint => 'Ṣàyẹ̀wò kí o sì fúnni ní oògùn tí a kọ';
+
+  @override
+  String get phones => 'Àwọn fóònù';
+
+  @override
+  String get phonesHint => 'Fọwọ́ sí tàbí yọ fóònù tí a ń lò láìsí íńtánẹ́ẹ̀tì kúrò';
+
+  @override
+  String get referrals => 'Ìgbéni lọ sí ilé ìwòsàn míràn';
+
+  @override
+  String get referralsHint => 'Àwọn lẹ́tà tí a fi ránṣẹ́ àti tí a gbà láti ilé ìwòsàn míràn';
+
+  @override
+  String get counterSales => 'Títà lórí tábìlì';
+
+  @override
+  String get counterSalesHint => 'Títà oògùn lórí tábìlì àti ìwé ẹ̀rí';
+
+  @override
+  String get insurance => 'Ìdánilójú (insurance)';
+
+  @override
+  String get insuranceHint => 'Ẹ̀tọ́ àti ìfọwọ́sí ṣáájú ìtọ́jú';
+
+  @override
+  String get signOut => 'Jáde';
+
+  @override
+  String get switchOrganization => 'Yí ẹgbẹ́ padà';
+
+  @override
+  String get noScreens => 'Ipò rẹ kò tíì ní ojú-ìwé kankan nínú àpù yìí. A ń fi kún un.';
+
+  @override
+  String get useBiometric => 'Lo ìka ọwọ́ tàbí ojú';
+}

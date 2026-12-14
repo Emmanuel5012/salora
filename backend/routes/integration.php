@@ -30,6 +30,10 @@ Route::prefix('v1')->group(function () {
     Route::post('bookings/{booking_id}/decision', [BookingController::class, 'decision'])->middleware([Auth::class.':bookings:write', Idempotent::class]);
     Route::post('bookings/{booking_id}/status', [BookingController::class, 'status'])->middleware([Auth::class.':bookings:write', Idempotent::class]);
 
+    // Payment status and visitor notices (recorded and shown on the visitor's status page; nothing is collected or sent from here)
+    Route::post('payments/status', [BookingController::class, 'payment'])->middleware([Auth::class.':payments:write', Idempotent::class]);
+    Route::post('notifications', [BookingController::class, 'notify'])->middleware([Auth::class.':notifications:write', Idempotent::class]);
+
     // Publication (delivery phase 3)
     Route::put('provider/profiles/{external_id}', [ProviderController::class, 'putProfile'])->middleware([Auth::class.':profile:write', Idempotent::class]);
     Route::delete('provider/profiles/{external_id}', [ProviderController::class, 'deleteProfile'])->middleware([Auth::class.':profile:write', Idempotent::class]);

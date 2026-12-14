@@ -18,7 +18,7 @@ use Spatie\Permission\Models\Role;
 
 class UserController extends Controller
 {
-    public function __construct(private readonly TenantContext $tenant, private readonly RoleTemplateSync $roles) {}
+    public function __construct(private readonly TenantContext $tenant, private readonly RoleTemplateSync $roles, private readonly \App\Modules\Platform\Services\Entitlements $limits) {}
 
     public function index(): JsonResponse
     {
@@ -55,6 +55,7 @@ class UserController extends Controller
 
         $this->assertAssignable($request->user(), $data['roles']);
         $email = mb_strtolower($data['email']);
+        $this->limits->requireRoom($this->tenant->requireId(), 'max_users', $this->limits->userCount($this->tenant->requireId()), 'users');
 
         $membership = DB::transaction(function () use ($data, $email) {
             $user = User::query()->where('email', $email)->first();

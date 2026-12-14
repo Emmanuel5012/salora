@@ -9,6 +9,8 @@ use App\Modules\Marketplace\Models\BookingRequest;
 use App\Modules\Marketplace\Models\MarketplaceProfile;
 use App\Modules\Marketplace\Models\MarketplaceProvider;
 use App\Modules\Marketplace\Models\MarketplaceService as ServiceListing;
+use App\Modules\Communication\Services\MessagingService;
+use App\Modules\Communication\Services\Notifier;
 use App\Support\BlindIndex;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -92,6 +94,64 @@ class BookingRequestService
             'facility' => $profile?->display_name, 'message' => $r->status === 'declined' ? $r->decision_note : null];
     }
 
+    /**
+     * The requester asks for a different day or time, proving it with the reference and phone number. The request goes back to "new" so staff answer it again (a
+     * time already offered is withdrawn), and staff who handle the booking inbox are told. Limited in number so a request cannot be pushed around forever.
+     * A wrong reference or number looks exactly like "not found".
+     *
+     * @return array<string, mixed>|null
+     */
+    public function visitorReschedule(string $reference, string $phone, string $date, string $window): ?array
+    {
+        $found = BookingRequest::withoutGlobalScopes()->where('reference', $reference)->first();
+        if (! $found || ! hash_equals((string) $found->phone_hash, (string) BlindIndex::phone($phone)) || $found->purged_at) {
+            return null;
+        }
+
+        return $this->tenant->runAs($found->organization_id, function () use ($found, $date, $window) {
+            return DB::transaction(function () use ($found, $date, $window) {
+                $r = BookingRequest::query()->whereKey($found->id)->lockForUpdate()->firstOrFail();
+                if (! in_array($r->status, ['new', 'confirmed'], true)) {
+                    throw new MarketplaceException('not_reschedulable', 'This request can no longer be changed. Please make a new request.', 409);
+                }
+                if ($r->status === 'confirmed' && $r->confirmed_for !== null && $r->confirmed_for->isPast()) {
+                    throw new MarketplaceException('already_passed', 'That appointment time has passed. Please make a new request.', 409);
+                }
+                $max = (int) config('salora.marketplace.max_visitor_reschedules', 2);
+                if ((int) $r->reschedule_count >= $max) {
+                    throw new MarketplaceException('reschedule_limit', 'This request has already been changed '.$max.' times. Please call the facility.', 422);
+                }
+                $was = $r->status;
+                $r->preferred_date = $date;
+                $r->preferred_window = $window;
+                $r->status = 'new';
+                $r->confirmed_for = null;
+                $r->decision_note = null;
+                $r->decided_by = null;
+                $r->decided_at = null;
+                $r->reschedule_count = (int) $r->reschedule_count + 1;
+                $r->save();
+                $this->audit->record('booking_request.rescheduled_by_visitor', ['entity_type' => 'booking_request', 'entity_id' => $r->id, 'facility_id' => null, 'changes' => ['was' => $was]]);
+                $profile = MarketplaceProfile::query()->find($r->profile_id);
+                if ($profile) {
+                    // A public request has no signed-in user, so the permission check needs the organization's role scope set by hand.
+                    $registrar = app(\Spatie\Permission\PermissionRegistrar::class);
+                    $previous = $registrar->getPermissionsTeamId();
+                    $registrar->setPermissionsTeamId($r->organization_id);
+                    try {
+                        Notifier::safely(fn () => app(Notifier::class)->toPermission('marketplace.manage', $profile->facility_id, 'booking_rescheduled', 'A booking request was moved to a new day',
+                            'The person asked for a different time. Open the booking inbox to answer it again.', 'booking_request', $r->id));
+                    } finally {
+                        $registrar->setPermissionsTeamId($previous);
+                    }
+                }
+
+                return ['reference' => $r->reference, 'status' => $r->status, 'preferred_date' => $r->preferred_date->format('Y-m-d'), 'preferred_window' => $r->preferred_window,
+                    'changes_left' => max(0, $max - (int) $r->reschedule_count)];
+            });
+        });
+    }
+
     /** Facility staff answer a request. Confirming does not create a patient or an appointment; staff do that in the normal flow. */
     public function decide(string $id, bool $confirm, ?string $confirmedFor, ?string $note, User $actor): BookingRequest
     {
@@ -113,6 +173,13 @@ class BookingRequestService
             $r->decided_at = now();
             $r->save();
             $this->audit->record('booking_request.'.($confirm ? 'confirmed' : 'declined'), ['entity_type' => 'booking_request', 'entity_id' => $r->id, 'facility_id' => null]);
+            // The requester is told by SMS. The text carries the reference and the time, never the reason for the visit; a declined request says only that it was.
+            Notifier::safely(function () use ($r, $confirm) {
+                $name = MarketplaceProfile::query()->whereKey($r->profile_id)->value('display_name') ?? 'the facility';
+                $body = $confirm ? "{$name}: your request {$r->reference} is confirmed for ".$r->confirmed_for->utc()->format('D j M Y, H:i').' UTC. To change it, use your reference and phone number on the website.'
+                    : "{$name}: your request {$r->reference} could not be accepted. Check its status on the website or call the facility.";
+                app(MessagingService::class)->toAddress('sms', (string) $r->phone, 'booking_decision', 'Booking request', $body, 'transactional', null, "booking:{$r->id}:{$r->status}:".($r->decided_at?->timestamp));
+            });
 
             return $r->refresh();
         });

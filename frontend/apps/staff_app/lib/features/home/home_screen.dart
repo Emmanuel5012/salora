@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 
 import '../../app.dart' show OfflineScope;
 import '../../core/session.dart';
+import '../../l10n/tr.dart';
+import '../records/records_screens.dart';
 import '../appointments/appointment_list_screen.dart';
 import '../billing/invoice_list_screen.dart';
 import '../devices/device_screen.dart';
@@ -25,14 +27,14 @@ class HomeScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text(m.organizationName),
         actions: [
-          if (session.memberships.length > 1) IconButton(tooltip: 'Switch organization', icon: const Icon(Icons.swap_horiz), onPressed: () => _confirmLosingOfflineData(context, 'Switching organization', session.switchOrganization)),
-          IconButton(tooltip: 'Sign out', icon: const Icon(Icons.logout), onPressed: () => _confirmLosingOfflineData(context, 'Signing out', session.logout)),
+          if (session.memberships.length > 1) IconButton(tooltip: tr(context).switchOrganization, icon: const Icon(Icons.swap_horiz), onPressed: () => _confirmLosingOfflineData(context, 'Switching organization', session.switchOrganization)),
+          IconButton(tooltip: tr(context).signOut, icon: const Icon(Icons.logout), onPressed: () => _confirmLosingOfflineData(context, 'Signing out', session.logout)),
         ],
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text('Hello, ${session.userName ?? ''}', style: Theme.of(context).textTheme.headlineSmall),
+          Text(tr(context).homeHello(session.userName ?? ''), style: Theme.of(context).textTheme.headlineSmall),
           Text(m.roles.join(' · '), style: Theme.of(context).textTheme.bodyMedium),
           const SizedBox(height: 16),
           // Only what this person may use. The server enforces the same rules; this just avoids showing dead ends.
@@ -40,8 +42,8 @@ class HomeScreen extends StatelessWidget {
             Card(
               child: ListTile(
                 leading: const Icon(Icons.people_alt_outlined),
-                title: const Text('Patients'),
-                subtitle: const Text('Search by name, MRN or phone number'),
+                title: Text(tr(context).patients),
+                subtitle: Text(tr(context).patientsHint),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PatientSearchScreen())),
               ),
@@ -73,7 +75,7 @@ class HomeScreen extends StatelessWidget {
               child: ListTile(
                 leading: const Icon(Icons.receipt_long_outlined),
                 title: const Text('Billing'),
-                subtitle: const Text('Invoices and payments'),
+                subtitle: Text(tr(context).billingHint),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const InvoiceListScreen())),
               ),
@@ -82,26 +84,56 @@ class HomeScreen extends StatelessWidget {
             Card(
               child: ListTile(
                 leading: const Icon(Icons.local_pharmacy_outlined),
-                title: const Text('Pharmacy'),
-                subtitle: const Text('Check and dispense prescriptions'),
+                title: Text(tr(context).pharmacy),
+                subtitle: Text(tr(context).pharmacyHint),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PharmacyQueueScreen())),
+              ),
+            ),
+          if (session.can('referrals.manage'))
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.forward_to_inbox_outlined),
+                title: Text(tr(context).referrals),
+                subtitle: Text(tr(context).referralsHint),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ReferralListScreen())),
+              ),
+            ),
+          if (session.can('pharmacy.manage'))
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.receipt_long_outlined),
+                title: Text(tr(context).counterSales),
+                subtitle: Text(tr(context).counterSalesHint),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SalesListScreen())),
+              ),
+            ),
+          if (session.can('insurance.manage'))
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.health_and_safety_outlined),
+                title: Text(tr(context).insurance),
+                subtitle: Text(tr(context).insuranceHint),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const InsuranceScreen())),
               ),
             ),
           if (session.can('sync.devices.manage'))
             Card(
               child: ListTile(
                 leading: const Icon(Icons.phonelink_lock_outlined),
-                title: const Text('Phones'),
-                subtitle: const Text('Approve or remove phones used offline'),
+                title: Text(tr(context).phones),
+                subtitle: Text(tr(context).phonesHint),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DeviceScreen())),
               ),
             ),
-          if (!session.can('patients.view') && !session.can('appointments.view') && !session.can('vitals.record') && !session.can('patients.register') && !session.can('queues.manage') && !session.can('sync.devices.manage') && !session.can('prescriptions.dispense') && !session.can('billing.view'))
-            const Padding(
-              padding: EdgeInsets.only(top: 24),
-              child: Text('Your role has no screens in this app yet. More are coming.'),
+          if (!session.can('patients.view') && !session.can('appointments.view') && !session.can('vitals.record') && !session.can('patients.register') && !session.can('queues.manage') && !session.can('sync.devices.manage') && !session.can('prescriptions.dispense') && !session.can('billing.view') && !session.can('referrals.manage') && !session.can('pharmacy.manage') && !session.can('insurance.manage'))
+            Padding(
+              padding: const EdgeInsets.only(top: 24),
+              child: Text(tr(context).noScreens),
             ),
         ],
       ),

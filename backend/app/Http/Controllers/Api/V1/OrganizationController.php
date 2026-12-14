@@ -55,6 +55,15 @@ class OrganizationController extends Controller
         return response()->json(['data' => $entitlements->summary($request->attributes->get('organization'))]);
     }
 
+    /** The package invoices addressed to this organization (read-only: they are paid to the platform outside the system). */
+    public function invoices(Request $request, \App\Modules\Platform\Services\SubscriptionBilling $billing): JsonResponse
+    {
+        Gate::authorize('subscriptions.view');
+        $rows = \Illuminate\Support\Facades\DB::table('subscription_invoices')->where('organization_id', $request->attributes->get('organization')->id)->orderByDesc('issued_at')->limit(100)->get();
+
+        return response()->json(['data' => $rows->map(fn ($i) => $billing->present($i))]);
+    }
+
     public function subscription(Request $request): JsonResponse
     {
         Gate::authorize('subscriptions.view');

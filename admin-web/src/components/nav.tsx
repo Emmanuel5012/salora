@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { logout } from '@/app/actions';
+import { logout, switchOrganization } from '@/app/actions';
 import { can, type Viewer } from '@/lib/auth';
 
 export interface NavItem { href: string; text: string }
@@ -10,6 +10,7 @@ export function navFor(v: Pick<Viewer, 'me' | 'membership'>): { heading: string;
   if (v.membership) {
     const items: NavItem[] = [];
     if (can(v, 'integrations.view')) items.push({ href: '/hospital/connection', text: 'Platform connection' });
+    if (can(v, 'marketplace.manage')) items.push({ href: '/hospital/bookings', text: 'Booking requests' });
     if (can(v, 'domains.view') || can(v, 'deployment.view')) items.push({ href: '/hospital/deployment', text: 'Deployment and domains' });
     if (items.length) groups.push({ heading: v.membership.organization_name ?? 'Your hospital', items });
   }
@@ -50,6 +51,17 @@ export function Shell({ viewer, children }: { viewer: Viewer; children: React.Re
           ))}
           {groups.length === 0 && <p className="empty">Your account has no administration screens.</p>}
         </nav>
+        {viewer.me.memberships.filter((m) => m.status === 'active').length > 1 && (
+          <form action={switchOrganization} className="switcher" aria-label="Switch organization">
+            <label htmlFor="org">Working in</label>
+            <select id="org" name="organization_id" defaultValue={viewer.membership?.organization_id}>
+              {viewer.me.memberships.filter((m) => m.status === 'active').map((m) => (
+                <option key={m.organization_id} value={m.organization_id}>{m.organization_name ?? m.organization_id}</option>
+              ))}
+            </select>
+            <button type="submit" className="btn quiet">Switch</button>
+          </form>
+        )}
         <div className="who">
           <span>{viewer.me.name}</span>
           <small>{viewer.me.email}</small>

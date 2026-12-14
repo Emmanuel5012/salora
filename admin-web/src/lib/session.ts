@@ -26,3 +26,12 @@ export async function clearSession(): Promise<void> {
   c.delete(SESSION);
   c.delete(PENDING);
 }
+
+// Which of their organizations a person with several is working in. A preference only: the API still checks membership on every call (X-Organization).
+const ORG = 'salora_admin_org';
+export async function getOrg(): Promise<string | null> {
+  return (await cookies()).get(ORG)?.value ?? null;
+}
+export async function setOrg(id: string): Promise<void> {
+  (await cookies()).set(ORG, id, { ...base(), maxAge: 60 * 60 * 24 * 30 });
+}

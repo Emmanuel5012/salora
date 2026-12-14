@@ -209,6 +209,18 @@ class PublicMarketplaceController extends Controller
         return response()->json(['data' => $found]);
     }
 
+    /** The requester asks for another day or time. POST so the number is never in a URL. */
+    public function reschedule(Request $request): JsonResponse
+    {
+        $data = $request->validate(['reference' => ['required', 'string', 'max:16'], 'phone' => ['required', 'string', 'max:20'],
+            'preferred_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today', 'before:'.now()->addDays(90)->format('Y-m-d')], 'preferred_window' => ['required', Rule::in(['morning', 'afternoon', 'evening', 'any'])]]);
+        $phone = BookingRequestService::normalizePhone($data['phone']);
+        $found = $phone ? $this->bookings->visitorReschedule($data['reference'], $phone, $data['preferred_date'], $data['preferred_window']) : null;
+        abort_if($found === null, 404, 'No request matches that reference and phone number.');
+
+        return response()->json(['data' => $found]);
+    }
+
     private function listed(string $slug): MarketplaceProfile
     {
         return MarketplaceProfile::withoutGlobalScopes()->listed()->where('slug', $slug)->firstOrFail();

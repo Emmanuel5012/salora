@@ -90,6 +90,8 @@ class ProviderBookingService
         return ['reference' => $r->reference, 'status' => $publicStatus, 'preferred_date' => $r->preferred_date->format('Y-m-d'), 'confirmed_for' => $r->confirmed_for?->toIso8601String(),
             'proposed_for' => $r->status === 'proposed' ? $r->proposed_for?->toIso8601String() : null, 'facility' => $profile?->display_name,
             'message' => in_array($r->status, ['declined', 'proposed', 'cancelled', 'expired'], true) ? $r->public_message : null,
+            'payment' => ($p = $this->latestPayment($r->id)) ? ['status' => $p['status'], 'amount_minor' => $p['amount_minor'], 'currency' => $p['currency']] : null,
+            'notices' => DB::table('provider_booking_notices')->where('request_id', $r->id)->orderBy('created_at')->orderBy('id')->get()->map(fn ($n) => ['message' => $n->message, 'at' => Carbon::parse($n->created_at)->utc()->toIso8601String()])->all(),
             'history' => BookingRequestHistory::query()->where('request_kind', 'provider')->where('request_id', $r->id)->orderBy('occurred_at')->orderBy('id')->get()
                 ->map(fn ($h) => ['status' => $h->status === 'proposed' ? 'new' : $h->status, 'at' => $h->occurred_at->toIso8601String(), 'message' => $h->public_message])->all()];
     }
@@ -183,6 +185,85 @@ class ProviderBookingService
 
             return $this->record($r);
         });
+    }
+
+    /** The payment status the hospital records for a booking: pending | paid | failed | refunded. Only the status, amount (naira) and the hospital's own reference; never card or bank details. */
+    public function reportPayment(IntegrationConnection $c, array $in): array
+    {
+        $this->assertKeys($in, ['booking_id', 'status', 'amount_minor', 'currency', 'reference']);
+        if (! in_array($in['status'] ?? null, ['pending', 'paid', 'failed', 'refunded'], true)) {
+            throw new IntegrationException('validation_failed', 'status must be pending, paid, failed or refunded.', 422);
+        }
+        if (! isset($in['amount_minor']) || ! is_int($in['amount_minor']) || $in['amount_minor'] < 0 || $in['amount_minor'] > 100000000000) {
+            throw new IntegrationException('validation_failed', 'amount_minor must be a whole number of kobo, 0 or more.', 422);
+        }
+        if (($in['currency'] ?? 'NGN') !== 'NGN') {
+            throw new IntegrationException('validation_failed', 'Only NGN is supported.', 422);
+        }
+        $ref = isset($in['reference']) ? $this->cleanRef($in['reference']) : null;
+
+        return DB::transaction(function () use ($c, $in, $ref) {
+            $r = $this->mine($c, (string) ($in['booking_id'] ?? ''), true);
+            if ($r->purged_at) {
+                throw new IntegrationException('booking_closed', 'This booking record has been erased.', 409);
+            }
+            DB::table('provider_booking_payments')->insert(['id' => (string) \Illuminate\Support\Str::ulid(), 'request_id' => $r->id, 'connection_id' => $c->id, 'status' => $in['status'],
+                'amount_minor' => $in['amount_minor'], 'currency' => 'NGN', 'reference' => $ref, 'reported_at' => now()]);
+
+            return ['booking_id' => $r->id, 'payment' => $this->latestPayment($r->id)];
+        });
+    }
+
+    /** @var array<string, string> the only texts a visitor can be shown; the hospital picks a template and fills the whitelisted variables, never writes free text */
+    private const NOTICES = [
+        'booking_confirmed' => 'Your booking is confirmed for {when}.',
+        'booking_rejected' => 'The facility could not accept your booking request. You can call them{phone} or make another request.',
+        'booking_reminder' => 'Reminder: you have a booking on {when}.',
+        'booking_changed' => 'Your booking was changed. It is now for {when}.',
+    ];
+
+    /** Records a request to tell the visitor something. It appears on the visitor's status page; no SMS or email provider is connected, so nothing is sent (delivery stays 'shown'). */
+    public function notify(IntegrationConnection $c, array $in): array
+    {
+        $this->assertKeys($in, ['booking_id', 'template', 'variables']);
+        $template = (string) ($in['template'] ?? '');
+        if (! isset(self::NOTICES[$template])) {
+            throw new IntegrationException('validation_failed', 'template must be one of '.implode(', ', array_keys(self::NOTICES)).'.', 422);
+        }
+        $vars = (array) ($in['variables'] ?? []);
+        $this->assertKeys($vars, ['when', 'facility_phone']);
+        $when = $vars['when'] ?? null;
+        if (str_contains(self::NOTICES[$template], '{when}') && (! is_string($when) || ! preg_match('/^[A-Za-z0-9 ,:.\/+-]{3,40}$/', $when))) {
+            throw new IntegrationException('validation_failed', 'variables.when is needed for this template: a date and time of 3 to 40 plain characters.', 422);
+        }
+        $phone = $vars['facility_phone'] ?? null;
+        if ($phone !== null && (! is_string($phone) || ! preg_match('/^[0-9+ ()-]{7,20}$/', $phone))) {
+            throw new IntegrationException('validation_failed', 'variables.facility_phone must be a phone number.', 422);
+        }
+        $message = str_replace(['{when}', '{phone}'], [(string) $when, $phone ? ' on '.$phone : ''], self::NOTICES[$template]);
+
+        return DB::transaction(function () use ($c, $in, $template, $vars, $message) {
+            $r = $this->mine($c, (string) ($in['booking_id'] ?? ''), true);
+            if ($r->purged_at) {
+                throw new IntegrationException('booking_closed', 'This booking record has been erased.', 409);
+            }
+            $hash = hash('sha256', $template.'|'.$message);
+            $exists = DB::table('provider_booking_notices')->where('request_id', $r->id)->where('content_hash', $hash)->exists();
+            if (! $exists) {
+                DB::table('provider_booking_notices')->insert(['id' => (string) \Illuminate\Support\Str::ulid(), 'request_id' => $r->id, 'connection_id' => $c->id, 'template' => $template,
+                    'variables' => json_encode(array_filter($vars, fn ($v) => $v !== null)), 'message' => $message, 'delivery' => 'shown', 'content_hash' => $hash, 'created_at' => now()]);
+            }
+
+            return ['booking_id' => $r->id, 'template' => $template, 'delivery' => 'shown', 'duplicate' => $exists];
+        });
+    }
+
+    /** @return array{status: string, amount_minor: int, currency: string, reported_at: string}|null */
+    private function latestPayment(string $requestId): ?array
+    {
+        $p = DB::table('provider_booking_payments')->where('request_id', $requestId)->orderByDesc('reported_at')->orderByDesc('id')->first();
+
+        return $p ? ['status' => $p->status, 'amount_minor' => (int) $p->amount_minor, 'currency' => $p->currency, 'reported_at' => Carbon::parse($p->reported_at)->utc()->toIso8601String()] : null;
     }
 
     // ---------------------------------------------------------------- scheduled upkeep

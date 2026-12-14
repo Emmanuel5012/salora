@@ -123,6 +123,13 @@ class AppointmentService
             $when = fn ($t) => $t?->utc()->format('Y-m-d H:i').' UTC';
             $this->log($appointment, $previousStatus, 'confirmed', $actor, mb_substr('Rescheduled '.($oldSlotId ? 'from '.$when($oldStart).' ' : '').'to '.$when($slot->starts_at).': '.$reason, 0, 500));
             $oldSlotId && $this->offerToWaitlist(ScheduleSlot::query()->find($oldSlotId));
+            // The patient is told the new time (no reason, no clinic detail: SMS and email are not private). A failure to queue never undoes the move.
+            \App\Modules\Communication\Services\Notifier::safely(function () use ($appointment, $slot, $actor) {
+                $patient = \App\Modules\Patients\Models\Patient::query()->find($appointment->patient_id);
+                $patient && app(\App\Modules\Communication\Services\MessagingService::class)->toPatient($patient, 'appointment_rescheduled', 'Your appointment has moved',
+                    'Your appointment has been moved to '.$slot->starts_at->utc()->format('D j M Y, H:i').' UTC. Please call the facility if this time does not suit you.', 'transactional', 'self', 'appointment', $appointment->id, $actor,
+                    "appt-resched:{$appointment->id}:{$appointment->reschedule_count}");
+            });
 
             return $appointment;
         });

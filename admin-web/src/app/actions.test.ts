@@ -132,3 +132,32 @@ describe('changes', () => {
     expect(calls.at(-1)!.body).toEqual({ overrides: {}, reason: 'Contract ended' });
   });
 });
+
+describe('booking inbox and organization switcher', () => {
+  const two = { data: { ...ME.data, memberships: [{ organization_id: 'orgA', organization_name: 'A', status: 'active', roles: [], permissions: ['marketplace.manage'] }, { organization_id: 'orgB', organization_name: 'B', status: 'active', roles: [], permissions: [] }] } };
+
+  it('only switches to an organization the person belongs to, and sends it with later calls', async () => {
+    store.set('salora_admin', 'T1');
+    const calls = api([{ method: 'GET', path: /auth\/me$/, body: two }]);
+    expect((await rejects(actions.switchOrganization(form({ organization_id: 'orgZ' }))))?.to).toBe('/hospital/connection');
+    expect(store.has('salora_admin_org')).toBe(false);
+    await rejects(actions.switchOrganization(form({ organization_id: 'orgB' })));
+    expect(store.get('salora_admin_org')).toBe('orgB');
+    expect(calls.length).toBeGreaterThan(0);
+  });
+
+  it('confirms a request with an ISO time, and refuses a confirmation without one', async () => {
+    store.set('salora_admin', 'T1');
+    const calls = api([{ method: 'GET', path: /auth\/me$/, body: two }, { method: 'POST', path: /booking-requests\/[A-Za-z0-9]+\/decision$/, body: { data: {} } }]);
+    const bad = await actions.decideBooking(null, form({ id: ID, decision: 'confirm' }));
+    expect(bad.ok).toBe(false);
+    const ok = await actions.decideBooking(null, form({ id: ID, decision: 'confirm', confirmed_for: '2030-05-01T09:30' }));
+    expect(ok.ok).toBe(true);
+    const sent = calls.find((c) => c.method === 'POST')!;
+    expect(sent.url).toBe(`/marketplace/booking-requests/${ID}/decision`);
+    expect((sent.body as { decision: string; confirmed_for: string }).decision).toBe('confirm');
+    expect((sent.body as { confirmed_for: string }).confirmed_for).toMatch(/Z$/);
+    expect((await actions.decideBooking(null, form({ id: ID, decision: 'delete' }))).ok).toBe(false);
+    expect((await actions.decideBooking(null, form({ id: '../x', decision: 'decline' }))).ok).toBe(false);
+  });
+});

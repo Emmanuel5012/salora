@@ -3,9 +3,10 @@ package ng.salora.salora_staff
 import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import android.view.WindowManager
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 
-class MainActivity : FlutterActivity() {
+// local_auth needs a FragmentActivity to show the system fingerprint/face prompt.
+class MainActivity : FlutterFragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Patient data is on screen: block screenshots, screen recording and the recent-apps thumbnail.

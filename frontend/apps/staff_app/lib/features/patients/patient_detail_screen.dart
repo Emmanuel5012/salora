@@ -6,6 +6,7 @@ import '../../core/ui.dart';
 import '../vitals/vitals_screen.dart';
 import '../encounters/encounter_list_screen.dart';
 import '../lab/lab_screens.dart';
+import '../records/records_screens.dart';
 import 'patient_repository.dart';
 
 class PatientDetailScreen extends StatefulWidget {
@@ -102,6 +103,22 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
               icon: const Icon(Icons.science_outlined),
               label: const Text('Lab results'),
               onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => LabRequestListScreen(patient: p))),
+            ),
+          ],
+          if (context.watch<Session>().can('prescriptions.view')) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.medication_outlined),
+              label: const Text('Prescriptions'),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PatientPrescriptionsScreen(patient: p))),
+            ),
+          ],
+          if (context.watch<Session>().can('clinical-notes.sign') && (widget.facilityId ?? p.registeredFacilityId) != null) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.heart_broken_outlined),
+              label: const Text('Record a death'),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => DeathRecordScreen(patient: p, facilityId: (widget.facilityId ?? p.registeredFacilityId)!))),
             ),
           ],
           if (_allergies != null) ...[

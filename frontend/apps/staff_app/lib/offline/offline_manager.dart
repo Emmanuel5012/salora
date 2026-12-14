@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../core/api_client.dart';
 import '../core/session.dart';
+import 'biometric.dart';
 import 'offline_models.dart';
 import 'offline_store.dart';
 import 'pin_lock.dart';
@@ -28,6 +29,7 @@ class OfflineManager extends ChangeNotifier {
     required this.pin,
     required this.store,
     required this.deviceApi,
+    this.biometric = const NoBiometricAuth(),
     this.supported = true,
     this.maxOffline = const Duration(hours: 72),
     DateTime Function()? clock,
@@ -41,6 +43,9 @@ class OfflineManager extends ChangeNotifier {
   final PinLock pin;
   final OfflineStore store;
 
+  /// Optional fingerprint or face unlock. It never replaces the PIN: the PIN is still needed to set up, and after a restart of the phone's lock it stays the way in.
+  final BiometricAuth biometric;
+
   /// Builds a client that talks with the device token (the login client must never be used for sync routes).
   final ApiClient Function(String token, String organizationId) deviceApi;
   final bool supported;
@@ -51,6 +56,7 @@ class OfflineManager extends ChangeNotifier {
   static const _pendingFacilityKey = 'salora.sync.pending_facility';
   static const _pendingKey = 'salora.sync.pending_device';
   static const _countKey = 'salora.offline.outbox_count';
+  static const _biometricKey = 'salora.offline.biometric';
 
   OfflineState state = OfflineState.notSetUp;
   String? message;
@@ -178,6 +184,43 @@ class OfflineManager extends ChangeNotifier {
     _set(OfflineState.mustSync);           // nothing is on the device yet: the first sync loads it
   }
 
+  /// Whether this phone has fingerprint/face unlock switched on for the offline data.
+  Future<bool> get biometricEnabled async => await secrets.read(_biometricKey) == '1';
+
+  /// Switches on biometric unlock. Needs the data to be unlocked now, biometrics to exist on the phone, and the owner to confirm once.
+  Future<bool> enableBiometric() async {
+    if (state != OfflineState.ready && state != OfflineState.mustSync) return false;
+    if (!await biometric.available) {
+      message = 'This phone has no fingerprint or face set up.';
+      notifyListeners();
+      return false;
+    }
+    if (!await biometric.authenticate('Confirm it is you to use fingerprint or face for the offline data')) {
+      message = 'Not confirmed, so fingerprint/face unlock stays off.';
+      notifyListeners();
+      return false;
+    }
+    await secrets.write(_biometricKey, '1');
+    message = null;
+    notifyListeners();
+    return true;
+  }
+
+  Future<void> disableBiometric() async {
+    await secrets.delete(_biometricKey);
+    notifyListeners();
+  }
+
+  /// Unlocks with the phone's biometric check. A failed check does NOT count towards the wrong-PIN limit (the phone limits its own attempts), and never erases anything.
+  Future<void> unlockWithBiometric() async {
+    if (state != OfflineState.locked || !await biometricEnabled) return;
+    if (!await biometric.available || !await biometric.authenticate('Unlock the offline patient data')) {
+      message = 'Fingerprint or face was not recognised. Use your PIN.';
+      return notifyListeners();
+    }
+    await _finishUnlock();
+  }
+
   Future<void> unlock(String value) async {
     if (state != OfflineState.locked) return;
     final result = await pin.check(value);
@@ -189,6 +232,10 @@ class OfflineManager extends ChangeNotifier {
       message = 'Wrong PIN. ${await pin.attemptsLeft()} tries left before the offline data is erased.';
       return notifyListeners();
     }
+    await _finishUnlock();
+  }
+
+  Future<void> _finishUnlock() async {
     if (!await store.load()) {
       await wipeAll(reason: 'The offline data could not be read, so it was removed. Set the device up again.');
       return;
@@ -332,6 +379,7 @@ class OfflineManager extends ChangeNotifier {
     await secrets.delete(_pendingKey);
     await secrets.delete(_pendingFacilityKey);
     await secrets.delete(_countKey);
+    await secrets.delete(_biometricKey);          // a wiped phone starts with biometric unlock off
     _creds = null;
     _knownOutbox = 0;
     _initialised = false;

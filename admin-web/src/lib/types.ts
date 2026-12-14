@@ -88,7 +88,9 @@ export interface Entitlement {
   usage: { domains: number };
 }
 
-export interface Plan { code: string; name: string; included_modules: string[]; entitlements: Entitlement['values'] | null }
+export interface Plan { code: string; name: string; price_minor?: number; billing_interval?: string; included_modules: string[]; entitlements: (Entitlement['values'] & { max_facilities?: number | null; max_users?: number | null }) | null }
+
+export interface SubscriptionInvoice { id: string; organization_id: string; number: string; plan_code: string; period_start: string; period_end: string; amount_minor: number; currency: string; status: string; overdue: boolean; due_date: string; paid_at: string | null; payment_reference: string | null }
 
 export interface Deployment {
   model: string;

@@ -16,17 +16,17 @@ use Illuminate\Support\Facades\DB;
  */
 class Entitlements
 {
-    public const KEYS = ['max_domains', 'deployment_models', 'webhooks', 'advanced_auth', 'branding'];
+    public const KEYS = ['max_domains', 'deployment_models', 'webhooks', 'advanced_auth', 'branding', 'max_facilities', 'max_users'];
 
     /** Used when a plan has no value for a key, and for an organization without a subscription. */
-    public const RESTRICTIVE = ['max_domains' => 1, 'deployment_models' => ['shared_saas'], 'webhooks' => false, 'advanced_auth' => false, 'branding' => 'basic'];
+    public const RESTRICTIVE = ['max_domains' => 1, 'deployment_models' => ['shared_saas'], 'webhooks' => false, 'advanced_auth' => false, 'branding' => 'basic', 'max_facilities' => 1, 'max_users' => 5];
 
     /** The shipped packages. The seeder writes these into the plans; an operator edits the plan rows, not this list. */
     public const PACKAGES = [
-        'marketplace' => ['max_domains' => 1, 'deployment_models' => ['shared_saas'], 'webhooks' => false, 'advanced_auth' => false, 'branding' => 'basic'],
-        'starter' => ['max_domains' => 1, 'deployment_models' => ['shared_saas'], 'webhooks' => false, 'advanced_auth' => false, 'branding' => 'basic'],
-        'professional' => ['max_domains' => 5, 'deployment_models' => ['shared_saas', 'dedicated_cloud', 'on_premises'], 'webhooks' => true, 'advanced_auth' => false, 'branding' => 'full'],
-        'enterprise' => ['max_domains' => null, 'deployment_models' => ['shared_saas', 'dedicated_cloud', 'on_premises'], 'webhooks' => true, 'advanced_auth' => true, 'branding' => 'full'],
+        'marketplace' => ['max_domains' => 1, 'deployment_models' => ['shared_saas'], 'webhooks' => false, 'advanced_auth' => false, 'branding' => 'basic', 'max_facilities' => 1, 'max_users' => 5],
+        'starter' => ['max_domains' => 1, 'deployment_models' => ['shared_saas'], 'webhooks' => false, 'advanced_auth' => false, 'branding' => 'basic', 'max_facilities' => 1, 'max_users' => 25],
+        'professional' => ['max_domains' => 5, 'deployment_models' => ['shared_saas', 'dedicated_cloud', 'on_premises'], 'webhooks' => true, 'advanced_auth' => false, 'branding' => 'full', 'max_facilities' => 5, 'max_users' => 200],
+        'enterprise' => ['max_domains' => null, 'deployment_models' => ['shared_saas', 'dedicated_cloud', 'on_premises'], 'webhooks' => true, 'advanced_auth' => true, 'branding' => 'full', 'max_facilities' => null, 'max_users' => null],
     ];
 
     public function __construct(private readonly TenantContext $tenant) {}
@@ -91,11 +91,24 @@ class Entitlements
         }
     }
 
+    /** Facilities that count against the package: the ones in service. */
+    public function facilityCount(string $organizationId): int
+    {
+        return DB::table('facilities')->where('organization_id', $organizationId)->where('status', 'active')->count();
+    }
+
+    /** People who count against the package: active memberships (a person who was removed or suspended frees their place). */
+    public function userCount(string $organizationId): int
+    {
+        return DB::table('organization_memberships')->where('organization_id', $organizationId)->where('status', 'active')->count();
+    }
+
     /** What an administrator sees: the package, each allowance, and what is used now. */
     public function summary(Organization $org): array
     {
         $r = $this->resolve($org);
 
-        return $r + ['usage' => ['domains' => DB::table('tenant_domains')->where('organization_id', $org->id)->where('status', '<>', 'removed')->count()]];
+        return $r + ['usage' => ['domains' => DB::table('tenant_domains')->where('organization_id', $org->id)->where('status', '<>', 'removed')->count(),
+            'facilities' => $this->facilityCount($org->id), 'users' => $this->userCount($org->id)]];
     }
 }

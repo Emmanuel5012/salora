@@ -416,4 +416,38 @@ class MarketplaceTest extends TestCase
         $this->getJson('/api/v1/public/facilities?insurer='.urlencode("\xFF\xFE"))->assertStatus(422);
         $this->getJson('/api/v1/public/facilities?insurer='.urlencode('{"a":1}'))->assertStatus(422);
     }
+
+    // ------------------------------------------------------------ self-service rescheduling
+
+    public function test_a_requester_can_move_their_request_and_staff_are_told_and_the_requester_is_texted_the_answer(): void
+    {
+        $p = $this->publish();
+        $ref = $this->book($p['slug'])->json('data.reference');
+        $id = $this->as($this->manager)->getJson('/api/v1/marketplace/booking-requests')->json('data.0.id');
+        $this->as($this->manager)->postJson("/api/v1/marketplace/booking-requests/{$id}/decision", ['decision' => 'confirm', 'confirmed_for' => now()->addDays(3)->setTime(9, 0)->toIso8601String()])->assertOk();
+        $sms = \App\Modules\Communication\Models\OutboundMessage::withoutGlobalScopes()->where('kind', 'booking_decision')->first();
+        $this->assertSame('queued', $sms->status);
+        $this->assertStringNotContainsString('Follow-up visit', $sms->body, 'The note about the visit is not texted.');
+        $this->assertStringContainsString($ref, $sms->body);
+
+        $new = now()->addDays(6)->format('Y-m-d');
+        $body = ['reference' => $ref, 'phone' => '0803 123 4567', 'preferred_date' => $new, 'preferred_window' => 'afternoon'];
+        $this->postJson('/api/v1/public/booking-requests/reschedule', ['phone' => '08031111111'] + $body)->assertNotFound();   // wrong number looks like "no such request"
+        $this->postJson('/api/v1/public/booking-requests/reschedule', ['preferred_date' => now()->subDay()->format('Y-m-d')] + $body)->assertStatus(422);
+        $r = $this->postJson('/api/v1/public/booking-requests/reschedule', $body)->assertOk()->json('data');
+        $this->assertSame(['new', $new, 1], [$r['status'], $r['preferred_date'], $r['changes_left']]);
+        $this->assertNull($this->postJson('/api/v1/public/booking-requests/lookup', ['reference' => $ref, 'phone' => '0803 123 4567'])->json('data.confirmed_for'), 'The earlier offer is withdrawn.');
+        $this->assertTrue(DB::table('user_notifications')->where('user_id', $this->manager->id)->where('kind', 'booking_rescheduled')->exists());
+        $this->assertTrue(AuditLog::query()->where('action', 'booking_request.rescheduled_by_visitor')->exists());
+
+        $this->postJson('/api/v1/public/booking-requests/reschedule', $body)->assertOk();
+        $this->postJson('/api/v1/public/booking-requests/reschedule', $body)->assertStatus(422)->assertJsonPath('error.code', 'reschedule_limit');
+
+        // a declined request cannot be moved
+        $ref2 = $this->book($p['slug'], ['phone' => '08055555555'])->json('data.reference');
+        $id2 = $this->as($this->manager)->getJson('/api/v1/marketplace/booking-requests?status=new')->json('data.0.id');
+        $this->as($this->manager)->postJson("/api/v1/marketplace/booking-requests/{$id2}/decision", ['decision' => 'decline', 'note' => 'Fully booked'])->assertOk();
+        $this->postJson('/api/v1/public/booking-requests/reschedule', ['reference' => $ref2, 'phone' => '08055555555'] + array_slice($body, 2))->assertStatus(409)->assertJsonPath('error.code', 'not_reschedulable');
+        $this->assertSame(2, DB::table('outbound_messages')->where('kind', 'booking_decision')->count());
+    }
 }

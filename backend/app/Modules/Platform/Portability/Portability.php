@@ -19,6 +19,7 @@ final class Portability
         'integration_connections', 'provider_public_profiles', 'tenant_domains', 'sync_devices', 'sync_changes', 'sync_conflicts', 'sync_mutations', 'sync_state',
         'access_grants', 'subscriptions', 'organization_modules', 'roles', 'model_has_roles', 'model_has_permissions',
         'marketplace_profiles', 'marketplace_providers', 'marketplace_services', 'marketplace_medicines', 'booking_requests',
+        'subscription_invoices',   // what the platform bills this organization is the platform's own record, not part of the hospital's data
     ];
 
     /** @return list<string> the organization-scoped tables to export, sorted */

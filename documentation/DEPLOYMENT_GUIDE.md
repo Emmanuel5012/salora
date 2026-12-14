@@ -101,3 +101,13 @@ Node 20+, `npm ci && npm run build && npm start` (port 3100) behind a reverse pr
 | `ADMIN_INSECURE_COOKIES` | `1` only to run the production build over plain http on a developer machine. Never in production. |
 
 The portal calls the API from its own server, so the API's `CORS_ALLOWED_ORIGINS` does not need to list it. Not yet deployed anywhere. Put it on an address that is not linked from the public site and restrict it by network where possible.
+
+## 9e. Upgrade steps for the records, packages and billing releases
+
+1. Run `php artisan migrate` (migrations 2026_02_16 to 2026_02_25).
+2. Re-run the seeder (`php artisan db:seed --class=DatabaseSeeder`) so new permissions (`mortuary.manage`, `patients.reverse_death`, `messaging.manage`) reach existing roles and the plans receive `max_facilities` / `max_users`.
+3. Check each organization is within its package: `GET /organization/entitlements` shows usage. Organizations above their limit keep working but cannot add facilities or people until upgraded or given an override.
+4. Set plan prices (`PATCH /platform/plans/{code}`). `platform:bill-subscriptions` runs daily from the scheduler; it only invoices active subscriptions and free plans are never invoiced.
+5. Messaging: leave `MESSAGING_DRIVER=log` until an SMS/email provider is configured and tested; with `log` nothing is delivered (rows show `logged`).
+6. Encrypted exports: `TENANT_EXPORT_PASSPHRASE='…' php artisan tenant:export {org} {dir} --encrypt`; keep the passphrase apart from the files. Import: the same variable and `tenant:import {dir}`.
+7. Staff app: `flutter pub get`; Android needs the USE_BIOMETRIC permission and an AppCompat theme (both added); iOS needs `NSFaceIDUsageDescription` (added). Generated localisation files are in `lib/l10n`; regenerate with `flutter gen-l10n` after editing the ARB files.

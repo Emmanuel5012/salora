@@ -36,9 +36,23 @@ export function buildUrl(path: string, query?: Options['query']): string {
   return url.toString();
 }
 
+/** The organization a person with several memberships picked in the switcher (none when they have one, or when this runs outside a request). */
+async function chosenOrganization(): Promise<string | null> {
+  try {
+    const id = await (await import('./session')).getOrg();
+    return id && SAFE_SEGMENT.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function call<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, o: Options = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
-  if (o.token) headers.Authorization = `Bearer ${o.token}`;
+  if (o.token) {
+    headers.Authorization = `Bearer ${o.token}`;
+    const org = await chosenOrganization();
+    if (org) headers['X-Organization'] = org;
+  }
   if (o.body !== undefined) headers['Content-Type'] = 'application/json';
 
   let res: Response;

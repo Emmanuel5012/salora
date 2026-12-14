@@ -9,6 +9,7 @@ import 'core/api_client.dart';
 import 'core/config.dart';
 import 'core/session.dart';
 import 'core/token_store.dart';
+import 'offline/biometric.dart';
 import 'offline/offline_manager.dart';
 import 'offline/offline_store.dart';
 import 'offline/pin_lock.dart';
@@ -28,6 +29,7 @@ Future<void> main() async {
       session: session,
       secrets: secrets,
       pin: PinLock(secrets),
+      biometric: LocalBiometricAuth(),
       store: OfflineStore(EncryptedFileVault(file: File('${dir.path}/offline.bin'), keys: SecureKeyStore())),
       deviceApi: (token, org) => ApiClient(baseUrl: config.apiBaseUrl)
         ..token = token

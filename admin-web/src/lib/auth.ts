@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { ApiError, call } from './api';
-import { clearSession, getToken } from './session';
+import { clearSession, getOrg, getToken } from './session';
 import type { Me, Membership } from './types';
 
 export interface Viewer { token: string; me: Me; membership: Membership | null }
@@ -11,7 +11,7 @@ export async function requireViewer(): Promise<Viewer> {
   if (!token) redirect('/login');
   try {
     const me = (await call<{ data: Me }>('GET', 'auth/me', { token })).data;
-    return { token, me, membership: activeMembership(me) };
+    return { token, me, membership: activeMembership(me, await getOrg()) };
   } catch (e) {
     if (e instanceof ApiError && e.isUnauthorised) {
       await clearSession();
@@ -21,8 +21,9 @@ export async function requireViewer(): Promise<Viewer> {
   }
 }
 
-export function activeMembership(me: Me): Membership | null {
-  return me.memberships.find((m) => m.status === 'active') ?? null;
+export function activeMembership(me: Me, chosen?: string | null): Membership | null {
+  const active = me.memberships.filter((m) => m.status === 'active');
+  return active.find((m) => m.organization_id === chosen) ?? active[0] ?? null;
 }
 
 /** Hides what a person cannot use. A convenience only: the API checks every call. */

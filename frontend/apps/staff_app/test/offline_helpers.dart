@@ -1,4 +1,5 @@
 import 'package:salora_staff/core/api_client.dart';
+import 'package:salora_staff/offline/biometric.dart';
 import 'package:salora_staff/offline/offline_manager.dart';
 import 'package:salora_staff/offline/offline_store.dart';
 import 'package:salora_staff/offline/pin_lock.dart';
@@ -29,7 +30,7 @@ void installSyncRoutes(FakeServer s, {List<Map<String, dynamic>>? snapshotItems,
 }
 
 class OfflineRig {
-  OfflineRig({this.supported = true, DateTime? now}) : clockNow = now ?? DateTime.utc(2027, 3, 2, 8) {
+  OfflineRig({this.supported = true, DateTime? now, BiometricAuth biometric = const NoBiometricAuth()}) : clockNow = now ?? DateTime.utc(2027, 3, 2, 8) {
     final base = Rig();
     rig = base;
     manager = OfflineManager(
@@ -41,6 +42,7 @@ class OfflineRig {
         ..token = token
         ..organizationId = org,
       supported: supported,
+      biometric: biometric,
       clock: () => clockNow,
     );
   }
@@ -56,8 +58,8 @@ class OfflineRig {
 }
 
 /// A rig whose user is signed in (ada@example.test, Grace Hospital) and whose server supports device enrolment.
-Future<OfflineRig> signedInOfflineRig({bool supported = true, DateTime? now, List<String>? permissions}) async {
-  final o = OfflineRig(supported: supported, now: now);
+Future<OfflineRig> signedInOfflineRig({bool supported = true, DateTime? now, List<String>? permissions, BiometricAuth biometric = const NoBiometricAuth()}) async {
+  final o = OfflineRig(supported: supported, now: now, biometric: biometric);
   final s = o.rig.server;
   s.routes['POST auth/login'] = (r) => json({'data': {'token': 't', 'token_type': 'Bearer', 'requires_mfa': false}});
   s.routes['GET auth/me'] = (r) => json(permissions == null ? me() : me(memberships: [{'organization_id': 'org1', 'organization_name': 'Grace Hospital', 'status': 'active', 'roles': ['Nurse'], 'permissions': permissions}]));

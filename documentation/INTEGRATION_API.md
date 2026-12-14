@@ -170,13 +170,13 @@ A decision on a request that already has an outcome (or expired, or was cancelle
 `POST /bookings/{booking_id}/status` (scope `bookings:write`): `status` is `cancelled_by_hospital` (from new, proposed or confirmed; optional `reason_code`, `public_message`), `completed` or `no_show` (from confirmed only). **Not built:** `rescheduled` and `arrived`. `GET /bookings/{booking_id}` (scope `bookings:read`) returns the minimal current record (status, reference, dates, hospital reference, reason code, expiry), never the visitor's name or phone. A booking of another connection is `404 unknown_booking`.
 
 Visitor cancellations arrive as event `booking.cancelled_by_visitor`, expiry as `booking.expired`; the hospital acknowledges and updates its own scheduler. Every status change is appended to `booking_request_history` (visitors see `status`, time and the public message only).
-### 5.3 Payment status (not implemented)
+### 5.3 Payment status (BUILT: recorded, nothing collected)
 
 `POST /payments/status` (scope `payments:write`): `{ "booking_id": "...", "status": "pending" | "paid" | "failed" | "refunded", "amount_minor": 500000, "currency": "NGN", "reference": "..." }`. It carries no card or bank details, and it only records the status the hospital reports; the marketplace takes no payments.
 
-### 5.4 Notifications (not implemented)
+### 5.4 Notifications (BUILT: recorded and shown, not sent)
 
-`POST /notifications` (scope `notifications:write`): the hospital asks the hub to notify the requester: `{ "booking_id": "...", "template": "booking_confirmed" | "booking_rejected" | "booking_reminder" | "booking_changed", "variables": { "when": "...", "facility_phone": "..." } }`. Only template codes and a short whitelist of variables are accepted (free text is not). **Delivery needs an SMS or email provider that is not integrated yet**: until one is configured the hub records the request and the visitor's status page shows the same information.
+`POST /notifications` (scope `notifications:write`): the hospital asks the hub to notify the requester: `{ "booking_id": "...", "template": "booking_confirmed" | "booking_rejected" | "booking_reminder" | "booking_changed", "variables": { "when": "...", "facility_phone": "..." } }`. Only template codes and a short whitelist of variables are accepted (free text is not). **Delivery needs an SMS or email provider that is not integrated yet**: the hub records the request and the visitor's status page shows the fixed text of the template (`delivery: shown`); nothing is sent. Free text and unknown variables are refused (`422`); `when` and `facility_phone` are validated; the same notice twice is recorded once. The connection needs the `notifications:write` scope (platform grants it). The latest payment status (`payments:write`) is shown on the visitor's status page as status, amount and currency only; unknown fields (for example a card number) are refused.
 
 ## 6. Events (hub to hospital, and acknowledgements)
 

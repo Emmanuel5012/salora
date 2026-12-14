@@ -1,0 +1,74 @@
+import 'app_localizations.dart';
+
+/// The translations for Hausa (`ha`).
+class AppLocalizationsHa extends AppLocalizations {
+  AppLocalizationsHa([String locale = 'ha']) : super(locale);
+
+  @override
+  String get appTitle => 'Salora Ma\'aikata';
+
+  @override
+  String homeHello(String name) {
+    return 'Sannu, $name';
+  }
+
+  @override
+  String get patients => 'Marasa lafiya';
+
+  @override
+  String get patientsHint => 'Nemi da suna, lambar MRN ko lambar waya';
+
+  @override
+  String get appointments => 'Alƙawura';
+
+  @override
+  String get queues => 'Layuka';
+
+  @override
+  String get billing => 'Kuɗi da lissafi';
+
+  @override
+  String get billingHint => 'Takardun kuɗi da biyan kuɗi';
+
+  @override
+  String get pharmacy => 'Kantin magani';
+
+  @override
+  String get pharmacyHint => 'Duba da bayar da magungunan da aka rubuta';
+
+  @override
+  String get phones => 'Wayoyi';
+
+  @override
+  String get phonesHint => 'Amince ko cire wayoyin da ake amfani da su ba tare da intanet ba';
+
+  @override
+  String get referrals => 'Aikawa zuwa wani asibiti';
+
+  @override
+  String get referralsHint => 'Wasiƙun da aka aika da waɗanda aka karɓa daga wasu asibitoci';
+
+  @override
+  String get counterSales => 'Sayarwa a kanti';
+
+  @override
+  String get counterSalesHint => 'Sayar da magani a kanti da rasit';
+
+  @override
+  String get insurance => 'Inshora';
+
+  @override
+  String get insuranceHint => 'Da\'awa da amincewa kafin magani';
+
+  @override
+  String get signOut => 'Fita';
+
+  @override
+  String get switchOrganization => 'Canza ƙungiya';
+
+  @override
+  String get noScreens => 'Matsayinka bai da wani allo a wannan manhaja tukuna. Ana ƙarawa.';
+
+  @override
+  String get useBiometric => 'Yi amfani da yatsa ko fuska';
+}

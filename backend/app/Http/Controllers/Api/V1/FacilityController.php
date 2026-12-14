@@ -12,7 +12,7 @@ use Illuminate\Validation\Rule;
 
 class FacilityController extends Controller
 {
-    public function __construct(private readonly TenantContext $tenant) {}
+    public function __construct(private readonly TenantContext $tenant, private readonly \App\Modules\Platform\Services\Entitlements $limits) {}
 
     public function index(): JsonResponse
     {
@@ -38,7 +38,9 @@ class FacilityController extends Controller
         // Creating new facilities changes the organization's structure: requires org-wide access.
         Gate::authorize(config('salora.org_wide_role_permission'));
 
-        $facility = Facility::query()->create($this->validated($request, null));
+        $data = $this->validated($request, null);
+        $this->limits->requireRoom($this->tenant->requireId(), 'max_facilities', $this->limits->facilityCount($this->tenant->requireId()), 'facilities');
+        $facility = Facility::query()->create($data);
 
         return response()->json(['data' => $facility], 201);
     }
@@ -47,7 +49,11 @@ class FacilityController extends Controller
     {
         Gate::authorize('facilities.manage');
         $facility = $this->find($id);
-        $facility->update($this->validated($request, $facility));
+        $data = $this->validated($request, $facility);
+        if (($data['status'] ?? null) === 'active' && $facility->status !== 'active') {   // bringing a closed facility back into service counts again
+            $this->limits->requireRoom($this->tenant->requireId(), 'max_facilities', $this->limits->facilityCount($this->tenant->requireId()), 'facilities');
+        }
+        $facility->update($data);
 
         return response()->json(['data' => $facility->refresh()]);
     }

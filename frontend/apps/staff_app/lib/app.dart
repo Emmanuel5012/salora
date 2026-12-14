@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 
 import 'core/session.dart';
@@ -7,6 +8,7 @@ import 'features/auth/login_screen.dart';
 import 'features/auth/mfa_screen.dart';
 import 'features/auth/organization_screen.dart';
 import 'features/home/home_screen.dart';
+import 'l10n/app_localizations.dart';
 
 class SaloraApp extends StatelessWidget {
   const SaloraApp({super.key, required this.session, this.offline});
@@ -26,6 +28,8 @@ class SaloraApp extends StatelessWidget {
           manager: offline,
           child: MaterialApp(
         title: 'Salora Staff',
+        localizationsDelegates: const [AppLocalizations.delegate, GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
+        supportedLocales: AppLocalizations.supportedLocales,
         debugShowCheckedModeBanner: false,
         theme: ThemeData(colorSchemeSeed: const Color(0xFF0F766E), useMaterial3: true, visualDensity: VisualDensity.standard),
         darkTheme: ThemeData(colorSchemeSeed: const Color(0xFF0F766E), brightness: Brightness.dark, useMaterial3: true),

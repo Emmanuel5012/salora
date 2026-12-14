@@ -55,6 +55,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'sync.device' => \App\Http\Middleware\EnsureSyncDevice::class,
             'abilities' => CheckAbilities::class,
             'ability' => CheckForAnyAbility::class,
+            'printable' => \App\Http\Middleware\PrintableDocument::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

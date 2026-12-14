@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { ApiError, call, segment } from '@/lib/api';
 import { homePath, requireViewer } from '@/lib/auth';
 import { type ActionResult, done, failure, text } from '@/lib/result';
-import { clearSession, getPendingToken, getToken, setPending, setSession } from '@/lib/session';
+import { clearSession, getPendingToken, getToken, setOrg, setPending, setSession } from '@/lib/session';
 import type { Me } from '@/lib/types';
 
 interface TokenReply { data: { token: string; expires_at?: string; requires_mfa: boolean } }
@@ -82,8 +82,31 @@ async function run(paths: string[], fn: (token: string) => Promise<ActionResult>
   return result;
 }
 
-const HOSPITAL = ['/hospital/connection', '/hospital/deployment'];
+const HOSPITAL = ['/hospital/connection', '/hospital/deployment', '/hospital/bookings'];
 const PLATFORM = ['/platform/connections', '/platform/profiles', '/platform/domains', '/platform/deployments'];
+
+// ---------------------------------------------------------------- organization switcher and booking inbox
+
+/** Switches the organization a person with several memberships is working in. Only one they belong to is accepted. */
+export async function switchOrganization(form: FormData): Promise<void> {
+  const viewer = await requireViewer();
+  const id = text(form, 'organization_id');
+  if (viewer.me.memberships.some((m) => m.status === 'active' && m.organization_id === id)) await setOrg(id);
+  redirect('/hospital/connection');
+}
+
+/** Answers an online booking request: confirm with the time on offer, or decline with a short note the requester can read. */
+export async function decideBooking(_p: ActionResult | null, form: FormData): Promise<ActionResult> {
+  return run(HOSPITAL, async (token) => {
+    const id = segment(form.get('id'));
+    const decision = text(form, 'decision');
+    if (decision !== 'confirm' && decision !== 'decline') return { ok: false, message: 'Choose confirm or decline.' };
+    const at = text(form, 'confirmed_for');
+    if (decision === 'confirm' && !at) return { ok: false, message: 'Give the date and time you are offering.' };
+    await call('POST', `marketplace/booking-requests/${id}/decision`, { token, body: { decision, confirmed_for: decision === 'confirm' ? new Date(at).toISOString() : undefined, note: text(form, 'note') || undefined } });
+    return done(decision === 'confirm' ? 'Confirmed. The requester sees the time when they check their request.' : 'Declined.');
+  });
+}
 
 // ---------------------------------------------------------------- hospital: domains
 
@@ -190,6 +213,10 @@ export async function overrideEntitlements(_p: ActionResult | null, form: FormDa
     const overrides: Record<string, unknown> = {};
     const maxDomains = text(form, 'max_domains');
     if (maxDomains) overrides.max_domains = Number.parseInt(maxDomains, 10);
+    for (const k of ['max_facilities', 'max_users'] as const) {
+      const raw = text(form, k);
+      if (raw) overrides[k] = Number.parseInt(raw, 10);
+    }
     const models = form.getAll('deployment_models').filter((m): m is string => typeof m === 'string');
     if (models.length) overrides.deployment_models = models;
     if (form.get('webhooks') === '1') overrides.webhooks = true;
@@ -197,6 +224,28 @@ export async function overrideEntitlements(_p: ActionResult | null, form: FormDa
     if (text(form, 'branding')) overrides.branding = text(form, 'branding');
     await call('PUT', `platform/organizations/${segment(form.get('organization_id'))}/entitlements`, { token, body: { overrides, reason: text(form, 'reason') } });
     return done(Object.keys(overrides).length ? 'Overrides saved.' : 'All overrides cleared: the organization follows its package again.');
+  });
+}
+
+/** Sets a package's price (entered in naira, stored in kobo) and billing cycle; existing invoices keep the price they were issued at. */
+export async function setPlanPrice(_p: ActionResult | null, form: FormData): Promise<ActionResult> {
+  return run(['/platform/packages'], async (token) => {
+    const naira = Number(text(form, 'price_naira'));
+    if (!Number.isFinite(naira) || naira < 0) return { ok: false, message: 'Enter the price in naira, 0 or more.' };
+    await call('PATCH', `platform/plans/${segment(form.get('code'))}`, { token, body: { price_minor: Math.round(naira * 100), billing_interval: text(form, 'billing_interval') || undefined, reason: text(form, 'reason') } });
+    return done('Price saved. It applies from the next billing period.');
+  });
+}
+
+export async function invoiceAction(_p: ActionResult | null, form: FormData): Promise<ActionResult> {
+  return run(['/platform/packages'], async (token) => {
+    const id = segment(form.get('id'));
+    if (text(form, 'action') === 'void') {
+      await call('POST', `platform/subscription-invoices/${id}/void`, { token, body: { reason: text(form, 'reason') } });
+      return done('Invoice voided.');
+    }
+    await call('POST', `platform/subscription-invoices/${id}/paid`, { token, body: { reference: text(form, 'reference'), method: text(form, 'method') || 'bank_transfer' } });
+    return done('Payment recorded.');
   });
 }
 

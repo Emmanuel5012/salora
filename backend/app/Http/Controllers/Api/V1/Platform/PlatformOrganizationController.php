@@ -125,6 +125,8 @@ class PlatformOrganizationController extends Controller
         $d = $request->validate([
             'overrides' => ['present', 'array'],
             'overrides.max_domains' => ['nullable', 'integer', 'min:1', 'max:1000'],
+            'overrides.max_facilities' => ['nullable', 'integer', 'min:1', 'max:100000'],
+            'overrides.max_users' => ['nullable', 'integer', 'min:1', 'max:1000000'],
             'overrides.deployment_models' => ['array'],
             'overrides.deployment_models.*' => [Rule::in(['shared_saas', 'dedicated_cloud', 'on_premises'])],
             'overrides.webhooks' => ['boolean'],
@@ -146,6 +148,51 @@ class PlatformOrganizationController extends Controller
         $this->audit->record('platform.entitlements.overridden', ['organization_id' => $org->id, 'actor_user_id' => $request->user()->id, 'entity_type' => 'subscription', 'entity_id' => $sub->id, 'changes' => ['overrides' => $overrides, 'reason' => $d['reason']]]);
 
         return response()->json(['data' => $entitlements->summary($org)]);
+    }
+
+    /** Sets a package's price and billing cycle. Existing invoices keep the amount they were issued at; the new price applies from the next period. */
+    public function updatePlan(Request $request, string $code): JsonResponse
+    {
+        $d = $request->validate(['price_minor' => ['sometimes', 'integer', 'min:0', 'max:100000000000'], 'billing_interval' => ['sometimes', Rule::in(['monthly', 'yearly'])], 'name' => ['sometimes', 'string', 'max:100'],
+            'reason' => ['required', 'string', 'min:5', 'max:300']]);
+        $plan = SubscriptionPlan::query()->where('code', $code)->firstOrFail();
+        $before = $plan->only(['price_minor', 'billing_interval', 'name']);
+        $plan->forceFill(collect($d)->except('reason')->all())->save();
+        $this->audit->record('platform.plan.updated', ['actor_user_id' => $request->user()->id, 'entity_type' => 'subscription_plan', 'entity_id' => (string) $plan->id, 'justification' => $d['reason'],
+            'changes' => ['before' => $before, 'after' => $plan->only(['price_minor', 'billing_interval', 'name'])]]);
+
+        return response()->json(['data' => $plan->refresh()]);
+    }
+
+    public function invoices(Request $request, \App\Modules\Platform\Services\SubscriptionBilling $billing): JsonResponse
+    {
+        $q = DB::table('subscription_invoices')->orderByDesc('issued_at')->limit(200);
+        if ($request->filled('organization_id')) {
+            $q->where('organization_id', $request->string('organization_id')->toString());
+        }
+        if (in_array($request->input('status'), ['issued', 'paid', 'void'], true)) {
+            $q->where('status', $request->input('status'));
+        }
+        $rows = $q->get()->map(fn ($i) => $billing->present($i));
+        if ($request->boolean('overdue')) {
+            $rows = $rows->where('overdue', true)->values();
+        }
+
+        return response()->json(['data' => $rows]);
+    }
+
+    public function invoicePaid(Request $request, string $id, \App\Modules\Platform\Services\SubscriptionBilling $billing): JsonResponse
+    {
+        $d = $request->validate(['reference' => ['required', 'string', 'min:3', 'max:100'], 'method' => ['required', Rule::in(['bank_transfer', 'card', 'cheque', 'cash', 'other'])]]);
+
+        return response()->json(['data' => $billing->markPaid($id, $d['reference'], $d['method'], $request->user()->id)]);
+    }
+
+    public function invoiceVoid(Request $request, string $id, \App\Modules\Platform\Services\SubscriptionBilling $billing): JsonResponse
+    {
+        $d = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:300']]);
+
+        return response()->json(['data' => $billing->void($id, $d['reason'], $request->user()->id)]);
     }
 
     public function plans(): JsonResponse

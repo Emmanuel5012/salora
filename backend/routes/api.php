@@ -83,6 +83,7 @@ Route::prefix('v1')->group(function () {
         Route::post('facilities/{slug}/booking-requests', [PublicMarketplaceController::class, 'requestBooking'])->where('slug', '[a-z0-9-]{1,80}')->middleware('throttle:public-booking');
         Route::post('booking-requests/lookup', [PublicMarketplaceController::class, 'lookup'])->middleware('throttle:public-lookup');
         Route::post('booking-requests/cancel', [PublicMarketplaceController::class, 'cancel'])->middleware('throttle:public-lookup');
+        Route::post('booking-requests/reschedule', [PublicMarketplaceController::class, 'reschedule'])->middleware('throttle:public-lookup');
     });
 
     Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:auth');
@@ -123,6 +124,10 @@ Route::prefix('v1')->group(function () {
                 Route::post('organizations/{id}/access-requests', [PlatformOrganizationController::class, 'requestAccess'])->middleware('platform:platform.access_grants.request');
                 Route::put('organizations/{id}/entitlements', [PlatformOrganizationController::class, 'overrideEntitlements'])->middleware('platform:platform.subscriptions.manage');
                 Route::get('plans', [PlatformOrganizationController::class, 'plans'])->middleware('platform:platform.organizations.view');
+                Route::patch('plans/{code}', [PlatformOrganizationController::class, 'updatePlan'])->middleware('platform:platform.plans.manage');
+                Route::get('subscription-invoices', [PlatformOrganizationController::class, 'invoices'])->middleware('platform:platform.subscriptions.manage');
+                Route::post('subscription-invoices/{id}/paid', [PlatformOrganizationController::class, 'invoicePaid'])->middleware('platform:platform.subscriptions.manage');
+                Route::post('subscription-invoices/{id}/void', [PlatformOrganizationController::class, 'invoiceVoid'])->middleware('platform:platform.subscriptions.manage');
                 Route::get('marketplace/profiles', [PlatformMarketplaceController::class, 'index'])->middleware('platform:platform.marketplace.manage');
                 Route::post('marketplace/profiles/{id}/review', [PlatformMarketplaceController::class, 'review'])->middleware('platform:platform.marketplace.manage');
                 Route::get('domains', [PlatformDomainController::class, 'index'])->middleware('platform:platform.domains.view');
@@ -148,6 +153,7 @@ Route::prefix('v1')->group(function () {
                 Route::patch('organization', [OrganizationController::class, 'update']);
                 Route::get('organization/subscription', [OrganizationController::class, 'subscription']);
                 Route::get('organization/entitlements', [OrganizationController::class, 'entitlements']);
+                Route::get('organization/invoices', [OrganizationController::class, 'invoices']);
 
                 Route::get('reports/operations', [ReportController::class, 'operations']);
                 Route::get('reports/clinical', [ReportController::class, 'clinical']);
@@ -301,7 +307,7 @@ Route::prefix('v1')->group(function () {
                     Route::post('prescriptions/{id}/cancel', [PrescriptionController::class, 'cancel']);
                     Route::get('patients/{id}/prescriptions', [PrescriptionController::class, 'forPatient']);
 
-                    Route::get('prescriptions/{id}/document', [PrescriptionController::class, 'document']);
+                    Route::get('prescriptions/{id}/document', [PrescriptionController::class, 'document'])->middleware('printable:prescription');
                     Route::post('prescriptions/{id}/revise', [PrescriptionController::class, 'revise']);
                     Route::post('prescriptions/{id}/repeat', [PrescriptionController::class, 'repeat']);
 
@@ -311,7 +317,7 @@ Route::prefix('v1')->group(function () {
                     Route::post('encounters/{id}/referrals', [ReferralController::class, 'store']);
                     Route::get('referrals', [ReferralController::class, 'index']);
                     Route::get('referrals/{id}', [ReferralController::class, 'show']);
-                    Route::get('referrals/{id}/letter', [ReferralController::class, 'letter']);
+                    Route::get('referrals/{id}/letter', [ReferralController::class, 'letter'])->middleware('printable:referral_letter');
                     Route::post('referrals/{id}/attachments', [ReferralController::class, 'attach']);
                     Route::get('referrals/{id}/attachments', [ReferralController::class, 'attachments']);
                     Route::get('referrals/{id}/attachments/{attachmentId}', [ReferralController::class, 'downloadAttachment']);
@@ -371,7 +377,7 @@ Route::prefix('v1')->group(function () {
                     Route::post('lab-requests/{id}/tests', [LabRequestController::class, 'addTests']);
                     Route::post('lab-request-items/{id}/cancel', [LabRequestController::class, 'cancelItem']);
                     Route::get('patients/{id}/lab-results', [LabRequestController::class, 'patientResults']);
-                    Route::get('lab-requests/{id}/report', [LabRequestController::class, 'report']);
+                    Route::get('lab-requests/{id}/report', [LabRequestController::class, 'report'])->middleware('printable:lab_report');
                     Route::post('lab-requests/{id}/samples', [LabRequestController::class, 'collect']);
                     Route::post('lab-samples/{id}/receive', [LabRequestController::class, 'receive']);
                     Route::post('lab-samples/{id}/reject', [LabRequestController::class, 'rejectSample']);
@@ -459,7 +465,7 @@ Route::prefix('v1')->group(function () {
                     Route::get('pharmacy/sales', [PharmacyController::class, 'sales']);
                     Route::get('pharmacy/sales/summary', [PharmacyController::class, 'salesSummary']);
                     Route::get('pharmacy/sales/{id}', [PharmacyController::class, 'sale']);
-                    Route::get('pharmacy/sales/{id}/receipt', [PharmacyController::class, 'saleReceipt']);
+                    Route::get('pharmacy/sales/{id}/receipt', [PharmacyController::class, 'saleReceipt'])->middleware('printable:sale_receipt');
                     Route::post('pharmacy/sales/{id}/void', [PharmacyController::class, 'voidSale']);
                     Route::post('pharmacy/sales/{id}/return', [PharmacyController::class, 'returnGoods']);
                     Route::post('pharmacy/shifts', [PharmacyController::class, 'openShift']);
@@ -501,8 +507,8 @@ Route::prefix('v1')->group(function () {
                     Route::get('refunds', [FinanceController::class, 'refunds']);
                     Route::post('refunds/{id}/decision', [FinanceController::class, 'decideRefund']);
                     Route::post('refunds/{id}/payout', [FinanceController::class, 'payoutRefund']);
-                    Route::get('refunds/{id}/receipt', [FinanceController::class, 'refundReceipt']);
-                    Route::get('payments/{id}/receipt', [FinanceController::class, 'paymentReceipt']);
+                    Route::get('refunds/{id}/receipt', [FinanceController::class, 'refundReceipt'])->middleware('printable:refund_receipt');
+                    Route::get('payments/{id}/receipt', [FinanceController::class, 'paymentReceipt'])->middleware('printable:payment_receipt');
 
                     Route::get('finance/trial-balance', [FinanceController::class, 'trialBalance']);
                     Route::get('finance/receivables-aging', [FinanceController::class, 'aging']);
@@ -533,7 +539,7 @@ Route::prefix('v1')->group(function () {
                         Route::post('claims/{id}/close', [InsuranceController::class, 'closeClaim']);
                         Route::post('claims/{id}/cancel', [InsuranceController::class, 'cancelClaim']);
                         Route::post('claims/{id}/resubmit', [InsuranceController::class, 'resubmitClaim']);
-                        Route::get('claims/{id}/form', [InsuranceController::class, 'claimForm']);
+                        Route::get('claims/{id}/form', [InsuranceController::class, 'claimForm'])->middleware('printable:claim_form');
 
                         Route::get('pre-authorizations', [PreAuthorizationController::class, 'index']);
                         Route::post('pre-authorizations', [PreAuthorizationController::class, 'store']);

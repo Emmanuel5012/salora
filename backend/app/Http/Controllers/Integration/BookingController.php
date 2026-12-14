@@ -22,6 +22,16 @@ class BookingController extends Controller
         return response()->json(['data' => $this->bookings->decide($request->attributes->get('integration.connection'), $bookingId, $request->json()->all())]);
     }
 
+    public function payment(Request $request): JsonResponse
+    {
+        return response()->json(['data' => $this->bookings->reportPayment($request->attributes->get('integration.connection'), $request->json()->all())]);
+    }
+
+    public function notify(Request $request): JsonResponse
+    {
+        return response()->json(['data' => $this->bookings->notify($request->attributes->get('integration.connection'), $request->json()->all())]);
+    }
+
     public function status(Request $request, string $bookingId): JsonResponse
     {
         return response()->json(['data' => $this->bookings->changeStatus($request->attributes->get('integration.connection'), $bookingId, $request->json()->all())]);

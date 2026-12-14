@@ -60,3 +60,10 @@ POST /api/v1/sync/devices/{id}/revoke       {"reason": "..."}
 ## Live check against a real API
 
 `test/live_sync_smoke_test.dart` plays the whole protocol (enrol, snapshot, offline reading, send, replay, feed, revoke and erase) against a running API with freshly seeded demo data. It is skipped unless `SALORA_LIVE_API` and `SALORA_LIVE_PASSWORD` are given as `--dart-define`s.
+
+## Records screens, biometric unlock and languages
+
+- **Screens:** referrals (sent/received, letter), a patient's prescriptions (slip), counter sales (receipt with discount, VAT, returns), insurance claims (claim form) and pre-authorizations, death recording. Documents are shown from the server's own JSON, section by section; ids are not shown.
+- **Biometric unlock** of the offline data (`local_auth`): switched on from the offline screen after the owner confirms once; the PIN always still works; a failed fingerprint never counts towards the wrong-PIN wipe and never erases anything; it is switched off when the phone data is wiped. The phone matches the fingerprint or face; the app never sees or stores it. Not tested on a real device in this build: only the logic is tested with a fake.
+- **Languages:** English, Hausa, Yoruba and Igbo for the home screen and the unlock button (`lib/l10n/*.arb`). Other screens are English only. The translations were written without a native-speaker review and must be checked before release.
+- **Not built:** push notifications (needs a Firebase project for Android and an Apple developer account for iOS); the iOS build (needs a Mac and Xcode; the project folder and Face ID text are present but nothing was built or run).

@@ -481,4 +481,57 @@ class BookingSyncTest extends TestCase
         $this->assertContains('status', $keys);
         $this->assertContains('confirmed_for', $keys);
     }
+
+    // ---------------------------------------------------------------- payment status and visitor notices
+
+    private function allowPaymentScopes(): void
+    {
+        $this->conn->forceFill(['scopes' => array_merge($this->conn->scopes, ['payments:write', 'notifications:write'])])->save();
+    }
+
+    public function test_the_hospital_reports_a_payment_status_and_the_visitor_sees_the_latest_without_any_card_detail(): void
+    {
+        [$ref, $id] = $this->request();
+        $pay = fn (array $b, ?array $h = null) => $this->asClient($this->token(), $h ?? $this->idem())->postJson('/integration/v1/payments/status', ['booking_id' => $id] + $b);
+        $pay(['status' => 'pending', 'amount_minor' => 500000])->assertStatus(403);   // the connection has no payments:write scope until the platform grants it
+        $this->allowPaymentScopes();
+
+        $pay(['status' => 'pending', 'amount_minor' => 500000, 'currency' => 'NGN', 'reference' => 'INV-2027/9'])->assertOk()->assertJsonPath('data.payment.status', 'pending');
+        $pay(['status' => 'paid', 'amount_minor' => 500000, 'reference' => 'INV-2027/9'])->assertOk()->assertJsonPath('data.payment.status', 'paid');
+        $pay(['status' => 'settled', 'amount_minor' => 1])->assertStatus(422);
+        $pay(['status' => 'paid', 'amount_minor' => -1])->assertStatus(422);
+        $pay(['status' => 'paid', 'amount_minor' => 5.5])->assertStatus(422);
+        $pay(['status' => 'paid', 'amount_minor' => 1, 'currency' => 'USD'])->assertStatus(422);
+        $pay(['status' => 'paid', 'amount_minor' => 1, 'card_number' => '4242424242424242'])->assertStatus(422);
+        $this->asClient($this->token(), $this->idem())->postJson('/integration/v1/payments/status', ['booking_id' => '01HZZZZZZZZZZZZZZZZZZZZZZZ', 'status' => 'paid', 'amount_minor' => 1])->assertStatus(404);
+
+        $seen = $this->lookup($ref)->assertOk();
+        $this->assertSame(['paid', 500000, 'NGN'], [$seen->json('data.payment.status'), $seen->json('data.payment.amount_minor'), $seen->json('data.payment.currency')]);
+        $this->assertSame(2, DB::table('provider_booking_payments')->count());
+
+        // the same request retried with the same key does not record twice
+        $key = $this->idem();
+        $pay(['status' => 'refunded', 'amount_minor' => 500000], $key)->assertOk();
+        $pay(['status' => 'refunded', 'amount_minor' => 500000], $key)->assertOk();
+        $this->assertSame(3, DB::table('provider_booking_payments')->count());
+    }
+
+    public function test_a_notice_is_a_fixed_template_shown_on_the_status_page_and_never_free_text(): void
+    {
+        [$ref, $id] = $this->request();
+        $this->allowPaymentScopes();
+        $note = fn (array $b) => $this->asClient($this->token(), $this->idem())->postJson('/integration/v1/notifications', ['booking_id' => $id] + $b);
+
+        $note(['template' => 'booking_confirmed', 'variables' => ['when' => 'Mon 5 Apr 2027, 10:30']])->assertOk()->assertJsonPath('data.delivery', 'shown')->assertJsonPath('data.duplicate', false);
+        $note(['template' => 'booking_confirmed', 'variables' => ['when' => 'Mon 5 Apr 2027, 10:30']])->assertOk()->assertJsonPath('data.duplicate', true);
+        $note(['template' => 'booking_rejected', 'variables' => ['facility_phone' => '0803 000 1111']])->assertOk();
+        $note(['template' => 'booking_confirmed'])->assertStatus(422);                                   // needs when
+        $note(['template' => 'booking_confirmed', 'variables' => ['when' => '<script>alert(1)</script>']])->assertStatus(422);
+        $note(['template' => 'free_text', 'variables' => []])->assertStatus(422);
+        $note(['template' => 'booking_reminder', 'variables' => ['when' => 'Tomorrow 9am', 'message' => 'Your HIV result is ready']])->assertStatus(422);
+
+        $notices = $this->lookup($ref)->assertOk()->json('data.notices');
+        $this->assertSame(['Your booking is confirmed for Mon 5 Apr 2027, 10:30.', 'The facility could not accept your booking request. You can call them on 0803 000 1111 or make another request.'], array_column($notices, 'message'));
+        $this->assertSame(0, DB::table('outbound_messages')->count(), 'No SMS is sent: no provider is connected.');
+    }
 }
