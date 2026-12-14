@@ -9,17 +9,19 @@ use App\Modules\Finance\Models\ClaimSettlement;
 use App\Modules\Finance\Models\Insurer;
 use App\Modules\Finance\Models\Invoice;
 use App\Modules\Finance\Models\PatientPolicy;
+use App\Modules\Finance\Services\ClaimForm;
 use App\Modules\Finance\Services\InsuranceService;
 use App\Support\BlindIndex;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 class InsuranceController extends Controller
 {
-    public function __construct(private readonly TenantContext $tenant, private readonly InsuranceService $insurance, private readonly AuditLogger $audit) {}
+    public function __construct(private readonly TenantContext $tenant, private readonly InsuranceService $insurance, private readonly ClaimForm $forms, private readonly AuditLogger $audit) {}
 
     // ---------------------------------------------------------------- insurers and policies
 
@@ -36,6 +38,7 @@ class InsuranceController extends Controller
         $data = $request->validate([
             'code' => ['required', 'string', 'max:30', 'regex:/^[A-Za-z0-9_.-]+$/', Rule::unique('insurers', 'code')->where('organization_id', $this->tenant->id())],
             'name' => ['required', 'string', 'max:255'], 'type' => ['required', Rule::in(['hmo', 'insurer', 'corporate', 'government'])], 'contact_email' => ['nullable', 'email', 'max:255'],
+            'requires_preauth' => ['sometimes', 'boolean'], 'filing_days' => ['nullable', 'integer', 'between:1,730'],
         ]);
 
         return response()->json(['data' => Insurer::query()->create($data)->refresh()], 201);
@@ -45,7 +48,8 @@ class InsuranceController extends Controller
     {
         Gate::authorize('insurance.manage');
         $insurer = Insurer::query()->findOrFail($id);
-        $insurer->update($request->validate(['name' => ['sometimes', 'string', 'max:255'], 'contact_email' => ['nullable', 'email', 'max:255'], 'is_active' => ['sometimes', 'boolean']]));
+        $insurer->update($request->validate(['name' => ['sometimes', 'string', 'max:255'], 'contact_email' => ['nullable', 'email', 'max:255'], 'is_active' => ['sometimes', 'boolean'],
+            'requires_preauth' => ['sometimes', 'boolean'], 'filing_days' => ['nullable', 'integer', 'between:1,730']]));
 
         return response()->json(['data' => $insurer->refresh()]);
     }
@@ -110,11 +114,15 @@ class InsuranceController extends Controller
     public function claims(Request $request): JsonResponse
     {
         abort_unless(Gate::any(['insurance.manage', 'billing.view']), 403);
-        $f = $request->validate(['status' => ['nullable', Rule::in(['draft', 'submitted', 'adjudicated', 'rejected', 'settled', 'closed', 'cancelled'])], 'invoice_id' => ['nullable', 'string', 'size:26']]);
+        $f = $request->validate(['status' => ['nullable', Rule::in(['draft', 'submitted', 'adjudicated', 'rejected', 'settled', 'closed', 'cancelled'])], 'invoice_id' => ['nullable', 'string', 'size:26'], 'insurer_id' => ['nullable', 'string', 'size:26'],
+            'patient_id' => ['nullable', 'string', 'size:26'], 'number' => ['nullable', 'string', 'max:30']]);
         $q = Claim::query()->latest('id');
         $this->limit($q);
         isset($f['status']) && $q->where('status', $f['status']);
         isset($f['invoice_id']) && $q->where('invoice_id', $f['invoice_id']);
+        isset($f['insurer_id']) && $q->where('insurer_id', $f['insurer_id']);
+        isset($f['patient_id']) && $q->where('patient_id', $f['patient_id']);
+        isset($f['number']) && $q->where('number', $f['number']);
 
         return response()->json(['data' => $q->limit(100)->get()]);
     }
@@ -135,11 +143,12 @@ class InsuranceController extends Controller
             'invoice_id' => ['required', Rule::exists('invoices', 'id')->where('organization_id', $org)],
             'policy_id' => ['required', Rule::exists('patient_policies', 'id')->where('organization_id', $org)],
             'amount_minor' => ['required', 'integer', 'min:1', 'max:100000000000'],
+            'pre_authorization_id' => ['nullable', Rule::exists('pre_authorizations', 'id')->where('organization_id', $org)],
         ]);
         $invoice = Invoice::query()->findOrFail($data['invoice_id']);
         abort_unless($this->tenant->membership()->canAccessFacility($invoice->facility_id), 404);
 
-        return response()->json(['data' => $this->insurance->createClaim($invoice->id, $data['policy_id'], $data['amount_minor'], $request->user())], 201);
+        return response()->json(['data' => $this->insurance->createClaim($invoice->id, $data['policy_id'], $data['amount_minor'], $request->user(), $data['pre_authorization_id'] ?? null)], 201);
     }
 
     public function submitClaim(Request $request, string $id): JsonResponse
@@ -171,6 +180,35 @@ class InsuranceController extends Controller
         $data = $request->validate(['reason' => ['required', 'string', 'min:10', 'max:300']]);
 
         return response()->json(['data' => $this->insurance->closeShort($this->claimOr404($id)->id, $data['reason'], $request->user())]);
+    }
+
+    /** Try a rejected claim again as a new draft. `note` says what was corrected. */
+    public function resubmitClaim(Request $request, string $id): JsonResponse
+    {
+        Gate::authorize('insurance.manage');
+        $data = $request->validate(['note' => ['required', 'string', 'min:10', 'max:500'], 'amount_minor' => ['nullable', 'integer', 'min:1', 'max:100000000000'],
+            'pre_authorization_id' => ['nullable', Rule::exists('pre_authorizations', 'id')->where('organization_id', $this->tenant->id())]]);
+
+        return response()->json(['data' => $this->insurance->resubmit($this->claimOr404($id)->id, $data['amount_minor'] ?? null, $data['note'], $data['pre_authorization_id'] ?? null, $request->user())], 201);
+    }
+
+    /** The claim as the insurer needs it, with the full member number. Audited; diagnoses only for readers who may see them. */
+    public function claimForm(Request $request, string $id): JsonResponse
+    {
+        Gate::authorize('insurance.manage');
+        $claim = $this->claimOr404($id);
+        $this->audit->record('claim.form_viewed', ['entity_type' => 'claim', 'entity_id' => $claim->id, 'facility_id' => $claim->facility_id]);
+
+        return response()->json(['data' => $this->forms->build($claim, $request->user()->can('diagnoses.view'))]);
+    }
+
+    /** What insurers still owe, by insurer and age since submission. `as_of` defaults to today. */
+    public function aging(Request $request): JsonResponse
+    {
+        abort_unless(Gate::any(['insurance.manage', 'billing.view']), 403);
+        $data = $request->validate(['as_of' => ['nullable', 'date']]);
+
+        return response()->json(['data' => $this->insurance->aging($this->tenant->membership()->accessibleFacilityIds(), isset($data['as_of']) ? Carbon::parse($data['as_of']) : null)]);
     }
 
     public function cancelClaim(Request $request, string $id): JsonResponse

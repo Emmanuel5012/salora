@@ -7,7 +7,9 @@ use App\Modules\Audit\Services\AuditLogger;
 use App\Modules\Finance\Exceptions\FinanceException;
 use App\Modules\Finance\Models\Claim;
 use App\Modules\Finance\Models\ClaimSettlement;
+use App\Modules\Finance\Models\Insurer;
 use App\Modules\Finance\Models\Invoice;
+use App\Modules\Finance\Models\PreAuthorization;
 use App\Modules\Finance\Models\PatientPolicy;
 use App\Modules\Patients\Services\NumberSequence;
 use App\Support\Tenancy\TenantContext;
@@ -35,17 +37,23 @@ class InsuranceService
         return $p->is_active && ($p->valid_from === null || $p->valid_from->lte($today)) && ($p->valid_to === null || $p->valid_to->gte($today));
     }
 
-    public function createClaim(string $invoiceId, string $policyId, int $amount, User $actor): Claim
+    /**
+     * @param  ?string  $preAuthId  a pre-authorization to draw this claim on (required when the insurer demands one)
+     * @param  ?Claim  $resubmits  the rejected claim this one tries again
+     */
+    public function createClaim(string $invoiceId, string $policyId, int $amount, User $actor, ?string $preAuthId = null, ?Claim $resubmits = null, ?string $note = null): Claim
     {
-        return DB::transaction(function () use ($invoiceId, $policyId, $amount, $actor) {
+        return DB::transaction(function () use ($invoiceId, $policyId, $amount, $actor, $preAuthId, $resubmits, $note) {
             $invoice = Invoice::query()->whereKey($invoiceId)->lockForUpdate()->firstOrFail();
             if ($invoice->status !== 'issued') {
                 throw new FinanceException('invoice_not_claimable', 'Only an issued invoice can be claimed.', 409);
             }
             $policy = PatientPolicy::query()->findOrFail($policyId);
-            if (! \App\Modules\Finance\Models\Insurer::query()->whereKey($policy->insurer_id)->where('is_active', true)->exists()) {
+            $insurer = Insurer::query()->where('is_active', true)->find($policy->insurer_id);
+            if (! $insurer) {
                 throw new FinanceException('insurer_inactive', 'This insurer is no longer active.', 422);
             }
+            $this->assertWithinFilingDeadline($insurer, $invoice);
             if ($policy->patient_id !== $invoice->patient_id) {
                 throw new FinanceException('policy_patient_mismatch', 'That policy belongs to a different patient.', 422);
             }
@@ -62,7 +70,18 @@ class InsuranceService
             if ($amount > BillingService::balance($invoice)) {
                 throw new FinanceException('exceeds_balance', 'The claim is more than the outstanding balance.', 422, ['balance_minor' => BillingService::balance($invoice)]);
             }
+            $preAuth = null;
+            if ($preAuthId !== null) {
+                $preAuth = PreAuthorization::query()->lockForUpdate()->find($preAuthId) ?? throw new FinanceException('preauth_not_found', 'That pre-authorization does not exist.', 404);
+                if ($preAuth->patient_id !== $invoice->patient_id) {
+                    throw new FinanceException('preauth_policy_mismatch', 'That pre-authorization belongs to a different patient.', 422);
+                }
+                app(PreAuthorizationService::class)->assertUsable($preAuth, $policy->id, $amount);
+            } elseif ($insurer->requires_preauth) {
+                throw new FinanceException('preauth_required', "{$insurer->name} requires an approved pre-authorization before a claim.", 422);
+            }
             $claim = new Claim(['facility_id' => $invoice->facility_id, 'invoice_id' => $invoice->id, 'patient_id' => $invoice->patient_id, 'policy_id' => $policy->id, 'insurer_id' => $policy->insurer_id,
+                'pre_authorization_id' => $preAuth?->id, 'resubmission_of' => $resubmits?->id, 'resubmission_note' => $note, 'resubmission_count' => $resubmits ? (int) $resubmits->resubmission_count + 1 : 0,
                 'number' => 'CLM-'.str_pad((string) $this->numbers->next($this->tenant->requireId(), 'claim'), 6, '0', STR_PAD_LEFT), 'claimed_minor' => $amount, 'created_by' => $actor->id]);
             $claim->status = 'draft';
             $claim->save();
@@ -85,6 +104,7 @@ class InsuranceService
             if (! $this->policyIsValid(PatientPolicy::query()->findOrFail($claim->policy_id))) {
                 throw new FinanceException('policy_not_valid', 'The policy is inactive or outside its validity dates.', 422);
             }
+            $this->assertWithinFilingDeadline(Insurer::query()->findOrFail($claim->insurer_id), $invoice);
             $this->ledger->post('claim', $claim->id, "claim.submit:{$claim->id}", "Claim {$claim->number} submitted", [
                 [LedgerService::RECEIVABLE_INSURERS, 'debit', (int) $claim->claimed_minor], [LedgerService::RECEIVABLE_PATIENTS, 'credit', (int) $claim->claimed_minor],
             ], $claim->facility_id, $actor);
@@ -164,6 +184,78 @@ class InsuranceService
 
             return $claim->refresh();
         });
+    }
+
+    /** An insurer that sets a filing limit will not pay a claim filed more than that many days after the invoice was issued. */
+    private function assertWithinFilingDeadline(Insurer $insurer, Invoice $invoice): void
+    {
+        if ($insurer->filing_days === null || $invoice->issued_at === null) {
+            return;
+        }
+        $deadline = $invoice->issued_at->copy()->addDays((int) $insurer->filing_days);
+        if ($deadline->isPast()) {
+            throw new FinanceException('filing_deadline_passed', "{$insurer->name} accepts claims within {$insurer->filing_days} days of the invoice; that ended on {$deadline->toDateString()}.", 422, ['deadline' => $deadline->toDateString()]);
+        }
+    }
+
+    /**
+     * Try a rejected claim again as a new draft that points back at it. Once only per rejected claim (a unique index backs the check), at most
+     * `salora.insurance.max_resubmissions` times down a chain, and the new claim obeys every rule a first claim does (cover, balance, filing deadline, pre-authorization).
+     * The note says what was corrected; it is required because resubmitting the same claim unchanged is the usual way to be rejected twice.
+     */
+    public function resubmit(string $claimId, ?int $amount, string $note, ?string $preAuthId, User $actor): Claim
+    {
+        return DB::transaction(function () use ($claimId, $amount, $note, $preAuthId, $actor) {
+            [$parent] = $this->lockClaimAndInvoice($claimId);
+            if ($parent->status !== 'rejected') {
+                throw new FinanceException('claim_not_rejected', 'Only a rejected claim can be resubmitted.', 409);
+            }
+            if ($parent->resubmitted_as !== null) {
+                throw new FinanceException('already_resubmitted', 'This claim has already been resubmitted.', 409);
+            }
+            $max = (int) config('salora.insurance.max_resubmissions', 2);
+            if ((int) $parent->resubmission_count >= $max) {
+                throw new FinanceException('resubmission_limit', "A claim can be resubmitted at most {$max} times.", 409);
+            }
+            $new = $this->createClaim($parent->invoice_id, $parent->policy_id, $amount ?? (int) $parent->claimed_minor, $actor, $preAuthId ?? $parent->pre_authorization_id, $parent, $note);
+            $parent->resubmitted_as = $new->id;
+            $parent->save();
+            $this->audit->record('claim.resubmitted', ['entity_type' => 'claim', 'entity_id' => $parent->id, 'facility_id' => $parent->facility_id, 'justification' => $note, 'changes' => ['new_claim_id' => $new->id]]);
+
+            return $new;
+        });
+    }
+
+    /**
+     * What insurers still owe, by insurer and age. Submitted claims count at the amount claimed, approved ones at the approved amount not yet paid;
+     * age runs from submission. Draft, rejected, settled, closed and cancelled claims owe nothing.
+     *
+     * @param  array<int,string>|null  $facilityIds
+     * @return array<string, mixed>
+     */
+    public function aging(?array $facilityIds, ?\Illuminate\Support\Carbon $asOf = null): array
+    {
+        $asOf ??= now();
+        $buckets = ['0_30' => 0, '31_60' => 0, '61_90' => 0, 'over_90' => 0];
+        $claims = Claim::query()->whereIn('status', ['submitted', 'adjudicated'])->when($facilityIds !== null, fn ($q) => $q->whereIn('facility_id', $facilityIds))->get();
+        $names = Insurer::query()->whereIn('id', $claims->pluck('insurer_id')->unique())->pluck('name', 'id');
+        $by = [];
+        foreach ($claims as $c) {
+            $owed = $c->status === 'submitted' ? (int) $c->claimed_minor : (int) $c->approved_minor - (int) $c->settled_minor;
+            if ($owed <= 0) {
+                continue;
+            }
+            $age = (int) $c->submitted_at->copy()->startOfDay()->diffInDays($asOf->copy()->startOfDay());
+            $b = $age <= 30 ? '0_30' : ($age <= 60 ? '31_60' : ($age <= 90 ? '61_90' : 'over_90'));
+            $by[$c->insurer_id] ??= ['insurer_id' => $c->insurer_id, 'insurer' => $names[$c->insurer_id] ?? null, 'claims' => 0, 'owed_minor' => 0, 'buckets_minor' => $buckets];
+            $by[$c->insurer_id]['claims']++;
+            $by[$c->insurer_id]['owed_minor'] += $owed;
+            $by[$c->insurer_id]['buckets_minor'][$b] += $owed;
+            $buckets[$b] += $owed;
+        }
+        usort($by, fn ($a, $b) => $b['owed_minor'] <=> $a['owed_minor']);
+
+        return ['as_of' => $asOf->toDateString(), 'owed_minor' => array_sum($buckets), 'buckets_minor' => $buckets, 'insurers' => array_values($by), 'currency' => 'NGN'];
     }
 
     /** Lock order is always invoice, then claim (the same order as voiding an invoice), so the two can never deadlock. */

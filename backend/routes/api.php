@@ -21,6 +21,7 @@ use App\Http\Controllers\Api\V1\TheatreController;
 use App\Http\Controllers\Api\V1\FinanceController;
 use App\Http\Controllers\Api\V1\FormularyController;
 use App\Http\Controllers\Api\V1\InsuranceController;
+use App\Http\Controllers\Api\V1\PreAuthorizationController;
 use App\Http\Controllers\Api\V1\PaymentWebhookController;
 use App\Http\Controllers\Api\V1\ImagingController;
 use App\Http\Controllers\Api\V1\InventoryController;
@@ -436,6 +437,7 @@ Route::prefix('v1')->group(function () {
                         Route::post('patient-policies', [InsuranceController::class, 'createPolicy']);
                         Route::get('patient-policies/{id}', [InsuranceController::class, 'showPolicy']);
                         Route::patch('patient-policies/{id}', [InsuranceController::class, 'updatePolicy']);
+                        Route::get('claims/aging', [InsuranceController::class, 'aging']);
                         Route::get('claims', [InsuranceController::class, 'claims']);
                         Route::post('claims', [InsuranceController::class, 'createClaim']);
                         Route::get('claims/{id}', [InsuranceController::class, 'showClaim']);
@@ -444,6 +446,14 @@ Route::prefix('v1')->group(function () {
                         Route::post('claims/{id}/settlements', [InsuranceController::class, 'settleClaim']);
                         Route::post('claims/{id}/close', [InsuranceController::class, 'closeClaim']);
                         Route::post('claims/{id}/cancel', [InsuranceController::class, 'cancelClaim']);
+                        Route::post('claims/{id}/resubmit', [InsuranceController::class, 'resubmitClaim']);
+                        Route::get('claims/{id}/form', [InsuranceController::class, 'claimForm']);
+
+                        Route::get('pre-authorizations', [PreAuthorizationController::class, 'index']);
+                        Route::post('pre-authorizations', [PreAuthorizationController::class, 'store']);
+                        Route::get('pre-authorizations/{id}', [PreAuthorizationController::class, 'show']);
+                        Route::post('pre-authorizations/{id}/decision', [PreAuthorizationController::class, 'decide']);
+                        Route::post('pre-authorizations/{id}/cancel', [PreAuthorizationController::class, 'cancel']);
                     });
                 });
                 // ---- Phase 7a: wards, beds, admissions (module: admissions) ----

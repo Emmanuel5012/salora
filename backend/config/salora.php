@@ -183,6 +183,11 @@ return [
         'void_requires_other_person' => filter_var(env('PHARMACY_VOID_REQUIRES_OTHER_PERSON', false), FILTER_VALIDATE_BOOLEAN),
     ],
 
+    // Insurance claims. A rejected claim can be resubmitted (as a new claim that points back at it) at most this many times down a chain.
+    'insurance' => [
+        'max_resubmissions' => (int) env('INSURANCE_MAX_RESUBMISSIONS', 2),
+    ],
+
     'lab' => [
         // Results must be verified by someone other than the person who entered them. Policy switch for very small labs.
         'require_second_person' => true,

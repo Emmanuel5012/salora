@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Insurance: pre-authorization, resubmission, claim form, ageing
+- **Pre-authorizations** (`/pre-authorizations`): staff record a request to the insurer for a planned service, then the insurer's answer (approved with authorization code, amount and valid-until date, or declined with a reason). A claim can be drawn on an approval (`pre_authorization_id`) and the claims on it cannot exceed it; cancelled and rejected claims give their share back; an approval past its date is expired. Insurers can be set to **require** a pre-authorization (`requires_preauth`), in which case a claim without one is refused.
+- **Filing deadline:** an insurer can carry `filing_days`; claims are refused at creation and at submission once that many days have passed since the invoice was issued.
+- **Resubmission:** `POST /claims/{id}/resubmit` for a rejected claim creates a new draft that points back at it, with a note on what was corrected. Once per rejected claim (unique index) and at most `INSURANCE_MAX_RESUBMISSIONS` (default 2) in a chain.
+- **Claim form:** `GET /claims/{id}/form` returns the claim as the insurer needs it (full member number, invoice lines, authorization). Every view is audited. Diagnosis codes are included only for readers who may see diagnoses.
+- **Ageing:** `GET /claims/aging` shows what insurers owe by insurer and age bucket. Claims list gained `insurer_id`, `patient_id` and `number` filters.
+- Migration `2026_02_11_000100`. Existing insurers default to no pre-authorization requirement and no filing limit, so existing behaviour is unchanged until a hospital sets them.
+- **Not done:** any connection to an insurer or HMO (everything is recorded by staff from what the payer said), electronic claim submission or remittance import, per-line claims and per-line rejection, tariff/price lists per insurer, co-payment and deductible rules beyond the coverage percentage, automatic pre-authorization lookup from a planned order, PDF layout, screens in the admin portal or Flutter app.
+
 ### Pharmacy: over-the-counter sales history, voids and receipts
 - **API change:** `POST /pharmacy/sales` now requires `payment_method` (`cash`, `card_pos`, `bank_transfer`; a `payment_reference` for the last two), refuses a medicine with no sale price (`no_price`), and numbers the sale (`SALE-000001`). The payment is a record of what was taken at the counter for till reconciliation; it is **not** posted to the ledger and does not create an invoice.
 - New: `GET /pharmacy/sales` (history with filters), `GET /pharmacy/sales/{id}`, `GET /pharmacy/sales/{id}/receipt`, `GET /pharmacy/sales/summary` (daily till by payment method, voids and refunds).
