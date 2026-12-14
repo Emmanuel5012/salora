@@ -13,15 +13,13 @@ Last updated after commit "Print documents, patient rescheduling, package limits
 - Counter sales are posted to the ledger and cannot be billed on an invoice. Referrals need patient consent or a written override. Package limits (`max_facilities`, `max_users`) are enforced.
 
 ## Not done / blocked
-- Push notifications (Firebase/Apple accounts), iOS build (needs a Mac), real SMS/email/payment/HMO delivery, automatic refund payouts, electronic claim submission, MySQL run, real deployment, restore drill, HawkScan run, native-speaker review of the Hausa/Yoruba/Igbo text.
+- Push notifications (Firebase/Apple accounts), iOS build (needs a Mac), real SMS/email/payment/HMO delivery, automatic refund payouts, electronic claim submission, real deployment, restore drill, HawkScan run, native-speaker review of the Hausa/Yoruba/Igbo text.
 
 ## Environment and deployment
-- Git: remote `origin` = github.com/Emmanuel5012/salora with branches `main`, `develop`, `staging` (all at the same commit when set up). The earlier demo build that was in that repo was replaced; its history is kept locally as `backup/old-remote-main`. CI workflow: `.github/workflows/ci.yml` (written, not yet run on GitHub).
+- Git: remote `origin` = github.com/Emmanuel5012/salora with branches `main`, `develop`, `staging` (all at the same commit when set up). The earlier demo build that was in that repo was replaced; its history is kept locally as `backup/old-remote-main`. CI workflow: `.github/workflows/ci.yml`; all jobs green on GitHub at commit `0fb4638` (backend on SQLite and MySQL 8, staff app tests, Android debug build, admin-web and marketplace-web). Two pharmacy tests that rewrite DB triggers are skipped on MySQL (DDL inside a test transaction); SQLite covers them. `develop` and `staging` lag `main` until merged.
 - Deployment status: none. Staging and production are not set up from this machine.
 - After pulling these changes on an existing database: `php artisan migrate`, then re-run the seeder (see `documentation/DEPLOYMENT_GUIDE.md` §9e).
 
 ## Next recommended tasks
-1. Add CI (Laravel tests, Flutter tests, admin-web tests).
-2. Run the backend suite on MySQL.
-3. Try the staff app on the Android emulator (biometric prompt, new screens).
-4. Choose and wire an SMS/email provider; test delivery on staging.
+1. Try the staff app on the Android emulator (biometric prompt, new screens).
+2. Choose and wire an SMS/email provider; test delivery on staging.
