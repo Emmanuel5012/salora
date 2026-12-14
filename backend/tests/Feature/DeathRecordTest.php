@@ -186,7 +186,8 @@ class DeathRecordTest extends TestCase
         $this->assertSame($known, DB::table('death_records')->value('ed_visit_id'));
 
         // nobody to update for an unidentified patient: the visit closes and the death is recorded once they are identified
-        $this->as($this->doctor)->postJson("/api/v1/emergency/visits/{$unknown}/close", ['outcome' => 'deceased'])->assertOk();
+        $this->as($this->doctor)->postJson("/api/v1/emergency/visits/{$unknown}/close", ['outcome' => 'deceased'])->assertStatus(422);   // a time of death is needed even when nobody can be updated yet
+        $this->as($this->doctor)->postJson("/api/v1/emergency/visits/{$unknown}/close", ['outcome' => 'deceased', 'died_at' => now()->subMinutes(5)->toIso8601String()])->assertOk();
         $this->assertSame(1, DB::table('death_records')->count());
     }
 

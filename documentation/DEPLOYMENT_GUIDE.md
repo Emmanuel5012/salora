@@ -87,6 +87,10 @@ Re-run `php artisan db:seed --force` (it is idempotent) so plans get their names
 
 Re-run `php artisan db:seed --force` so the new permission `patients.reverse_death` exists and is given to the Organization Owner, Hospital Administrator and Medical Director templates, then run the migrations. Until the seeder runs nobody can reverse a death record. Recording a death through a discharge, an emergency-visit close or an encounter now needs a doctor and a time of death: tell nursing staff, who could previously close these as `deceased` without a record.
 
+## 9d. Messaging
+
+The scheduler must run (`php artisan schedule:work` or the cron entry): `messages:dispatch` delivers queued email and SMS every minute and `admissions:accrue-bed-days` records bed-day charges daily. Email uses Laravel's mailer: set `MAIL_MAILER`, `MAIL_HOST` and so on, and `MESSAGING_EMAIL_DRIVER=mail`. SMS needs a gateway that accepts a JSON POST `{to, message}` with a bearer token: set `MESSAGING_SMS_DRIVER=http`, `SMS_GATEWAY_URL`, `SMS_GATEWAY_TOKEN`; if your provider's API differs, a small driver is needed. With `log` drivers messages are only written to the application log and shown as `logged` in the outbox. Re-run `php artisan db:seed --force` so the `messaging.manage` permission exists.
+
 ## 10. The administration portal (`admin-web`)
 
 Node 20+, `npm ci && npm run build && npm start` (port 3100) behind a reverse proxy with HTTPS. Never expose it on plain http: the sign-in cookie is marked Secure in production.

@@ -94,7 +94,7 @@ class EmergencyController extends Controller
             'reason' => ['nullable', 'string', 'max:2000'], 'attending_membership_id' => ['nullable', 'string', 'size:26'],
             'died_at' => ['nullable', 'date'], 'cause_of_death' => ['nullable', 'string', 'max:2000'],
         ]);
-        $dying = $data['outcome'] === 'deceased' && $v->patient_id !== null;   // an unidentified patient has no record to update: record the death once they are identified
+        $dying = $data['outcome'] === 'deceased';
         if ($dying) {
             abort_unless($request->user()->can('clinical-notes.sign'), 403, 'Only a doctor can record a death.');
             abort_if(empty($data['died_at']), 422, 'Give the time of death.');
@@ -106,9 +106,12 @@ class EmergencyController extends Controller
 
         $closed = \Illuminate\Support\Facades\DB::transaction(function () use ($v, $data, $dying, $request) {
             $closed = $this->ed->close($v->id, $data['outcome'], $data['note'] ?? null, $data, $request->user());
-            if ($dying) {
+            if ($dying && $v->patient_id !== null) {
                 app(\App\Modules\Clinical\Services\DeathService::class)->record(\App\Modules\Patients\Models\Patient::query()->findOrFail($v->patient_id), \Illuminate\Support\Carbon::parse($data['died_at']),
                     'ed', $v->facility_id, $data['cause_of_death'] ?? null, $request->user(), ['ed_visit_id' => $v->id]);
+            } elseif ($dying) {
+                // Nobody to update yet: keep the time and cause on the visit. Identifying the patient later records the death (see EmergencyService::identify).
+                $closed->forceFill(['died_at' => \Illuminate\Support\Carbon::parse($data['died_at']), 'cause_of_death' => $data['cause_of_death'] ?? null, 'death_certified_by' => $request->user()->id])->save();
             }
 
             return $closed;

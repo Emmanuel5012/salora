@@ -9,7 +9,7 @@ class Ward extends TenantRecord
 {
     use Auditable;
 
-    protected $fillable = ['facility_id','name','type','is_active'];
+    protected $fillable = ['facility_id','name','type','is_active','daily_rate_minor'];
 
     protected function casts(): array
     {

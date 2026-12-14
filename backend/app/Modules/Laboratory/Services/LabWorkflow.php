@@ -422,6 +422,10 @@ class LabWorkflow
             CriticalResultAlert::query()->create(['facility_id' => $request->facility_id, 'patient_id' => $patient->id, 'result_id' => $result->id,
                 'request_id' => $request->id, 'ordered_by' => $request->ordered_by, 'status' => 'open',
                 'summary' => "Critical {$parameter->name}: {$value} {$parameter->unit} ({$flag})"]);
+            if ($request->ordered_by) {
+                \App\Modules\Communication\Services\Notifier::safely(fn () => app(\App\Modules\Communication\Services\Notifier::class)->toUser((int) $request->ordered_by, 'critical_result',
+                    'A critical lab result needs acknowledgement', 'Open the critical results list. The value is shown once the laboratory has verified it.', 'lab_request', $request->id, $request->facility_id));
+            }
         }
 
         return $result;

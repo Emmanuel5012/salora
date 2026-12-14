@@ -91,6 +91,38 @@ class BillingService
         });
     }
 
+    /**
+     * Put the bed-days a patient has accrued (and that are not already on a live invoice) onto a draft invoice: one line per ward and rate, e.g.
+     * "Bed days - Male Medical (3 days)". The invoice must be for the same patient and facility as the admission.
+     */
+    public function addBedDays(string $invoiceId, string $admissionId): Invoice
+    {
+        return DB::transaction(function () use ($invoiceId, $admissionId) {
+            $invoice = $this->lockDraft($invoiceId);
+            $admission = \App\Modules\Operations\Models\Admission::query()->findOrFail($admissionId);
+            if ($admission->patient_id !== $invoice->patient_id || $admission->facility_id !== $invoice->facility_id) {
+                throw new FinanceException('source_not_found', 'That admission was not found for this patient at this facility.', 404);
+            }
+            $beds = app(\App\Modules\Operations\Services\BedDayService::class);
+            $beds->accrue($admission);
+            $charges = $beds->unbilled($admission);
+            if ($charges->isEmpty()) {
+                throw new FinanceException('nothing_to_bill', 'There are no unbilled bed-days for this admission (or the ward has no daily rate).', 409);
+            }
+            foreach ($charges->groupBy(fn ($c) => $c->ward_id.'|'.$c->rate_minor) as $group) {
+                $first = $group->first();
+                $ward = \App\Modules\Operations\Models\Ward::query()->find($first->ward_id);
+                $days = $group->count();
+                $item = $this->insertItem($invoice, 'bed_days', $admission->id, 'bed_days:'.$first->id, 'bed',
+                    'Bed days - '.($ward?->name ?? 'ward').' ('.$days.' '.($days === 1 ? 'day' : 'days').', '.$first->charge_date->toDateString().($days > 1 ? ' to '.$group->last()->charge_date->toDateString() : '').')',
+                    (string) $days, (int) $first->rate_minor);
+                \App\Modules\Operations\Models\BedDayCharge::query()->whereIn('id', $group->pluck('id'))->update(['invoice_item_id' => $item->id]);
+            }
+
+            return $this->retotal($invoice, true);
+        });
+    }
+
     public function removeItem(string $invoiceId, string $itemId): Invoice
     {
         return DB::transaction(function () use ($invoiceId, $itemId) {

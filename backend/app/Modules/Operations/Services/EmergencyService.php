@@ -86,6 +86,21 @@ class EmergencyService
             }
             $v->patient_id = $patientId;
             $v->save();
+            // A patient who died unidentified: now that we know who they were, the death is recorded on their record. If it was already
+            // recorded some other way the link is still made and nothing is duplicated.
+            if ($v->status === 'deceased' && $v->died_at !== null) {
+                $certifier = \App\Models\User::query()->find($v->death_certified_by);
+                if ($certifier) {
+                    try {
+                        app(\App\Modules\Clinical\Services\DeathService::class)->record(Patient::query()->findOrFail($patientId), $v->died_at, 'ed', $v->facility_id,
+                            $v->cause_of_death, $certifier, ['ed_visit_id' => $v->id]);
+                    } catch (\App\Modules\Clinical\Exceptions\ClinicalException $e) {
+                        if ($e->errorCode !== 'already_deceased') {
+                            throw $e;
+                        }
+                    }
+                }
+            }
 
             return $v->refresh();
         });

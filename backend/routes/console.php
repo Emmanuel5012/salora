@@ -15,3 +15,6 @@ Illuminate\Support\Facades\Schedule::command('domains:upkeep check-certificates'
 Illuminate\Support\Facades\Schedule::command('domains:upkeep maintain')->dailyAt('03:30');
 Illuminate\Support\Facades\Schedule::command('integration:upkeep dispatch')->everyMinute()->withoutOverlapping();
 Illuminate\Support\Facades\Schedule::command('integration:upkeep monitor')->everyMinute()->withoutOverlapping();
+Illuminate\Support\Facades\Schedule::command('admissions:accrue-bed-days')->dailyAt('00:15')->withoutOverlapping();
+
+Illuminate\Support\Facades\Schedule::command('messages:dispatch')->everyMinute()->withoutOverlapping();

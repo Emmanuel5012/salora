@@ -84,6 +84,7 @@ class AdmissionService
                 throw new OperationsException('wrong_facility', 'That bed is at a different facility.', 422);
             }
             $this->takeBed($bed);
+            app(BedDayService::class)->accrue($admission);           // days so far are charged at the old ward's rate
             $this->releaseBed($admission->bed_id);
             $this->event($admission->id, $admission->bed_id, 'vacated', $actor);
             $admission->bed_id = $bed->id;
@@ -108,6 +109,7 @@ class AdmissionService
             $admission->discharged_by = $actor->id;
             $admission->active_key = null;
             $admission->save();
+            app(BedDayService::class)->accrue($admission);
 
             return $admission->refresh();
         });

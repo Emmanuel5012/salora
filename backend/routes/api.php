@@ -29,12 +29,18 @@ use App\Http\Controllers\Api\V1\PharmacyController;
 use App\Http\Controllers\Api\V1\ProcurementController;
 use App\Http\Controllers\Api\V1\LabCatalogueController;
 use App\Http\Controllers\Api\V1\LabRequestController;
+use App\Http\Controllers\Api\V1\CommunicationController;
 use App\Http\Controllers\Api\V1\DeathController;
 use App\Http\Controllers\Api\V1\DiagnosisController;
 use App\Http\Controllers\Api\V1\EncounterController;
 use App\Http\Controllers\Api\V1\NursingController;
 use App\Http\Controllers\Api\V1\PrescriptionController;
 use App\Http\Controllers\Api\V1\ReferralController;
+use App\Http\Controllers\Api\V1\ReportController;
+use App\Http\Controllers\Api\V1\ResuscitationController;
+use App\Http\Controllers\Api\V1\TheatreRecordsController;
+use App\Http\Controllers\Api\V1\WardHandoverController;
+use App\Http\Controllers\Api\V1\WardRoundController;
 use App\Http\Controllers\Api\V1\VitalSignController;
 use App\Http\Controllers\Api\V1\PatientController;
 use App\Http\Controllers\Api\V1\PatientDocumentController;
@@ -137,6 +143,22 @@ Route::prefix('v1')->group(function () {
                 Route::patch('organization', [OrganizationController::class, 'update']);
                 Route::get('organization/subscription', [OrganizationController::class, 'subscription']);
                 Route::get('organization/entitlements', [OrganizationController::class, 'entitlements']);
+
+                Route::get('reports/operations', [ReportController::class, 'operations']);
+                Route::get('reports/clinical', [ReportController::class, 'clinical']);
+                Route::get('reports/finance', [ReportController::class, 'finance']);
+
+                Route::get('notifications', [CommunicationController::class, 'notifications']);
+                Route::get('notifications/unread-count', [CommunicationController::class, 'unreadCount']);
+                Route::post('notifications/read-all', [CommunicationController::class, 'markAllRead']);
+                Route::post('notifications/{id}/read', [CommunicationController::class, 'markRead']);
+                Route::get('messages/outbox', [CommunicationController::class, 'outbox']);
+                Route::post('messages/outbox/{id}/retry', [CommunicationController::class, 'retry']);
+                Route::post('messages/outbox/{id}/cancel', [CommunicationController::class, 'cancel']);
+                Route::get('staff-messages', [CommunicationController::class, 'inbox']);
+                Route::get('staff-messages/sent', [CommunicationController::class, 'sent']);
+                Route::post('staff-messages', [CommunicationController::class, 'send']);
+                Route::get('staff-messages/{id}', [CommunicationController::class, 'show']);
                 Route::get('organization/branding', [BrandingController::class, 'show']);
                 Route::put('organization/branding', [BrandingController::class, 'update']);
 
@@ -474,6 +496,23 @@ Route::prefix('v1')->group(function () {
                     Route::get('admissions/{id}', [AdmissionController::class, 'show']);
                     Route::post('admissions/{id}/transfer', [AdmissionController::class, 'transfer']);
                     Route::post('admissions/{id}/discharge', [AdmissionController::class, 'discharge']);
+                    Route::get('admissions/{id}/bed-days', [AdmissionController::class, 'bedDays']);
+                    Route::post('admissions/{id}/bed-days/accrue', [AdmissionController::class, 'accrueBedDays']);
+                    Route::post('admissions/{id}/bed-days/bill', [AdmissionController::class, 'billBedDays']);
+
+                    Route::post('wards/{id}/rounds', [WardRoundController::class, 'start']);
+                    Route::get('wards/{id}/rounds', [WardRoundController::class, 'index']);
+                    Route::get('ward-rounds/{id}', [WardRoundController::class, 'show']);
+                    Route::post('ward-rounds/{id}/entries', [WardRoundController::class, 'addEntry']);
+                    Route::post('ward-rounds/{id}/end', [WardRoundController::class, 'end']);
+
+                    Route::middleware('module:nursing')->group(function () {
+                        Route::get('wards/{id}/handover-draft', [WardHandoverController::class, 'draft']);
+                        Route::get('wards/{id}/handovers', [WardHandoverController::class, 'index']);
+                        Route::post('wards/{id}/handovers', [WardHandoverController::class, 'store']);
+                        Route::get('ward-handovers/{id}', [WardHandoverController::class, 'show']);
+                        Route::post('ward-handovers/{id}/acknowledge', [WardHandoverController::class, 'acknowledge']);
+                    });
                 });
 
                 // ---- Phase 7b: emergency department (modules: emergency + patients; admitting also needs admissions) ----
@@ -485,6 +524,10 @@ Route::prefix('v1')->group(function () {
                     Route::post('emergency/visits/{id}/start-treatment', [EmergencyController::class, 'startTreatment']);
                     Route::post('emergency/visits/{id}/identify', [EmergencyController::class, 'identify']);
                     Route::post('emergency/visits/{id}/close', [EmergencyController::class, 'close']);
+                    Route::post('emergency/visits/{id}/resuscitation', [ResuscitationController::class, 'start']);
+                    Route::get('emergency/visits/{id}/resuscitations', [ResuscitationController::class, 'forVisit']);
+                    Route::post('emergency/resuscitations/{id}/events', [ResuscitationController::class, 'addEvent']);
+                    Route::post('emergency/resuscitations/{id}/end', [ResuscitationController::class, 'end']);
                 });
 
                 // ---- Phase 7c: operating theatre (modules: theatre + patients) ----
@@ -499,6 +542,23 @@ Route::prefix('v1')->group(function () {
                     Route::post('surgical-cases/{id}/start', [TheatreController::class, 'start']);
                     Route::post('surgical-cases/{id}/complete', [TheatreController::class, 'complete']);
                     Route::post('surgical-cases/{id}/cancel', [TheatreController::class, 'cancel']);
+
+                    Route::post('surgical-cases/{id}/anaesthesia', [TheatreRecordsController::class, 'startAnaesthesia']);
+                    Route::get('surgical-cases/{id}/anaesthesia', [TheatreRecordsController::class, 'showAnaesthesia']);
+                    Route::post('anaesthesia-records/{id}/events', [TheatreRecordsController::class, 'addAnaesthesiaEvent']);
+                    Route::post('anaesthesia-records/{id}/finalize', [TheatreRecordsController::class, 'finalizeAnaesthesia']);
+                    Route::post('surgical-cases/{id}/recovery', [TheatreRecordsController::class, 'startRecovery']);
+                    Route::get('surgical-cases/{id}/recovery', [TheatreRecordsController::class, 'showRecovery']);
+                    Route::post('recovery-records/{id}/observations', [TheatreRecordsController::class, 'addRecoveryObservation']);
+                    Route::post('recovery-records/{id}/discharge', [TheatreRecordsController::class, 'dischargeRecovery']);
+                    Route::post('surgical-cases/{id}/implants', [TheatreRecordsController::class, 'addImplant']);
+                    Route::get('surgical-cases/{id}/implants', [TheatreRecordsController::class, 'caseImplants']);
+                    Route::get('implants', [TheatreRecordsController::class, 'searchImplants']);
+                    Route::post('implants/{id}/removal', [TheatreRecordsController::class, 'removeImplant']);
+                    Route::middleware('module:inventory')->group(function () {
+                        Route::post('surgical-cases/{id}/supplies', [TheatreRecordsController::class, 'addSupply']);
+                        Route::get('surgical-cases/{id}/supplies', [TheatreRecordsController::class, 'caseSupplies']);
+                    });
                 });
 
                 // ---- Phase 7d: human resources (module: hr). The "my/..." routes are self-service for any staff member. ----

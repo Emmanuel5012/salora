@@ -21,7 +21,7 @@ $all = [
     'break_glass.use', 'access_grants.manage',
     'subscriptions.view',
     // Patients / scheduling (Phase 2)
-    'patients.view', 'patients.register', 'patients.update', 'patients.merge', 'patients.view_identifiers', 'patients.reverse_death',
+    'patients.view', 'patients.register', 'patients.update', 'patients.merge', 'patients.view_identifiers', 'patients.reverse_death', 'messaging.manage',
     'patient-history.view', 'patient-history.manage',
     'appointments.view', 'appointments.manage', 'queues.manage',
     // Clinical (Phase 3)
@@ -174,6 +174,21 @@ return [
     // Prescribing policy. A prescription can be verified and dispensed only until valid_until.
     'prescribing' => [
         'validity_days' => (int) env('PRESCRIPTION_VALIDITY_DAYS', 30),
+    ],
+
+    // Email and SMS. email_driver: 'mail' (Laravel's mailer, see MAIL_*) or 'log'. sms_driver: 'http' (a gateway that accepts a JSON POST) or 'log'.
+    // 'log' records the message in the application log and marks it logged, not sent. Neither real driver has been run against a live service.
+    'messaging' => [
+        'email_driver' => env('MESSAGING_EMAIL_DRIVER', 'mail'),
+        'sms_driver' => env('MESSAGING_SMS_DRIVER', 'log'),
+        'sms_gateway_url' => env('SMS_GATEWAY_URL', ''),
+        'sms_gateway_token' => env('SMS_GATEWAY_TOKEN', ''),
+        'max_attempts' => (int) env('MESSAGING_MAX_ATTEMPTS', 5),
+    ],
+
+    // Theatre. A patient needs this Aldrete score (0-10) before leaving recovery unless a reason is recorded for leaving sooner.
+    'theatre' => [
+        'recovery_min_score' => (int) env('THEATRE_RECOVERY_MIN_SCORE', 9),
     ],
 
     // Over-the-counter sales. A sale can be voided by pharmacy staff for this many hours after it was made (older ones need the invoice/finance route).

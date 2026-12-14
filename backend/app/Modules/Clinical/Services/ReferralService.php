@@ -4,6 +4,7 @@ namespace App\Modules\Clinical\Services;
 
 use App\Models\User;
 use App\Modules\Audit\Services\AuditLogger;
+use App\Modules\Communication\Services\Notifier;
 use App\Modules\Clinical\Exceptions\ClinicalException;
 use App\Modules\Clinical\Models\Encounter;
 use App\Modules\Clinical\Models\Referral;
@@ -52,6 +53,11 @@ class ReferralService
                 'referral_number' => 'RFL-'.str_pad((string) $this->numbers->next($this->tenant->requireId(), 'referral'), 6, '0', STR_PAD_LEFT)]);
             $this->audit->record('referral.issued', ['entity_type' => 'referral', 'entity_id' => $referral->id, 'facility_id' => $encounter->facility_id,
                 'changes' => ['to_facility_id' => $referral->to_facility_id, 'urgency' => $referral->urgency]]);
+            if ($referral->to_facility_id) {
+                Notifier::safely(fn () => app(Notifier::class)->toPermission('referrals.manage', $referral->to_facility_id, 'referral_received',
+                    ($referral->urgency === 'routine' ? 'A patient has been referred to your facility' : 'An '.$referral->urgency.' referral has been sent to your facility'),
+                    'Open the incoming referrals list to read it.', 'referral', $referral->id, $by->id));
+            }
 
             return $referral;
         });
@@ -108,6 +114,10 @@ class ReferralService
             $encounter = Encounter::query()->find($referral->encounter_id);
             $this->audit->record("referral.{$to}", ['entity_type' => 'referral', 'entity_id' => $referral->id, 'facility_id' => $encounter?->facility_id,
                 'justification' => $update['status_reason'] ?? null, 'changes' => ['side' => $sides['sender'] && ! $sides['receiver'] ? 'sender' : ($sides['receiver'] && ! $sides['sender'] ? 'receiver' : 'both')]]);
+
+            if ($referral->created_by && (int) $referral->created_by !== $by->id) {
+                Notifier::safely(fn () => app(Notifier::class)->toUser((int) $referral->created_by, 'referral_'.$to, 'A referral you made was '.$to, 'Open the referral to see the answer.', 'referral', $referral->id, $encounter?->facility_id));
+            }
 
             return $referral;
         });

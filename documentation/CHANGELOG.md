@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Wards, theatre, emergency, notifications and reports
+- **Bed-day billing:** wards have a daily rate; each calendar day of a stay is recorded once (admission day in, discharge day out, minimum one day) at the rate of the ward the patient was in; the days are put on a draft invoice with `POST /admissions/{id}/bed-days/bill`. New schedule `admissions:accrue-bed-days` (daily 00:15).
+- **Ward rounds** and **ward handover** (SBAR per admitted patient, omissions flagged, acknowledged by the incoming nurse).
+- **Theatre:** anaesthesia record (timeline, finalize), recovery stage with an Aldrete check before leaving, implant tracking (searchable by serial/lot), consumables issued from stock per case (batch-traceable).
+- **Emergency:** resuscitation record (timed, append-only). An unidentified patient who dies: time and cause are held on the visit and the death is recorded when they are identified. **Behaviour change:** closing an ED visit as `deceased` needs `died_at` and a doctor even if the patient is unidentified.
+- **Notifications:** in-app notifications (referral received/answered, critical lab result, staff message), email/SMS outbox with a dispatcher (`messages:dispatch`), staff-to-staff messages. New permission `messaging.manage` (outbox). Settings: `MESSAGING_EMAIL_DRIVER` (`mail`|`log`), `MESSAGING_SMS_DRIVER` (`http`|`log`), `SMS_GATEWAY_URL`, `SMS_GATEWAY_TOKEN`, `MESSAGING_MAX_ATTEMPTS`. **The `mail` and `http` drivers have only been exercised against fakes in tests, never a real mail server or SMS provider; the `http` driver is a generic JSON POST, not any vendor's API.** With the `log` driver messages are marked `logged`, not `sent`.
+- **Reports:** `/reports/operations`, `/reports/clinical`, `/reports/finance` with JSON or CSV (formula-neutralized), facility-scoped, no patient in any row.
+- Migrations `2026_02_13`, `2026_02_14`, `2026_02_15`. **Existing databases must re-run the seeder** for `messaging.manage`.
+- **Not done:** real email/SMS delivery verification, push notifications, notifying patients of appointment changes (separate item), dashboards as screens (the API returns the figures), scheduled/emailed reports, theatre consumables are not priced or billed, supplies cannot be returned to stock, per-minute anaesthesia charts or device integration, a recall workflow beyond the search.
+
 ### Patient death recording
 - **Fixed gap:** discharging an inpatient as `deceased`, closing an ED visit as `deceased` or completing an encounter as `deceased` used to leave the patient record `active`, with their appointments, prescriptions and open encounters still running. All three now record the death (`death_records`) and the patient becomes `deceased` with `deceased_at`, which blocks new encounters, admissions and orders.
 - Recording a death closes what was open for the patient: admission discharged (bed released for cleaning), open encounters and ED visits closed, future appointments and waiting-list entries cancelled, undispensed prescriptions cancelled. Counts are kept on the record (`effects`). Lab and imaging in progress finish; invoices are untouched.

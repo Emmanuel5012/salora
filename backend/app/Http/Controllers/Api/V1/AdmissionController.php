@@ -44,6 +44,7 @@ class AdmissionController extends Controller
         $data = $request->validate([
             'facility_id' => ['required', Rule::exists('facilities', 'id')->where('organization_id', $this->tenant->id())],
             'name' => ['required', 'string', 'max:255'], 'type' => ['required', Rule::in(['general', 'maternity', 'paediatric', 'icu', 'isolation', 'surgical', 'other'])],
+            'daily_rate_minor' => ['nullable', 'integer', 'min:0', 'max:1000000000'],
         ]);
         $this->facilityOr404($data['facility_id']);
         abort_if(Ward::query()->where('facility_id', $data['facility_id'])->where('name', $data['name'])->exists(), 422, 'A ward with that name already exists.');
@@ -60,7 +61,7 @@ class AdmissionController extends Controller
         Gate::authorize('facilities.manage');
         $ward = Ward::query()->findOrFail($id);
         $this->facilityOr404($ward->facility_id);
-        $in = $request->validate(['name' => ['sometimes', 'string', 'max:255'], 'is_active' => ['sometimes', 'boolean']]);
+        $in = $request->validate(['name' => ['sometimes', 'string', 'max:255'], 'is_active' => ['sometimes', 'boolean'], 'daily_rate_minor' => ['nullable', 'integer', 'min:0', 'max:1000000000']]);
         abort_if(isset($in['name']) && Ward::query()->where('facility_id', $ward->facility_id)->where('name', $in['name'])->where('id', '<>', $ward->id)->exists(), 422, 'A ward with that name already exists.');
         abort_if(($in['is_active'] ?? true) === false && Bed::query()->where('ward_id', $ward->id)->where('status', 'occupied')->exists(), 409, 'Move or discharge the patients in this ward before closing it.');
         try {
@@ -193,6 +194,45 @@ class AdmissionController extends Controller
         $this->audit->record('admission.discharged', ['entity_type' => 'admission', 'entity_id' => $out->id, 'facility_id' => $out->facility_id, 'changes' => ['type' => $data['type']]]);
 
         return response()->json(['data' => $this->present($out)]);
+    }
+
+    /** The charges accrued so far for a stay, and how many are still to be billed. */
+    public function bedDays(string $id): JsonResponse
+    {
+        abort_unless(Gate::any(['admissions.manage', 'billing.manage', 'billing.view']), 403);
+        $a = Admission::query()->findOrFail($id);
+        $this->facilityOr404($a->facility_id);
+        $beds = app(\App\Modules\Operations\Services\BedDayService::class);
+        $charges = \App\Modules\Operations\Models\BedDayCharge::query()->where('admission_id', $a->id)->orderBy('charge_date')->get();
+        $unbilled = $beds->unbilled($a);
+
+        return response()->json(['data' => ['admission_id' => $a->id, 'days' => $charges->count(), 'total_minor' => (int) $charges->sum('rate_minor'),
+            'unbilled_days' => $unbilled->count(), 'unbilled_minor' => (int) $unbilled->sum('rate_minor'), 'unpriced_days' => $charges->where('rate_minor', 0)->count(),
+            'charges' => $charges->map(fn ($c) => ['id' => $c->id, 'date' => $c->charge_date->toDateString(), 'ward_id' => $c->ward_id, 'rate_minor' => $c->rate_minor, 'invoice_item_id' => $c->invoice_item_id])]]);
+    }
+
+    /** Record any days not yet accrued (the daily schedule does this too). */
+    public function accrueBedDays(string $id): JsonResponse
+    {
+        Gate::authorize('admissions.manage');
+        $a = Admission::query()->findOrFail($id);
+        $this->facilityOr404($a->facility_id);
+
+        return response()->json(['data' => ['accrued' => app(\App\Modules\Operations\Services\BedDayService::class)->accrue($a)]]);
+    }
+
+    /** Add the unbilled bed-days to a draft invoice of the same patient and facility. */
+    public function billBedDays(Request $request, string $id): JsonResponse
+    {
+        Gate::authorize('billing.manage');
+        $a = Admission::query()->findOrFail($id);
+        $this->facilityOr404($a->facility_id);
+        $data = $request->validate(['invoice_id' => ['required', Rule::exists('invoices', 'id')->where('organization_id', $this->tenant->id())]]);
+        $invoice = \App\Modules\Finance\Models\Invoice::query()->findOrFail($data['invoice_id']);
+        $this->facilityOr404($invoice->facility_id);
+        $out = app(\App\Modules\Finance\Services\BillingService::class)->addBedDays($invoice->id, $a->id);
+
+        return response()->json(['data' => ['invoice_id' => $out->id, 'subtotal_minor' => $out->subtotal_minor, 'total_minor' => $out->total_minor]]);
     }
 
     /** Occupancy by ward for the caller's facilities. */
