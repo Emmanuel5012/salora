@@ -396,6 +396,9 @@ Route::prefix('v1')->group(function () {
                     Route::post('payments/{id}/refunds', [FinanceController::class, 'requestRefund']);
                     Route::get('refunds', [FinanceController::class, 'refunds']);
                     Route::post('refunds/{id}/decision', [FinanceController::class, 'decideRefund']);
+                    Route::post('refunds/{id}/payout', [FinanceController::class, 'payoutRefund']);
+                    Route::get('refunds/{id}/receipt', [FinanceController::class, 'refundReceipt']);
+                    Route::get('payments/{id}/receipt', [FinanceController::class, 'paymentReceipt']);
 
                     Route::get('finance/trial-balance', [FinanceController::class, 'trialBalance']);
                     Route::get('finance/receivables-aging', [FinanceController::class, 'aging']);

@@ -856,4 +856,137 @@ class FinanceTest extends TestCase
         $tb = $this->as($this->accountant)->getJson("/api/v1/finance/trial-balance?to={$today}")->assertOk();
         $this->assertGreaterThan(0, $tb->json('totals.debit_minor'));
     }
+
+    // ------------------------------------------------------------ receipts and refund payouts
+
+    private function approvedRefund(int $paid = 600000, int $refund = 250000, string $key = 'key-rcpt-0001'): array
+    {
+        $id = $this->issued(1000000);
+        $payment = $this->pay($id, $paid, $key)->assertCreated()->json('data.id');
+        $r = $this->as($this->cashier)->postJson("/api/v1/payments/{$payment}/refunds", ['amount_minor' => $refund, 'reason' => 'Patient was overcharged'])->assertCreated()->json('data.id');
+        $this->as($this->accountant)->postJson("/api/v1/refunds/{$r}/decision", ['decision' => 'approve'])->assertOk();
+
+        return [$id, $payment, $r];
+    }
+
+    public function test_a_payment_receipt_shows_what_was_paid_and_what_has_been_refunded_since(): void
+    {
+        $id = $this->issued(1000000);
+        $payment = $this->pay($id, 600000, 'key-rcpt-0002', 'bank_transfer')->assertCreated()->json('data.id');
+
+        $r = $this->as($this->cashier)->getJson("/api/v1/payments/{$payment}/receipt")->assertOk()->json('data');
+        $this->assertSame('payment_receipt', $r['type']);
+        $this->assertMatchesRegularExpression('/^RCT-\d{6}$/', $r['number']);
+        $this->assertSame(600000, $r['payment']['amount_minor']);
+        $this->assertSame('bank_transfer', $r['payment']['method']);
+        $this->assertSame(0, $r['refunded_minor']);
+        $this->assertSame(600000, $r['net_minor']);
+        $this->assertSame(400000, $r['invoice']['balance_minor']);
+        $this->assertSame('Finance Org', $r['seller']['organization']);
+        $this->assertSame($this->patient->mrn, $r['patient']['mrn']);
+        $this->assertSame(trim($this->patient->first_name.' '.$this->patient->last_name), $r['patient']['name']);
+        $this->assertSame($this->cashier->name, $r['payment']['received_by']);
+
+        $refund = $this->as($this->cashier)->postJson("/api/v1/payments/{$payment}/refunds", ['amount_minor' => 100000, 'reason' => 'Patient was overcharged'])->assertCreated()->json('data.id');
+        $this->assertSame(0, $this->as($this->cashier)->getJson("/api/v1/payments/{$payment}/receipt")->json('data.refunded_minor'), 'A requested refund is not yet a refund.');
+        $this->as($this->accountant)->postJson("/api/v1/refunds/{$refund}/decision", ['decision' => 'approve'])->assertOk();
+        $again = $this->as($this->cashier)->getJson("/api/v1/payments/{$payment}/receipt")->json('data');
+        $this->assertSame(100000, $again['refunded_minor']);
+        $this->assertSame(500000, $again['net_minor']);
+        $this->assertSame('RFD-000001', $again['refunds'][0]['refund_number']);
+        $this->assertSame($r['number'], $again['number'], 'A reprint keeps its number.');
+    }
+
+    public function test_an_approved_refund_waits_for_its_payout_which_is_recorded_once(): void
+    {
+        [, , $refund] = $this->approvedRefund();
+        $row = $this->as($this->cashier)->getJson('/api/v1/refunds?payout=pending')->assertOk()->json('data');
+        $this->assertSame([$refund], array_column($row, 'id'));
+        $this->assertSame('RFD-000001', $row[0]['refund_number']);
+        $this->assertSame('pending', $row[0]['payout_status']);
+        $before = $this->trial()->toArray();
+
+        $this->as($this->cashier)->postJson("/api/v1/refunds/{$refund}/payout", ['method' => 'cheque'])->assertStatus(422);
+        $this->as($this->cashier)->postJson("/api/v1/refunds/{$refund}/payout", ['method' => 'bank_transfer'])->assertStatus(422)->assertJsonPath('error.code', 'reference_required');
+        $this->as($this->cashier)->postJson("/api/v1/refunds/{$refund}/payout", ['method' => 'bank_transfer', 'reference' => 'NIP-998877'])->assertOk()
+            ->assertJsonPath('data.payout_status', 'paid')->assertJsonPath('data.payout_reference', 'NIP-998877');
+        $this->as($this->cashier)->postJson("/api/v1/refunds/{$refund}/payout", ['method' => 'cash'])->assertStatus(409)->assertJsonPath('error.code', 'payout_recorded');
+
+        $this->assertSame($before, $this->trial()->toArray(), 'Recording a payout must not move the books.');
+        $this->assertTrue($this->reconciled()['ok']);
+        $this->assertSame([], $this->as($this->cashier)->getJson('/api/v1/refunds?payout=pending')->json('data'));
+        $this->assertCount(1, $this->as($this->cashier)->getJson('/api/v1/refunds?payout=paid')->json('data'));
+        $this->assertDatabaseHas('audit_logs', ['action' => 'refund.paid_out', 'entity_id' => $refund]);
+    }
+
+    public function test_only_an_approved_refund_can_be_paid_out_and_only_by_someone_who_takes_payments(): void
+    {
+        $id = $this->issued(1000000);
+        $payment = $this->pay($id, 600000, 'key-rcpt-0003')->assertCreated()->json('data.id');
+        $requested = $this->as($this->cashier)->postJson("/api/v1/payments/{$payment}/refunds", ['amount_minor' => 100000, 'reason' => 'Patient was overcharged'])->assertCreated()->json('data.id');
+        $this->as($this->cashier)->postJson("/api/v1/refunds/{$requested}/payout", ['method' => 'cash'])->assertStatus(409)->assertJsonPath('error.code', 'refund_not_approved');
+        $this->as($this->accountant)->postJson("/api/v1/refunds/{$requested}/decision", ['decision' => 'reject', 'note' => 'Not valid'])->assertOk();
+        $this->as($this->cashier)->postJson("/api/v1/refunds/{$requested}/payout", ['method' => 'cash'])->assertStatus(409);
+
+        [, , $ok] = $this->approvedRefund(600000, 100000, 'key-rcpt-0004');
+        $this->as($this->doctor)->postJson("/api/v1/refunds/{$ok}/payout", ['method' => 'cash'])->assertForbidden();
+        $this->as($this->cashier)->postJson("/api/v1/refunds/{$ok}/payout", ['method' => 'cash'])->assertOk();
+    }
+
+    public function test_a_refund_receipt_exists_only_once_approved_and_shows_the_payout(): void
+    {
+        $id = $this->issued(1000000);
+        $payment = $this->pay($id, 600000, 'key-rcpt-0005')->assertCreated()->json('data.id');
+        $requested = $this->as($this->cashier)->postJson("/api/v1/payments/{$payment}/refunds", ['amount_minor' => 100000, 'reason' => 'Patient was overcharged'])->assertCreated()->json('data.id');
+        $this->as($this->cashier)->getJson("/api/v1/refunds/{$requested}/receipt")->assertStatus(409)->assertJsonPath('error.code', 'refund_not_approved');
+
+        $this->as($this->accountant)->postJson("/api/v1/refunds/{$requested}/decision", ['decision' => 'approve'])->assertOk();
+        $r = $this->as($this->cashier)->getJson("/api/v1/refunds/{$requested}/receipt")->assertOk()->json('data');
+        $this->assertSame('refund_receipt', $r['type']);
+        $this->assertSame('RFD-000001', $r['number']);
+        $this->assertSame(100000, $r['refund']['amount_minor']);
+        $this->assertSame($this->accountant->name, $r['refund']['approved_by']);
+        $this->assertSame('pending', $r['payout']['status']);
+        $this->assertNotNull($r['original_receipt']);
+
+        $this->as($this->cashier)->postJson("/api/v1/refunds/{$requested}/payout", ['method' => 'cash'])->assertOk();
+        $paid = $this->as($this->cashier)->getJson("/api/v1/refunds/{$requested}/receipt")->json('data');
+        $this->assertSame('paid', $paid['payout']['status']);
+        $this->assertSame($this->cashier->name, $paid['payout']['paid_by']);
+    }
+
+    public function test_refund_numbers_are_unique_and_a_refund_approved_before_numbers_existed_is_numbered_when_paid(): void
+    {
+        [, , $a] = $this->approvedRefund(600000, 100000, 'key-rcpt-0006');
+        [, , $b] = $this->approvedRefund(600000, 100000, 'key-rcpt-0007');
+        $numbers = array_column($this->as($this->cashier)->getJson('/api/v1/refunds')->json('data'), 'refund_number');
+        sort($numbers);
+        $this->assertSame(['RFD-000001', 'RFD-000002'], $numbers);
+
+        // As the database looked before this release: approved, no number, no payout state.
+        DB::table('refunds')->where('id', $a)->update(['refund_number' => null, 'payout_status' => null]);
+        $this->assertContains($a, array_column($this->as($this->cashier)->getJson('/api/v1/refunds?payout=pending')->json('data'), 'id'));
+        $this->assertNull($this->as($this->cashier)->getJson("/api/v1/refunds/{$a}/receipt")->json('data.number'));
+        $paid = $this->as($this->cashier)->postJson("/api/v1/refunds/{$a}/payout", ['method' => 'cash'])->assertOk()->json('data');
+        $this->assertMatchesRegularExpression('/^RFD-\d{6}$/', $paid['refund_number']);
+        $this->assertNotSame($b, $paid['id']);
+        $this->assertCount(2, array_unique(array_column($this->as($this->cashier)->getJson('/api/v1/refunds')->json('data'), 'refund_number')));
+    }
+
+    public function test_receipts_and_payouts_stay_inside_the_organization_and_the_facility(): void
+    {
+        [, $payment, $refund] = $this->approvedRefund(600000, 100000, 'key-rcpt-0008');
+        $other = $this->makeOrg('Other Org', 'professional');
+        $strangerFacility = $this->makeFacility($other, 'X1');
+        $stranger = $this->member($other, 'Cashier', [$strangerFacility->id]);
+        $this->actingAsMember($stranger, $other)->getJson("/api/v1/payments/{$payment}/receipt")->assertNotFound();
+        $this->actingAsMember($stranger, $other)->getJson("/api/v1/refunds/{$refund}/receipt")->assertNotFound();
+        $this->actingAsMember($stranger, $other)->postJson("/api/v1/refunds/{$refund}/payout", ['method' => 'cash'])->assertNotFound();
+
+        // A cashier limited to the other facility of the same organization cannot see this facility's receipts either.
+        $f2cashier = $this->member($this->org, 'Cashier', [$this->f2->id]);
+        $this->as($f2cashier)->getJson("/api/v1/payments/{$payment}/receipt")->assertNotFound();
+        $this->as($f2cashier)->getJson("/api/v1/refunds/{$refund}/receipt")->assertNotFound();
+        $this->as($f2cashier)->postJson("/api/v1/refunds/{$refund}/payout", ['method' => 'cash'])->assertNotFound();
+    }
 }

@@ -10,6 +10,6 @@ class Refund extends TenantRecord
 
     protected function casts(): array
     {
-        return ['amount_minor'=>'integer', 'decided_at'=>'datetime'];
+        return ['amount_minor'=>'integer', 'decided_at'=>'datetime', 'paid_out_at'=>'datetime'];
     }
 }

@@ -277,6 +277,15 @@ Module `sync` (Professional plan and above). Full description in OFFLINE_SYNCHRO
 | `POST /sync/mutations` | device | `device_time` plus up to 50 `{client_mutation_id (uuid), type, payload}`; types `vital.record`, `patient.register`, `appointment.check_in`. Per-mutation `applied` / `duplicate` / `conflict` / `rejected`. `409 clock_skew`. |
 | `GET /sync/my-conflicts` | device | |
 
+## Refund payouts and receipts
+
+| Method and path | Who | What |
+|---|---|---|
+| `POST /refunds/{id}/payout` | `payments.take` | Body `{method: cash|card_pos|bank_transfer|provider_dashboard, reference?}` (reference required unless cash). Approved refunds only, once only (`payout_recorded` 409, `refund_not_approved` 409). No ledger effect. |
+| `GET /refunds?payout=pending|paid` | `billing.view` or `refunds.approve` | Filter by payout state. Rows now carry `refund_number`, `payout_status`, `payout_method`, `payout_reference`, `paid_out_at`. |
+| `GET /payments/{id}/receipt` | `billing.view` | Receipt data for one payment, including approved refunds against it. |
+| `GET /refunds/{id}/receipt` | `billing.view` | Receipt data for an approved refund, with its payout. |
+
 ## Packages and entitlements (delivery phase 7)
 
 | Method and path | Who | What |

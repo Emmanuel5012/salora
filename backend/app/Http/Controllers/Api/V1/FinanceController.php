@@ -11,6 +11,7 @@ use App\Modules\Finance\Models\InvoiceItem;
 use App\Modules\Finance\Models\Payment;
 use App\Modules\Finance\Models\PaymentIntent;
 use App\Modules\Finance\Models\Refund;
+use App\Modules\Finance\Services\ReceiptService;
 use App\Modules\Finance\Services\BillingService;
 use App\Modules\Finance\Services\FinanceReportService;
 use App\Modules\Finance\Services\LedgerService;
@@ -239,11 +240,44 @@ class FinanceController extends Controller
     public function refunds(Request $request): JsonResponse
     {
         abort_unless(Gate::any(['billing.view', 'refunds.approve']), 403);
-        $status = $request->validate(['status' => ['nullable', Rule::in(['requested', 'approved', 'rejected'])]])['status'] ?? null;
+        $f = $request->validate(['status' => ['nullable', Rule::in(['requested', 'approved', 'rejected'])], 'payout' => ['nullable', Rule::in(['pending', 'paid'])]]);
         $q = Refund::query()->latest('id')->whereIn('invoice_id', $this->visibleInvoiceIds());
-        $status && $q->where('status', $status);
+        isset($f['status']) && $q->where('status', $f['status']);
+        // Approved before payouts were tracked counts as still to be confirmed.
+        if (($f['payout'] ?? null) === 'pending') {
+            $q->where('status', 'approved')->where(fn ($w) => $w->whereNull('payout_status')->orWhere('payout_status', 'pending'));
+        } elseif (($f['payout'] ?? null) === 'paid') {
+            $q->where('payout_status', 'paid');
+        }
 
         return response()->json(['data' => $q->limit(100)->get()]);
+    }
+
+    /** Someone hands the money back and records it here. Needs the cashier's permission, not the approver's. */
+    public function payoutRefund(Request $request, string $id): JsonResponse
+    {
+        Gate::authorize('payments.take');
+        $refund = Refund::query()->whereIn('invoice_id', $this->visibleInvoiceIds())->findOrFail($id);
+        $data = $request->validate(['method' => ['required', Rule::in(PaymentService::PAYOUT_METHODS)], 'reference' => ['nullable', 'string', 'max:100']]);
+
+        return response()->json(['data' => $this->payments->recordPayout($refund->id, $data['method'], $data['reference'] ?? null, $request->user())]);
+    }
+
+    public function paymentReceipt(string $id, ReceiptService $receipts): JsonResponse
+    {
+        Gate::authorize('billing.view');
+        $payment = Payment::query()->findOrFail($id);
+        abort_unless($this->tenant->membership()->canAccessFacility($payment->facility_id), 404);
+
+        return response()->json(['data' => $receipts->forPayment($payment)]);
+    }
+
+    public function refundReceipt(string $id, ReceiptService $receipts): JsonResponse
+    {
+        Gate::authorize('billing.view');
+        $refund = Refund::query()->whereIn('invoice_id', $this->visibleInvoiceIds())->findOrFail($id);
+
+        return response()->json(['data' => $receipts->forRefund($refund)]);
     }
 
     public function decideRefund(Request $request, string $id): JsonResponse

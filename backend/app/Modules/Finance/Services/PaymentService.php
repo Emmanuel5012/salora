@@ -282,9 +282,54 @@ class PaymentService
             $invoice->save();
             $refund->status = 'approved';
             $refund->journal_entry_id = $entry->id;
+            $refund->refund_number = $this->refundNumber();
+            $refund->payout_status = 'pending';
             $refund->save();
-            // Returning the money is done outside this system (cash back, bank transfer, provider dashboard); no payout is initiated here.
+            // The books are settled now. Returning the money happens outside this system (cash back, bank transfer, provider dashboard):
+            // nothing is initiated here, and the person who hands it over records it with recordPayout().
             $this->audit->record('refund.approved', ['entity_type' => 'refund', 'entity_id' => $refund->id, 'facility_id' => $invoice->facility_id, 'changes' => ['amount_minor' => $refund->amount_minor]]);
+
+            return $refund->refresh();
+        });
+    }
+
+    public const PAYOUT_METHODS = ['cash', 'card_pos', 'bank_transfer', 'provider_dashboard'];
+
+    private function refundNumber(): string
+    {
+        return 'RFD-'.str_pad((string) $this->numbers->next($this->tenant->requireId(), 'refund'), 6, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * Records that an approved refund has been paid back to the patient. It does not move money and does not touch the ledger (approval already did):
+     * it is the operational record and the audit trail of who handed it over. Once only.
+     */
+    public function recordPayout(string $refundId, string $method, ?string $reference, User $actor): Refund
+    {
+        if (! in_array($method, self::PAYOUT_METHODS, true)) {
+            throw new FinanceException('invalid_method', 'Unsupported payout method.');
+        }
+        if ($method !== 'cash' && ($reference === null || trim($reference) === '')) {
+            throw new FinanceException('reference_required', 'Give the transfer, terminal or provider reference for a payout that is not cash.', 422);
+        }
+
+        return DB::transaction(function () use ($refundId, $method, $reference, $actor) {
+            $refund = Refund::query()->whereKey($refundId)->lockForUpdate()->firstOrFail();
+            if ($refund->status !== 'approved') {
+                throw new FinanceException('refund_not_approved', 'Only an approved refund can be paid out.', 409);
+            }
+            if ($refund->payout_status === 'paid') {
+                throw new FinanceException('payout_recorded', 'This refund was already paid out.', 409);
+            }
+            // Refunds approved before numbers existed get theirs now, so every payout has a document.
+            $refund->refund_number ??= $this->refundNumber();
+            $refund->payout_status = 'paid';
+            $refund->payout_method = $method;
+            $refund->payout_reference = $reference !== null ? trim($reference) : null;
+            $refund->paid_out_by = $actor->id;
+            $refund->paid_out_at = now();
+            $refund->save();
+            $this->audit->record('refund.paid_out', ['entity_type' => 'refund', 'entity_id' => $refund->id, 'facility_id' => Invoice::query()->whereKey($refund->invoice_id)->value('facility_id'), 'changes' => ['method' => $method, 'reference' => $refund->payout_reference, 'refund_number' => $refund->refund_number]]);
 
             return $refund->refresh();
         });

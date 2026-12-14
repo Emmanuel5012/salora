@@ -144,6 +144,7 @@ Migrations per module under `app/Modules/<Name>/Database/Migrations`. Seeders: p
 - **Payments** (`payments`) are append-only receipts with a unique per-organization receipt number and `idempotency_key`. Online attempts live in `payment_intents` (globally unique `reference`, because callbacks arrive without tenant context; a `payments.intent_id` unique index lets an intent become at most one payment). `refunds` are requests that a different user approves.
 - **Insurance:** `insurers`, `patient_policies` (encrypted member number + blind index, coverage percent, validity dates), `claims` (draft, submitted, adjudicated, rejected, settled, closed, cancelled), `claim_settlements` (append-only, unique remittance reference per claim).
 - Money is integer minor units everywhere; line totals are quantity (3 decimals) x unit price, rounded half up with bcmath and refused if they round to zero or exceed 100,000,000,000.
+- **Refund numbers and payouts:** `refunds.refund_number` (unique per organization, assigned at approval), `payout_status` (pending|paid), `payout_method`, `payout_reference`, `paid_out_by`, `paid_out_at`. The ledger entry is posted at approval; the payout columns are an operational record only.
 - Not modelled yet: tax (VAT), credit notes, deposits/advance payments, price lists per payer, cash-drawer shifts, multi-currency, month-end period close, a manual journal UI, point-of-sale invoices for anonymous walk-in pharmacy sales.
 
 ## 12. Phase 7 as built

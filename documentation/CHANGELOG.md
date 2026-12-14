@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Billing: refund payouts and receipts
+- An approved refund now gets a number (`RFD-000001`, per organization) and a payout state (`pending`). `POST /refunds/{id}/payout` (`payments.take`) records that the money went back: method (cash, card terminal, bank transfer, provider dashboard), a reference for anything but cash, who and when; once only. It does not move money and does not post to the ledger (approval already did); it is the operational record and is audited (`refund.paid_out`).
+- `GET /refunds?payout=pending|paid` lists what is still to be handed back. Refunds approved before this release count as pending and are numbered when their payout is recorded.
+- `GET /payments/{id}/receipt` and `GET /refunds/{id}/receipt` return the document for the patient as data (seller, patient name and MRN, invoice, amounts, method, who received or approved, refunds so far, payout). Built from stored records on every request, so a reprint is current and keeps its number. A refund receipt exists only for an approved refund. Facility restrictions apply (another facility's or organization's receipt is a 404).
+- **Not done:** PDF or print layout (the client lays the data out), sending a receipt by email or SMS (no provider), a credit note document and VAT, automatic payout through a payment provider (the gateway adapter has no refund call), cash-drawer shifts.
+
 ### Packages, entitlements, tenant export (delivery phase 7)
 - Plans now carry `entitlements`; a subscription can carry per-contract overrides. New `Entitlements` service (fail closed). Enforced: custom domain count, deployment model on assignment, webhook registration, mTLS and public-key (signed assertion) authentication, brand colours. Refusals use `package_limit` / `not_in_package`.
 - New plan `marketplace` (Marketplace listing: core modules plus `marketplace`); `starter` is displayed as "Standard". **Existing databases must re-run the seeder** to get the plan names, the new plan and the entitlement values; until then every organization is treated as the most restricted package (webhooks, mTLS and extra domains refused).
