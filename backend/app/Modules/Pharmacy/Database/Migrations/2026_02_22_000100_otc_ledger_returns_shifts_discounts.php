@@ -41,7 +41,7 @@ return new class extends Migration
             $t->unique(['organization_id', 'id']);
             $t->unique(['organization_id', 'open_key'], 'shift_one_open_uq');
             $t->index(['organization_id', 'facility_id', 'opened_at'], 'shift_facility_ix');
-            $t->foreign(['organization_id', 'facility_id'], 'shift_facility_fk')->references(['organization_id', 'id'])->on('facilities')->restrictOnDelete();
+            $t->foreign(['organization_id', 'facility_id'], 'cashshift_facility_fk')->references(['organization_id', 'id'])->on('facilities')->restrictOnDelete();
         });
 
         // Goods brought back from a sale, some or all of them. Each return is its own immutable row; the sale itself is never edited.
