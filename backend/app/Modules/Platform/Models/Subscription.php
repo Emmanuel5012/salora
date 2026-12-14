@@ -11,12 +11,12 @@ class Subscription extends Model
 {
     use Auditable, HasUlids;
 
-    protected $fillable = ['plan_id', 'status', 'trial_ends_at', 'current_period_start', 'current_period_end', 'cancel_at'];
+    protected $fillable = ['plan_id', 'status', 'trial_ends_at', 'current_period_start', 'current_period_end', 'cancel_at', 'entitlement_overrides'];
 
     protected function casts(): array
     {
         return [
-            'trial_ends_at' => 'datetime', 'current_period_start' => 'datetime',
+            'entitlement_overrides' => 'array', 'trial_ends_at' => 'datetime', 'current_period_start' => 'datetime',
             'current_period_end' => 'datetime', 'cancel_at' => 'datetime',
         ];
     }

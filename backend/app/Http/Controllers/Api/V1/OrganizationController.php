@@ -47,6 +47,14 @@ class OrganizationController extends Controller
         return response()->json(['data' => $organization->refresh()->only(['id', 'name', 'legal_name', 'timezone', 'default_currency'])]);
     }
 
+    /** What this organization's package allows and how much is used. Read-only: the platform operator changes packages. */
+    public function entitlements(Request $request, \App\Modules\Platform\Services\Entitlements $entitlements): JsonResponse
+    {
+        Gate::authorize('subscriptions.view');
+
+        return response()->json(['data' => $entitlements->summary($request->attributes->get('organization'))]);
+    }
+
     public function subscription(Request $request): JsonResponse
     {
         Gate::authorize('subscriptions.view');

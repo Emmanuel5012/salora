@@ -119,6 +119,35 @@ class PlatformOrganizationController extends Controller
         return response()->json(['data' => ['module' => $code, 'enabled' => $data['enabled']]]);
     }
 
+    /** Sets or clears single package allowances for one organization (a contract term). Only known keys with the right type are accepted; each change is audited. */
+    public function overrideEntitlements(Request $request, string $id, \App\Modules\Platform\Services\Entitlements $entitlements): JsonResponse
+    {
+        $d = $request->validate([
+            'overrides' => ['present', 'array'],
+            'overrides.max_domains' => ['nullable', 'integer', 'min:1', 'max:1000'],
+            'overrides.deployment_models' => ['array'],
+            'overrides.deployment_models.*' => [Rule::in(['shared_saas', 'dedicated_cloud', 'on_premises'])],
+            'overrides.webhooks' => ['boolean'],
+            'overrides.advanced_auth' => ['boolean'],
+            'overrides.branding' => [Rule::in(['basic', 'full'])],
+            'reason' => ['required', 'string', 'min:5', 'max:300'],
+        ]);
+        $overrides = $d['overrides'] ?? [];
+        $unknown = array_diff(array_keys((array) $request->input('overrides', [])), \App\Modules\Platform\Services\Entitlements::KEYS);
+        if ($unknown) {
+            return response()->json(['error' => ['code' => 'validation_failed', 'message' => 'Unknown allowance: '.implode(', ', $unknown)]], 422);
+        }
+        $org = Organization::query()->findOrFail($id);
+        $sub = $this->tenant->runAs($org->id, fn () => Subscription::query()->where('organization_id', $org->id)->latest('created_at')->first());
+        if (! $sub) {
+            return response()->json(['error' => ['code' => 'no_subscription', 'message' => 'This organization has no subscription to override.']], 422);
+        }
+        $sub->forceFill(['entitlement_overrides' => $overrides ?: null])->save();
+        $this->audit->record('platform.entitlements.overridden', ['organization_id' => $org->id, 'actor_user_id' => $request->user()->id, 'entity_type' => 'subscription', 'entity_id' => $sub->id, 'changes' => ['overrides' => $overrides, 'reason' => $d['reason']]]);
+
+        return response()->json(['data' => $entitlements->summary($org)]);
+    }
+
     public function plans(): JsonResponse
     {
         return response()->json(['data' => SubscriptionPlan::query()->orderBy('price_minor')->get()]);

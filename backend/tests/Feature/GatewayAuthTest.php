@@ -25,8 +25,8 @@ class GatewayAuthTest extends TestCase
     {
         parent::setUp();
         $this->seedReferenceData();
-        $this->orgA = $this->makeOrg('Org A', 'professional');
-        $this->orgB = $this->makeOrg('Org B', 'professional');
+        $this->orgA = $this->makeOrg('Org A', 'enterprise');
+        $this->orgB = $this->makeOrg('Org B', 'enterprise');
     }
 
     // ---------------------------------------------------------------- G1: client credentials

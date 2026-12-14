@@ -28,6 +28,9 @@ class ConnectionRegistry
             throw new IntegrationException('validation_failed', 'Unknown transport.', 422);
         }
         $this->assertScopes($scopes);
+        if ($mtls) {
+            $this->requirePackage($org->id, 'advanced_auth', 'Client certificates (mTLS)');
+        }
         if ($mtls && ! preg_match('/^[0-9a-f]{64}$/i', (string) $fingerprint)) {
             throw new IntegrationException('validation_failed', 'A client certificate fingerprint is the SHA-256 of the certificate, 64 hexadecimal characters.', 422);
         }
@@ -132,6 +135,7 @@ class ConnectionRegistry
     /** Registers an RSA public key so the client can authenticate with a signed assertion instead of a shared secret. */
     public function addPublicKey(IntegrationConnection $c, string $pem, ?User $actor = null): IntegrationCredential
     {
+        $this->requirePackage($c->organization_id, 'advanced_auth', 'Signed-assertion (private key) authentication');
         $key = @openssl_pkey_get_public($pem);
         $details = $key ? openssl_pkey_get_details($key) : null;
         if (! $details || ($details['type'] ?? null) !== OPENSSL_KEYTYPE_RSA || ($details['bits'] ?? 0) < 2048) {
@@ -151,6 +155,7 @@ class ConnectionRegistry
      */
     public function registerWebhook(IntegrationConnection $c, string $url, ?array $eventTypes, ?User $actor = null): array
     {
+        $this->requirePackage($c->organization_id, 'webhooks', 'Webhook delivery');
         $parts = parse_url($url);
         if (! $parts || ($parts['scheme'] ?? '') !== 'https' || empty($parts['host']) || isset($parts['user']) || (isset($parts['port']) && $parts['port'] !== 443)) {
             throw new IntegrationException('validation_failed', 'The webhook address must be an https URL on the standard port.', 422);
@@ -221,5 +226,13 @@ class ConnectionRegistry
     private function audited(string $action, IntegrationConnection $c, ?User $actor, array $changes): void
     {
         $this->audit->record($action, ['organization_id' => $c->organization_id, 'actor_user_id' => $actor?->id, 'entity_type' => 'integration_connection', 'entity_id' => $c->id, 'changes' => $changes]);
+    }
+
+    /** A package decides what a connection may use; the refusal keeps the integration error envelope. */
+    private function requirePackage(string $organizationId, string $key, string $what): void
+    {
+        if (! app(\App\Modules\Platform\Services\Entitlements::class)->allows($organizationId, $key)) {
+            throw new IntegrationException('not_in_package', "{$what} is not part of this organization's package.", 403);
+        }
     }
 }

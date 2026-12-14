@@ -185,6 +185,21 @@ export async function reviewProfile(_p: ActionResult | null, form: FormData): Pr
   });
 }
 
+export async function overrideEntitlements(_p: ActionResult | null, form: FormData): Promise<ActionResult> {
+  return run([...PLATFORM, '/platform/packages'], async (token) => {
+    const overrides: Record<string, unknown> = {};
+    const maxDomains = text(form, 'max_domains');
+    if (maxDomains) overrides.max_domains = Number.parseInt(maxDomains, 10);
+    const models = form.getAll('deployment_models').filter((m): m is string => typeof m === 'string');
+    if (models.length) overrides.deployment_models = models;
+    if (form.get('webhooks') === '1') overrides.webhooks = true;
+    if (form.get('advanced_auth') === '1') overrides.advanced_auth = true;
+    if (text(form, 'branding')) overrides.branding = text(form, 'branding');
+    await call('PUT', `platform/organizations/${segment(form.get('organization_id'))}/entitlements`, { token, body: { overrides, reason: text(form, 'reason') } });
+    return done(Object.keys(overrides).length ? 'Overrides saved.' : 'All overrides cleared: the organization follows its package again.');
+  });
+}
+
 export async function platformDomainAction(_p: ActionResult | null, form: FormData): Promise<ActionResult> {
   return run(PLATFORM, async (token) => {
     const action = text(form, 'action');

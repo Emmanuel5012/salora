@@ -121,4 +121,14 @@ describe('changes', () => {
     expect(calls.at(-1)!.body).toMatchObject({ decision: 'approve', verified: true });
     expect((await actions.reviewProfile(null, form({ id: ID, decision: 'delete' }))).ok).toBe(false);
   });
+  it('sends only what was filled in as package overrides', async () => {
+    const calls = api([me, { method: 'PUT', path: /organizations\/.+\/entitlements$/, body: { data: {} } }]);
+    const f = form({ organization_id: ID, max_domains: '12', reason: 'Contract 17', advanced_auth: '1', branding: '' });
+    f.append('deployment_models', 'on_premises');
+    expect((await actions.overrideEntitlements(null, f)).ok).toBe(true);
+    expect(calls.at(-1)!.body).toEqual({ overrides: { max_domains: 12, deployment_models: ['on_premises'], advanced_auth: true }, reason: 'Contract 17' });
+    const cleared = await actions.overrideEntitlements(null, form({ organization_id: ID, reason: 'Contract ended' }));
+    expect(cleared.message).toMatch(/cleared/);
+    expect(calls.at(-1)!.body).toEqual({ overrides: {}, reason: 'Contract ended' });
+  });
 });

@@ -31,7 +31,8 @@ class DatabaseSeeder extends Seeder
 
         $starter = ['patients', 'scheduling', 'clinical', 'laboratory', 'pharmacy', 'inventory', 'finance'];
         $plans = [
-            ['code' => 'starter', 'name' => 'Starter', 'price_minor' => 0, 'limits' => ['facilities' => 1, 'users' => 25], 'included_modules' => $starter],
+            ['code' => 'marketplace', 'name' => 'Marketplace listing', 'price_minor' => 0, 'limits' => ['facilities' => 1, 'users' => 5], 'included_modules' => ['marketplace']],
+            ['code' => 'starter', 'name' => 'Standard', 'price_minor' => 0, 'limits' => ['facilities' => 1, 'users' => 25], 'included_modules' => $starter],
             ['code' => 'professional', 'name' => 'Professional', 'price_minor' => 0, 'limits' => ['facilities' => 5, 'users' => 200],
                 'included_modules' => array_merge($starter, ['nursing', 'radiology', 'inventory', 'insurance', 'admissions', 'emergency', 'theatre', 'hr', 'marketplace', 'sync', 'communication', 'reporting'])],
             ['code' => 'enterprise', 'name' => 'Enterprise', 'price_minor' => 0, 'limits' => ['facilities' => null, 'users' => null],
@@ -39,7 +40,7 @@ class DatabaseSeeder extends Seeder
         ];
         // Prices are intentionally 0 placeholders: pricing is a commercial decision, not a code default.
         foreach ($plans as $plan) {
-            SubscriptionPlan::query()->updateOrCreate(['code' => $plan['code']], $plan + ['billing_interval' => 'monthly', 'currency' => 'NGN']);
+            SubscriptionPlan::query()->updateOrCreate(['code' => $plan['code']], $plan + ['billing_interval' => 'monthly', 'currency' => 'NGN', 'entitlements' => \App\Modules\Platform\Services\Entitlements::PACKAGES[$plan['code']]]);
         }
 
         app(RoleTemplateSync::class)->syncPermissions();

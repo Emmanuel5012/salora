@@ -4,7 +4,7 @@ import { Badge, Card, DnsInstructions, Empty, Field, Problem, safely } from '@/c
 import { call } from '@/lib/api';
 import { can, requireViewer } from '@/lib/auth';
 import { label, when } from '@/lib/format';
-import type { Deployment, Domain } from '@/lib/types';
+import type { Deployment, Domain, Entitlement } from '@/lib/types';
 
 export const metadata = { title: 'Deployment and domains' };
 
@@ -16,6 +16,7 @@ export default async function DeploymentPage() {
   const loaded = await safely(async () => ({
     deployment: (await call<{ data: Deployment }>('GET', 'deployment', { token: v.token })).data,
     domains: (await call<{ data: Domain[] }>('GET', 'domains', { token: v.token })).data,
+    package: await call<{ data: Entitlement }>('GET', 'organization/entitlements', { token: v.token }).then((r) => r.data, () => null),
   }));
 
   return (
@@ -36,6 +37,8 @@ export default async function DeploymentPage() {
               <dt>Active domains</dt><dd>{loaded.data.deployment.domains}</dd>
             </dl>
           </Card>
+
+          {loaded.data.package && <PackageCard e={loaded.data.package} />}
 
           <Card title="Domains">
             {loaded.data.domains.length === 0 ? <Empty>No domains yet.</Empty> : loaded.data.domains.map((d) => <DomainRow key={d.id} d={d} manage={manage} />)}
@@ -106,5 +109,23 @@ function Act({ id, action, text, danger, confirm }: { id: string; action: string
     <ActionForm action={domainAction} submit={text} danger={danger} confirm={confirm} inline>
       <input type="hidden" name="id" value={id} /><input type="hidden" name="action" value={action} />
     </ActionForm>
+  );
+}
+
+function PackageCard({ e }: { e: Entitlement }) {
+  const v = e.values;
+  return (
+    <Card title="Your package" actions={e.status ? <Badge status={e.status} /> : undefined}>
+      <dl className="kv">
+        <dt>Package</dt><dd>{e.plan ? label(e.plan === 'starter' ? 'standard' : e.plan) : 'none: the most restricted allowances apply'}</dd>
+        <dt>Custom domains</dt><dd>{e.usage.domains} of {v.max_domains ?? 'unlimited'}</dd>
+        <dt>Deployment models</dt><dd>{v.deployment_models.map(label).join(', ')}</dd>
+        <dt>Webhook delivery</dt><dd>{v.webhooks ? 'included' : 'not included'}</dd>
+        <dt>Client certificates and signed assertions</dt><dd>{v.advanced_auth ? 'included' : 'not included'}</dd>
+        <dt>Branding</dt><dd>{v.branding === 'full' ? 'name, logo and colours' : 'name and logo'}</dd>
+      </dl>
+      {e.overridden.length > 0 && <p className="empty">Agreed for this hospital beyond the package: {e.overridden.map(label).join(', ')}.</p>}
+      <p className="empty">Packages are changed by the platform operator.</p>
+    </Card>
   );
 }

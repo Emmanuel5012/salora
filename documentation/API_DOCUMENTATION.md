@@ -276,3 +276,13 @@ Module `sync` (Professional plan and above). Full description in OFFLINE_SYNCHRO
 | `GET /sync/snapshot`, `GET /sync/changes?cursor=` | device (`sync` ability); feed item types: `patient`, `encounter`, `appointment`, `queue_entry`, `queue` (queues of the device's facilities; in the snapshot they come with the first page only), `vital_sign` | `409 full_resync_required`, `403 no_facilities`, `403 device_revoked` (wipe). |
 | `POST /sync/mutations` | device | `device_time` plus up to 50 `{client_mutation_id (uuid), type, payload}`; types `vital.record`, `patient.register`, `appointment.check_in`. Per-mutation `applied` / `duplicate` / `conflict` / `rejected`. `409 clock_skew`. |
 | `GET /sync/my-conflicts` | device | |
+
+## Packages and entitlements (delivery phase 7)
+
+| Method and path | Who | What |
+|---|---|---|
+| `GET /organization/entitlements` | `subscriptions.view` | The package, each allowance (`max_domains` null = unlimited, `deployment_models`, `webhooks`, `advanced_auth`, `branding`), which keys are overridden, and usage (`domains`). |
+| `PUT /platform/organizations/{id}/entitlements` | `platform.subscriptions.manage` | Body `{overrides: {...}, reason}`. Replaces the organization's overrides; `{}` clears them. Unknown keys and wrong types are 422. Audited. |
+| `GET /platform/plans` | `platform.organizations.view` | Plans now include `entitlements`. |
+
+Refusals: `package_limit` (403, a count is used up) and `not_in_package` (403 on the main API, 422 when assigning a deployment instance; 403 with the integration error envelope on `/integration/v1`-backed actions).

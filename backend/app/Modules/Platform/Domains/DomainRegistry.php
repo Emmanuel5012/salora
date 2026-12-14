@@ -57,6 +57,7 @@ class DomainRegistry
                 if ($existing && $existing->status !== 'removed') {
                     throw new DomainException('already_registered', 'That hostname is already registered for your organization.', 409);
                 }
+                app(\App\Modules\Platform\Services\Entitlements::class)->requireRoom($org, 'max_domains', $count, 'custom domains');
                 if ($count >= (int) config('salora.domains.max_per_organization', 10)) {
                     throw new DomainException('domain_limit', 'This organization has reached its limit of domains.', 422);
                 }

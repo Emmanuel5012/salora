@@ -31,7 +31,7 @@ class AppServiceProvider extends ServiceProvider
         }
 
         if ($this->app->runningInConsole()) {
-            $this->commands([VerifyAuditChains::class, CreatePlatformAdmin::class, ImportDiagnoses::class, \App\Modules\Marketplace\Console\MaintainBookingRequests::class, \App\Modules\Marketplace\Console\RefreshMedicineAvailability::class, \App\Console\Commands\Preflight::class, \App\Console\Commands\SeedDemo::class, \App\Modules\Sync\Console\PruneChanges::class, \App\Modules\Platform\Console\DomainUpkeep::class, \App\Modules\Integration\Console\IntegrationUpkeep::class, \App\Modules\Integration\Console\ConnectorRun::class, \App\Modules\Integration\Console\ConnectorPublish::class, \App\Modules\Integration\Console\ConnectorDecide::class]);
+            $this->commands([VerifyAuditChains::class, CreatePlatformAdmin::class, ImportDiagnoses::class, \App\Modules\Marketplace\Console\MaintainBookingRequests::class, \App\Modules\Marketplace\Console\RefreshMedicineAvailability::class, \App\Console\Commands\Preflight::class, \App\Console\Commands\SeedDemo::class, \App\Modules\Sync\Console\PruneChanges::class, \App\Modules\Platform\Console\DomainUpkeep::class, \App\Modules\Platform\Console\TenantExport::class, \App\Modules\Platform\Console\TenantImport::class, \App\Modules\Integration\Console\IntegrationUpkeep::class, \App\Modules\Integration\Console\ConnectorRun::class, \App\Modules\Integration\Console\ConnectorPublish::class, \App\Modules\Integration\Console\ConnectorDecide::class]);
         }
 
         RateLimiter::for('auth', fn (Request $request) => [

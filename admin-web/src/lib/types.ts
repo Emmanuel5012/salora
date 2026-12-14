@@ -80,6 +80,16 @@ export interface Domain {
   dns_instructions?: unknown;
 }
 
+export interface Entitlement {
+  plan: string | null;
+  status: string | null;
+  values: { max_domains: number | null; deployment_models: string[]; webhooks: boolean; advanced_auth: boolean; branding: string };
+  overridden: string[];
+  usage: { domains: number };
+}
+
+export interface Plan { code: string; name: string; included_modules: string[]; entitlements: Entitlement['values'] | null }
+
 export interface Deployment {
   model: string;
   roles: string[];

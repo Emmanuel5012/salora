@@ -107,6 +107,7 @@ Route::prefix('v1')->group(function () {
                 Route::post('organizations/{id}/subscription', [PlatformOrganizationController::class, 'subscribe'])->middleware('platform:platform.subscriptions.manage');
                 Route::put('organizations/{id}/modules/{code}', [PlatformOrganizationController::class, 'toggleModule'])->middleware('platform:platform.modules.manage');
                 Route::post('organizations/{id}/access-requests', [PlatformOrganizationController::class, 'requestAccess'])->middleware('platform:platform.access_grants.request');
+                Route::put('organizations/{id}/entitlements', [PlatformOrganizationController::class, 'overrideEntitlements'])->middleware('platform:platform.subscriptions.manage');
                 Route::get('plans', [PlatformOrganizationController::class, 'plans'])->middleware('platform:platform.organizations.view');
                 Route::get('marketplace/profiles', [PlatformMarketplaceController::class, 'index'])->middleware('platform:platform.marketplace.manage');
                 Route::post('marketplace/profiles/{id}/review', [PlatformMarketplaceController::class, 'review'])->middleware('platform:platform.marketplace.manage');
@@ -132,6 +133,7 @@ Route::prefix('v1')->group(function () {
                 Route::get('organization', [OrganizationController::class, 'show']);
                 Route::patch('organization', [OrganizationController::class, 'update']);
                 Route::get('organization/subscription', [OrganizationController::class, 'subscription']);
+                Route::get('organization/entitlements', [OrganizationController::class, 'entitlements']);
                 Route::get('organization/branding', [BrandingController::class, 'show']);
                 Route::put('organization/branding', [BrandingController::class, 'update']);
 

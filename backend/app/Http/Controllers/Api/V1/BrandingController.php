@@ -31,6 +31,9 @@ class BrandingController extends Controller
             'logo_url' => ['nullable', 'string', 'max:500', 'url:https'],
         ]);
         $org = $this->tenant->requireId();
+        if (isset($data['primary_color']) && app(\App\Modules\Platform\Services\Entitlements::class)->value($org, 'branding') !== 'full') {
+            throw new \App\Modules\Platform\Domains\DomainException('not_in_package', 'Brand colours are not part of this organization\'s package. The name and logo are.', 403);
+        }
         $value = json_encode(array_filter($data, fn ($v) => $v !== null && $v !== ''));
         $existing = DB::table('organization_settings')->where('organization_id', $org)->where('key', 'branding')->first();
         if ($existing) {

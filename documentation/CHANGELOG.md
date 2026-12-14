@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Packages, entitlements, tenant export (delivery phase 7)
+- Plans now carry `entitlements`; a subscription can carry per-contract overrides. New `Entitlements` service (fail closed). Enforced: custom domain count, deployment model on assignment, webhook registration, mTLS and public-key (signed assertion) authentication, brand colours. Refusals use `package_limit` / `not_in_package`.
+- New plan `marketplace` (Marketplace listing: core modules plus `marketplace`); `starter` is displayed as "Standard". **Existing databases must re-run the seeder** to get the plan names, the new plan and the entitlement values; until then every organization is treated as the most restricted package (webhooks, mTLS and extra domains refused).
+- API: `GET /organization/entitlements` (package and usage), `PUT /platform/organizations/{id}/entitlements` (overrides, reason required, audited; `platform.subscriptions.manage`).
+- `php artisan tenant:export <organization> <dir>` and `tenant:import <dir> [--plan] [--dry-run] [--allow-different-key]`: per-table JSON lines, accounts without passwords, attachments, manifest with checksums; import verifies before and after loading, refuses a different APP_KEY, release, existing organization or accounts, and never merges. `documentation/MIGRATION_RUNBOOK.md`.
+- Admin portal: package card on the hospital deployment page; platform Packages page with per-hospital overrides.
+- **Not done:** a real model-to-model migration, MySQL round trip, prices and billing, enforcement of user/facility limits, encrypted export.
+
 ### Administration portal (delivery phase 6)
 - New Next.js app `admin-web` (port 3100): sign-in with the second step, then screens by what the account may do. The API token is kept in an httpOnly, SameSite=Strict cookie (Secure in production); every API call is made from the portal's server, never from the browser. One-time secrets (client secret, webhook signing secret) are shown once in the result of the action and never stored by the portal.
 - Hospital: connection health (status, heartbeat age, queue, conflicts), recent events (metadata only, never payloads), credential rotate/retire, webhook register/rotate, conflict resolution, deployment details, domains (add, DNS instructions, check, make primary, suspend, reinstate, remove).

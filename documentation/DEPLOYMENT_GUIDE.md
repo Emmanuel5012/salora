@@ -79,6 +79,10 @@ Not yet deployed anywhere. To deploy: Node 20+, `npm ci && npm run build && npm 
 
 The website stores nothing. Requests it makes to the API carry the phone number only in a POST body. Do not log request bodies at the proxy. Keep `MAIL_*` unrelated: the website sends no email.
 
+## 9b. After upgrading to the packages release
+
+Re-run `php artisan db:seed --force` (it is idempotent) so plans get their names and entitlements. Organizations created before this release keep their subscriptions and are then covered by the shipped package values; until the seeder has run they are treated as the most restricted package.
+
 ## 10. The administration portal (`admin-web`)
 
 Node 20+, `npm ci && npm run build && npm start` (port 3100) behind a reverse proxy with HTTPS. Never expose it on plain http: the sign-in cookie is marked Secure in production.

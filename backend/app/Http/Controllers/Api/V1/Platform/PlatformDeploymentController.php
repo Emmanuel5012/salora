@@ -68,6 +68,9 @@ class PlatformDeploymentController extends Controller
         $org = Organization::query()->findOrFail($organizationId);
         if ($instanceId !== null) {
             $instance = DeploymentInstance::query()->findOrFail($instanceId);
+            if (! app(\App\Modules\Platform\Services\Entitlements::class)->allowsModel($org, $instance->model)) {
+                throw new DomainException('not_in_package', 'This organization\'s package does not include that deployment model.', 422);
+            }
             $others = Organization::query()->where('deployment_instance_id', $instance->id)->where('id', '<>', $org->id)->count();
             if ($instance->model !== 'shared_saas' && $others > 0) {
                 throw new DomainException('instance_single_tenant', 'A dedicated or hospital-owned deployment serves one organization only.', 422);

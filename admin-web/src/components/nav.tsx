@@ -21,6 +21,7 @@ export function navFor(v: Pick<Viewer, 'me' | 'membership'>): { heading: string;
         { href: '/platform/profiles', text: 'Provider profiles' },
         { href: '/platform/domains', text: 'Domains' },
         { href: '/platform/deployments', text: 'Deployments' },
+        { href: '/platform/packages', text: 'Packages' },
       ],
     });
   }
