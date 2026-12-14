@@ -73,7 +73,16 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '3.22.3', channel: stable, cache: true }
       - run: flutter pub get
-      - run: flutter build apk --debug     # verifies the Android project compiles; a release build needs signing and the production API address
+      # Debug build (not signed for release). The API address comes from the repository variable SALORA_API (Settings > Variables > Actions);
+      # unset, the app falls back to the emulator address 10.0.2.2.
+      - run: flutter build apk --debug ${SALORA_API:+--dart-define=SALORA_API=$SALORA_API}
+        env:
+          SALORA_API: ${{ vars.SALORA_API }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: staff-app-debug-apk
+          path: frontend/apps/staff_app/build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 14
 
   web:
     strategy:
