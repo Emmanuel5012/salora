@@ -1,6 +1,6 @@
 # Deployment Guide
 
-Status: **written from the code and the development environment; a production deployment has not been performed or load-tested.** Treat this as a checklist to execute and verify, not as a record of a working production system. A backend `Dockerfile` and `railway.json` exist for staging (see `RAILWAY_STAGING.md`; not yet built or run); the development services are in `infrastructure/docker-compose.dev.yml`.
+Status: **written from the code and the development environment; a production deployment has not been performed or load-tested.** Treat this as a checklist to execute and verify, not as a record of a working production system. A backend `Dockerfile` exists for staging on Azure (see `AZURE_STAGING.md`; the image is built in CI, not yet run on a host); the development services are in `infrastructure/docker-compose.dev.yml`.
 
 ## 1. Requirements
 

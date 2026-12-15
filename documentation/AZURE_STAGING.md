@@ -1,0 +1,86 @@
+# Staging on Azure
+
+Status: **written, not yet executed.** The container image is built by CI but has not been run on a host, so the first start is its first test. Portal menu names may differ slightly from those below. Staging only; production needs its own review.
+
+Layout: GitHub Actions builds the backend image and publishes it to GitHub Container Registry (`ghcr.io/<owner>/salora-backend:staging`, on every push to the `staging` branch). Azure App Service (Linux, container) runs it. Azure Database for MySQL Flexible Server holds the data. No secrets are in the image or the repository; they are App Service settings.
+
+## 1. Resource group
+Portal > Resource groups > Create: `salora-staging`, a region close to Nigeria that your subscription allows (try South Africa North, then West Europe or UK South). Keep **everything below in the same region**. If a service refuses the region, pick another and repeat.
+
+## 2. MySQL server
+Create **Azure Database for MySQL Flexible Server**:
+- Name e.g. `salora-staging-db`, MySQL **8.0**, workload **Development**, compute **Burstable B1ms**, smallest storage, backups on defaults.
+- Set an admin username and a strong password. Save the password in your password manager (not in chat, not in git).
+- Networking: **Public access**, tick **Allow public access from any Azure service**. (Staging only; do not add `0.0.0.0/0`.)
+After it is created, open **Server parameters** and set:
+- `log_bin_trust_function_creators` = **ON** (the migrations create triggers)
+- `require_secure_transport` = **OFF** (simplest for staging; the app connects without a CA file)
+Save, and let it restart if asked. Then **Databases > Add**: `salora`.
+
+## 3. Generate the application key (on your PC)
+```powershell
+cd "D:\Desktop Items\Documents (D)\Salora\backend"; php artisan key:generate --show
+```
+Copy the value (starts `base64:`) into your password manager. **Losing it loses all encrypted data.**
+
+## 4. Get the first image published
+The image is published when CI runs on `staging`. Check GitHub > Actions > latest `ci` run on `staging` > job `backend-image` is green. Then GitHub > your profile > **Packages** > `salora-backend` > Package settings > **Change visibility > Public** (the image holds no secrets; this lets Azure pull it without a token). Do this once.
+
+## 5. Web App
+Create **Web App**:
+- Publish **Container**, OS **Linux**, same region and resource group. Name e.g. `salora-staging-api` (becomes `https://salora-staging-api.azurewebsites.net`).
+- Pricing plan: the cheapest paid Linux plan that your credit allows (B1). The Free tier cannot run containers.
+- Container tab: image source **Other container registries**, access **Public**, registry server `https://ghcr.io`, image `<github-owner-lowercase>/salora-backend`, tag `staging`.
+Create it.
+
+## 6. Application settings
+Web App > **Settings > Environment variables > App settings**. Add (values in angle brackets are yours):
+
+| Name | Value |
+|---|---|
+| `WEBSITES_PORT` | `8080` |
+| `APP_ENV` | `production` |
+| `APP_DEBUG` | `false` |
+| `APP_KEY` | the value from step 3 |
+| `APP_URL` | `https://<your-app-name>.azurewebsites.net` |
+| `DB_CONNECTION` | `mysql` |
+| `DB_HOST` | `<server-name>.mysql.database.azure.com` |
+| `DB_PORT` | `3306` |
+| `DB_DATABASE` | `salora` |
+| `DB_USERNAME` | the admin username |
+| `DB_PASSWORD` | the admin password |
+| `CACHE_STORE`, `SESSION_DRIVER`, `QUEUE_CONNECTION` | `database` |
+| `TRUSTED_PROXIES` | `*` |
+| `LOG_CHANNEL` | `stderr` |
+| `MAIL_MAILER` | `log` (nothing is delivered until a provider is chosen) |
+
+Apply, then **Settings > Configuration > Health check**: path `/api/v1/health`. Also turn **Always on** ON.
+
+## 7. First start
+Overview > **Restart**. Watch **Monitoring > Log stream**. The container migrates, seeds reference data, then serves. The first start takes a few minutes. Open `https://<your-app-name>.azurewebsites.net/api/v1/health`: it should answer OK. If the log shows an error, copy the exact message (without secrets) to me.
+
+## 8. Operator account
+Web App > **Development Tools > SSH** (or Console), then:
+```
+cd /var/www/html
+php artisan salora:preflight --strict
+php artisan salora:create-platform-admin you@example.com "Your Name"
+```
+The last command prompts for a password; do not script it.
+
+## 9. Phone app
+1. GitHub repo > Settings > Secrets and variables > Actions > **Variables** > New: `SALORA_API` = `https://<your-app-name>.azurewebsites.net/api/v1`.
+2. Re-run the latest `ci` workflow (or push a commit). Job `staff-app-android-build` attaches `staff-app-debug-apk`.
+3. On the phone: open the run in the browser, download the artifact (a zip; unzip it), open `app-debug.apk`, allow installs from that source. Debug build, for testing only; artifacts expire after 14 days.
+
+## Updating staging
+Push to the `staging` branch; CI publishes a new image. Then Web App > Restart (or enable **Deployment Center > Continuous deployment** so Azure pulls the new image itself).
+
+## Cost control
+Stop the Web App and the MySQL server when idle (both have a Stop button); delete the resource group `salora-staging` when you are finished. Watch **Cost Management** for your remaining credit.
+
+## Known limits
+- Uploaded files live on the container disk and are lost on restart or redeploy; nothing you need should be stored yet.
+- One instance only (the scheduler runs inside the container); do not scale out.
+- TLS to MySQL is off and the database is reachable from any Azure service: acceptable for staging with no real patient data, not for production.
+- No SMS/email delivery, push notifications, backups or restore drill are set up by this.

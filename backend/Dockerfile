@@ -1,5 +1,5 @@
-# Backend image for staging/production hosts such as Railway (set the service root directory to `backend`).
-# Apache + mod_php; listens on $PORT (Railway sets it). No secrets are baked in: configuration comes from environment variables.
+# Backend image for staging/production container hosts such as Azure App Service (build context: `backend`).
+# Apache + mod_php; listens on $PORT (the host sets it, e.g. WEBSITES_PORT on Azure). No secrets are baked in: configuration comes from environment variables.
 FROM composer:2 AS vendor
 WORKDIR /app
 COPY composer.json composer.lock ./
