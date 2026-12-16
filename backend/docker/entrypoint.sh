@@ -4,8 +4,13 @@ set -e
 # Azure App Service routes to WEBSITES_PORT; other hosts set PORT. Prefer WEBSITES_PORT, then PORT, then 8080.
 PORT="${WEBSITES_PORT:-${PORT:-8080}}"
 echo "salora: web server will listen on port ${PORT}"
-sed -ri "s/^Listen .*/Listen ${PORT}/" /etc/apache2/ports.conf
-sed -ri "s/<VirtualHost \*:[0-9]+>/<VirtualHost *:${PORT}>/" /etc/apache2/sites-available/000-default.conf
+# Listen on the chosen port and also on 80, because Azure App Service can probe port 80 while WEBSITES_PORT is being applied.
+if [ "${PORT}" = "80" ]; then PORTS="80"; else PORTS="${PORT} 80"; fi
+: > /etc/apache2/ports.conf
+VHOST_PORTS=""
+for p in $PORTS; do echo "Listen $p" >> /etc/apache2/ports.conf; VHOST_PORTS="$VHOST_PORTS *:$p"; done
+sed -ri "s/<VirtualHost [^>]*>/<VirtualHost$VHOST_PORTS>/" /etc/apache2/sites-available/000-default.conf
+echo "salora: apache ports: $PORTS"
 
 cd /var/www/html
 if [ -z "${APP_KEY}" ]; then echo "APP_KEY is not set; refusing to start." >&2; exit 1; fi
