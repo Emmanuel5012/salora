@@ -21,5 +21,5 @@ Last updated after commit "Print documents, patient rescheduling, package limits
 - After pulling these changes on an existing database: `php artisan migrate`, then re-run the seeder (see `documentation/DEPLOYMENT_GUIDE.md` §9e).
 
 ## Next recommended tasks
-1. Try the staff app on the Android emulator (biometric prompt, new screens).
+1. Install the CI-built debug APK on a phone (`SALORA_API` points at staging) and try login, biometric unlock and the records screens.
 2. Choose and wire an SMS/email provider; test delivery on staging.
