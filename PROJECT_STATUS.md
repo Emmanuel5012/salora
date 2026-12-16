@@ -17,7 +17,7 @@ Last updated after commit "Print documents, patient rescheduling, package limits
 
 ## Environment and deployment
 - Git: remote `origin` = github.com/Emmanuel5012/salora with branches `main`, `develop`, `staging` (all at the same commit when set up). The earlier demo build that was in that repo was replaced; its history is kept locally as `backup/old-remote-main`. CI workflow: `.github/workflows/ci.yml`; all jobs green on GitHub at commit `0fb4638` (backend on SQLite and MySQL 8, staff app tests, Android debug build, admin-web and marketplace-web). Two pharmacy tests that rewrite DB triggers are skipped on MySQL (DDL inside a test transaction); SQLite covers them. `develop` and `staging` lag `main` until merged.
-- Deployment status: none. Staging and production are not set up from this machine.
+- Deployment status: **staging is running on Azure** (App Service container + MySQL Flexible Server, South Africa North; steps in `documentation/AZURE_STAGING.md`). `/api/v1/health` answered OK and `salora:preflight --strict` passed with 0 failures (warnings: mail goes to the log, no CORS origins, TRUSTED_PROXIES not visible from the SSH session). A platform admin exists. Staging only: database TLS is off, uploads are lost on restart, one instance. Production is not set up.
 - After pulling these changes on an existing database: `php artisan migrate`, then re-run the seeder (see `documentation/DEPLOYMENT_GUIDE.md` §9e).
 
 ## Next recommended tasks
