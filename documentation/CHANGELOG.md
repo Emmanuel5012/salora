@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Demo expiry and organization suspension
+- `organizations.demo_expires_at`; `salora:seed-demo` sets it 72 hours ahead (`DEMO_LIFETIME_HOURS`). Hourly `platform:expire-demos` suspends expired demos (data kept). `POST /platform/organizations/{id}/demo/extend` renews a demo.
+- **Admin portal:** new Organizations page with Suspend, Reactivate and Extend 72 hours.
+- **Security:** Symfony components updated to 7.4.27 (`composer audit --no-dev` clean).
+
 ### Documents, rescheduling, packages, integration, admin portal and staff app
 - **Print layouts** for receipts, prescription slips, referral letters, claim forms and lab reports as safe HTML (`?format=html`); no PDF library.
 - **Self-service rescheduling** of public booking requests; SMS to the requester on staff decisions and to patients on appointment moves (queued; delivery needs a provider).

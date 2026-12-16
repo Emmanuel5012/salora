@@ -127,3 +127,6 @@ export interface ProviderProfile {
   review_note: string | null;
   published_at: string | null;
 }
+
+/** A hospital or provider on the platform. demo_expires_at is set only for a demo organization. */
+export interface PlatformOrganization { id: string; name: string; type: string; status: string; verified_at: string | null; demo_expires_at: string | null }

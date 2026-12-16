@@ -63,6 +63,9 @@ class SeedDemo extends Command
         }
         $org = $provisioner->provision(['name' => 'DEMO Salora Teaching Hospital', 'owner_user_id' => $users['Organization Owner']->id, 'plan_code' => 'enterprise']);
 
+        $org->demo_expires_at = now()->addHours((int) config('salora.demo.lifetime_hours', 72));
+        $org->save();
+
         $tenant->runAs($org->id, function () use ($org, $users, $patients) {
             $facility = Facility::query()->create(['name' => 'DEMO Main Hospital', 'code' => 'DEMO1']);
             foreach (array_slice(self::ROLES, 1) as $role) {

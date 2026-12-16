@@ -335,6 +335,7 @@ Module `sync` (Professional plan and above). Full description in OFFLINE_SYNCHRO
 | Method and path | Who | What |
 |---|---|---|
 | `GET /organization/entitlements` | `subscriptions.view` | The package, each allowance (`max_domains` null = unlimited, `deployment_models`, `webhooks`, `advanced_auth`, `branding`), which keys are overridden, and usage (`domains`). |
+| `POST /platform/organizations/{id}/demo/extend` | `platform.organizations.manage` | Gives a demo organization (one with `demo_expires_at`) a fresh `salora.demo.lifetime_hours` (default 72) and reactivates it if it was suspended. 422 `not_a_demo` for any other organization. `PATCH /platform/organizations/{id}/status` to `verified` on an expired demo is 422 `demo_expired`. Audited. |
 | `PUT /platform/organizations/{id}/entitlements` | `platform.subscriptions.manage` | Body `{overrides: {...}, reason}`. Replaces the organization's overrides; `{}` clears them. Unknown keys and wrong types are 422. Audited. |
 | `GET /platform/plans` | `platform.organizations.view` | Plans now include `entitlements`. |
 

@@ -73,6 +73,16 @@ The last command prompts for a password; do not script it. Afterwards run `chown
 2. Re-run the latest `ci` workflow (or push a commit). Job `staff-app-android-build` attaches `staff-app-debug-apk`.
 3. On the phone: open the run in the browser, download the artifact (a zip; unzip it), open `app-debug.apk`, allow installs from that source. Debug build, for testing only; artifacts expire after 14 days.
 
+## Demo organization
+In the SSH console: `php artisan salora:seed-demo --allow-production` (once; it prints one generated password, shown once). The demo is suspended automatically 72 hours later by the hourly scheduler (it runs inside the container); data is kept. A platform operator extends it from the admin portal (Organizations > Extend 72 hours), or reactivates or suspends any organization there.
+
+## Admin portal (`admin-web`) against staging
+The portal is not hosted yet. Run it on your PC, pointed at the staging API (its server makes the API calls, so no CORS setup is needed):
+```powershell
+cd "D:\Desktop Items\Documents (D)\Salora\admin-web"; $env:API_BASE_URL="https://<your-app>.azurewebsites.net/api/v1"; npm run dev
+```
+Then open http://localhost:3100 and sign in with the platform admin created in step 8.
+
 ## Updating staging
 Push to the `staging` branch; CI publishes a new image. Then Web App > Restart (or enable **Deployment Center > Continuous deployment** so Azure pulls the new image itself).
 

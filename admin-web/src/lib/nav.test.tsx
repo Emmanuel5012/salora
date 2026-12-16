@@ -17,7 +17,7 @@ describe('navigation', () => {
     expect(navFor({ me: me(), membership: null })).toEqual([]);
     const g = navFor({ me: me({ is_platform_staff: true }), membership: null });
     expect(g.map((x) => x.heading)).toEqual(['Platform']);
-    expect(g[0]!.items).toHaveLength(5);
+    expect(g[0]!.items).toHaveLength(6);
   });
   it('sends people to the right first screen', () => {
     expect(homePath(me({ is_platform_staff: true }))).toBe('/platform/connections');

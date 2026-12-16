@@ -18,8 +18,8 @@ export const label = (s: string) => s.replace(/_/g, ' ').replace(/^./, (c) => c.
 
 export type Tone = 'good' | 'warn' | 'bad' | 'neutral';
 const TONES: Record<string, Tone> = {
-  active: 'good', published: 'good', valid: 'good', acknowledged: 'good', resolved: 'good', approved: 'good',
+  active: 'good', verified: 'good', published: 'good', valid: 'good', acknowledged: 'good', resolved: 'good', approved: 'good',
   pending: 'warn', pending_review: 'warn', pending_verification: 'warn', ownership_verified: 'warn', certificate_pending: 'warn', degraded: 'warn', expiring: 'warn', delivered: 'warn', open: 'warn', unknown: 'warn',
-  offline: 'bad', suspended: 'bad', revoked: 'bad', failed: 'bad', dead: 'bad', expired: 'bad', rejected: 'bad', mismatch: 'bad', untrusted: 'bad', unreachable: 'bad',
+  offline: 'bad', closed: 'bad', suspended: 'bad', revoked: 'bad', failed: 'bad', dead: 'bad', expired: 'bad', rejected: 'bad', mismatch: 'bad', untrusted: 'bad', unreachable: 'bad',
 };
 export const tone = (status: string): Tone => TONES[status] ?? 'neutral';

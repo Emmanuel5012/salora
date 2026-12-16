@@ -231,6 +231,9 @@ return [
     ],
 
     // Public marketplace. Nigeria only: states are Nigeria's 36 plus the FCT, phones are Nigerian mobile numbers, currency is NGN.
+    // A demo organization (salora:seed-demo) is suspended this many hours after it is created or extended.
+    'demo' => ['lifetime_hours' => (int) env('DEMO_LIFETIME_HOURS', 72)],
+
     'marketplace' => [
         'states' => ['Abia', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bayelsa', 'Benue', 'Borno', 'Cross River', 'Delta', 'Ebonyi', 'Edo', 'Ekiti', 'Enugu', 'FCT', 'Gombe', 'Imo', 'Jigawa', 'Kaduna', 'Kano', 'Katsina', 'Kebbi', 'Kogi', 'Kwara', 'Lagos', 'Nasarawa', 'Niger', 'Ogun', 'Ondo', 'Osun', 'Oyo', 'Plateau', 'Rivers', 'Sokoto', 'Taraba', 'Yobe', 'Zamfara'],
         'facility_types' => ['hospital', 'clinic', 'pharmacy', 'laboratory', 'diagnostic', 'dental', 'other'],

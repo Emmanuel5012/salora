@@ -249,6 +249,21 @@ export async function invoiceAction(_p: ActionResult | null, form: FormData): Pr
   });
 }
 
+/** Suspends or reactivates any organization, or gives a demo organization a fresh period (which also reactivates it). The API decides what is allowed; its wording is shown. */
+export async function organizationAction(_p: ActionResult | null, form: FormData): Promise<ActionResult> {
+  return run(['/platform/organizations'], async (token) => {
+    const id = segment(form.get('id'));
+    const action = text(form, 'action');
+    if (action === 'extend') {
+      await call('POST', `platform/organizations/${id}/demo/extend`, { token });
+      return done('Demo extended and active.');
+    }
+    if (action !== 'suspend' && action !== 'reactivate') return { ok: false, message: 'Unknown action.' };
+    await call('PATCH', `platform/organizations/${id}/status`, { token, body: { status: action === 'suspend' ? 'suspended' : 'verified' } });
+    return done(action === 'suspend' ? 'Organization suspended. Its people can no longer sign in to it.' : 'Organization reactivated.');
+  });
+}
+
 export async function platformDomainAction(_p: ActionResult | null, form: FormData): Promise<ActionResult> {
   return run(PLATFORM, async (token) => {
     const action = text(form, 'action');

@@ -119,6 +119,7 @@ Route::prefix('v1')->group(function () {
                 Route::get('organizations/{id}', [PlatformOrganizationController::class, 'show'])->middleware('platform:platform.organizations.view');
                 Route::post('organizations', [PlatformOrganizationController::class, 'store'])->middleware('platform:platform.organizations.manage');
                 Route::patch('organizations/{id}/status', [PlatformOrganizationController::class, 'updateStatus'])->middleware('platform:platform.organizations.manage');
+                Route::post('organizations/{id}/demo/extend', [PlatformOrganizationController::class, 'extendDemo'])->middleware('platform:platform.organizations.manage');
                 Route::post('organizations/{id}/subscription', [PlatformOrganizationController::class, 'subscribe'])->middleware('platform:platform.subscriptions.manage');
                 Route::put('organizations/{id}/modules/{code}', [PlatformOrganizationController::class, 'toggleModule'])->middleware('platform:platform.modules.manage');
                 Route::post('organizations/{id}/access-requests', [PlatformOrganizationController::class, 'requestAccess'])->middleware('platform:platform.access_grants.request');

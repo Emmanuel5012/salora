@@ -18,6 +18,7 @@ export function navFor(v: Pick<Viewer, 'me' | 'membership'>): { heading: string;
     groups.push({
       heading: 'Platform',
       items: [
+        { href: '/platform/organizations', text: 'Organizations' },
         { href: '/platform/connections', text: 'Connections' },
         { href: '/platform/profiles', text: 'Provider profiles' },
         { href: '/platform/domains', text: 'Domains' },

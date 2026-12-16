@@ -161,3 +161,39 @@ describe('booking inbox and organization switcher', () => {
     expect((await actions.decideBooking(null, form({ id: '../x', decision: 'decline' }))).ok).toBe(false);
   });
 });
+
+describe('organizations: suspend, reactivate and extend a demo', () => {
+  const run = async (fields: Record<string, string>, routes: Route[]) => {
+    store.set('salora_admin', 'T1');
+    const calls = api([me, ...routes]);
+    const result = await actions.organizationAction(null, form(fields));
+    return { result, calls: calls.filter((c) => c.method !== 'GET') };
+  };
+
+  it('suspends through the status endpoint and refreshes the list', async () => {
+    const { result, calls } = await run({ id: ID, action: 'suspend' }, [{ method: 'PATCH', path: /platform\/organizations\/[A-Za-z0-9]+\/status$/, body: { data: {} } }]);
+    expect(result.ok).toBe(true);
+    expect(calls[0]).toMatchObject({ method: 'PATCH', url: `/platform/organizations/${ID}/status`, body: { status: 'suspended' } });
+    expect(revalidate).toHaveBeenCalledWith('/platform/organizations');
+  });
+
+  it('reactivates by setting the status to verified', async () => {
+    const { result, calls } = await run({ id: ID, action: 'reactivate' }, [{ method: 'PATCH', path: /status$/, body: { data: {} } }]);
+    expect(result.ok).toBe(true);
+    expect(calls[0]!.body).toEqual({ status: 'verified' });
+  });
+
+  it('extends a demo through its own endpoint', async () => {
+    const { result, calls } = await run({ id: ID, action: 'extend' }, [{ method: 'POST', path: /demo\/extend$/, body: { data: {} } }]);
+    expect(result.ok).toBe(true);
+    expect(calls[0]).toMatchObject({ method: 'POST', url: `/platform/organizations/${ID}/demo/extend` });
+  });
+
+  it('shows the API wording when a reactivation is refused, and rejects odd input', async () => {
+    const refused = await run({ id: ID, action: 'reactivate' }, [{ method: 'PATCH', path: /status$/, status: 422, body: { error: { code: 'demo_expired', message: 'This demo has expired. Extend the demo to reactivate it.' } } }]);
+    expect(refused.result.ok).toBe(false);
+    expect((refused.result as { message: string }).message).toContain('expired');
+    expect((await run({ id: ID, action: 'delete' }, [])).result.ok).toBe(false);
+    expect((await run({ id: '../x', action: 'suspend' }, [])).result.ok).toBe(false);
+  });
+});
