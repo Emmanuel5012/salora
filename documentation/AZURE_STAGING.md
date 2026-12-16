@@ -60,13 +60,13 @@ Apply, then **Settings > Configuration > Health check**: path `/api/v1/health`. 
 Overview > **Restart**. Watch **Monitoring > Log stream**. The container migrates, seeds reference data, then serves. The first start takes a few minutes. Open `https://<your-app-name>.azurewebsites.net/api/v1/health`: it should answer OK. If the log shows an error, copy the exact message (without secrets) to me.
 
 ## 8. Operator account
-Web App > **Development Tools > SSH** (or Console), then:
+Web App > **Development Tools > SSH** > **Go** (use the one opened from the *app*, not the `scm.../webssh/host` page, which is Azure's own machine). The container image runs an SSH server for this on port 2222; Azure signs in for you. Then:
 ```
 cd /var/www/html
 php artisan salora:preflight --strict
 php artisan salora:create-platform-admin you@example.com "Your Name"
 ```
-The last command prompts for a password; do not script it.
+The last command prompts for a password; do not script it. Afterwards run `chown -R www-data:www-data storage bootstrap/cache` so files created by root are still writable by the web server.
 
 ## 9. Phone app
 1. GitHub repo > Settings > Secrets and variables > Actions > **Variables** > New: `SALORA_API` = `https://<your-app-name>.azurewebsites.net/api/v1`.

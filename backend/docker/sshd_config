@@ -1,0 +1,13 @@
+# Azure App Service SSH into a custom container: Azure connects to port 2222 through its own authenticated tunnel
+# (the port is not published to the internet). Settings follow Microsoft's documented requirements for this feature.
+Port 2222
+ListenAddress 0.0.0.0
+LoginGraceTime 180
+X11Forwarding no
+Ciphers aes128-ctr,aes192-ctr,aes256-ctr,aes128-cbc,aes256-cbc
+MACs hmac-sha2-256,hmac-sha2-512,hmac-sha1
+StrictModes yes
+PasswordAuthentication yes
+PermitEmptyPasswords no
+PermitRootLogin yes
+Subsystem sftp internal-sftp

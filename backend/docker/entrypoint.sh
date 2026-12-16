@@ -20,6 +20,7 @@ php artisan config:cache
 php artisan route:cache
 
 ( while true; do php artisan schedule:run >> /dev/null 2>&1; sleep 60; done ) &
+/usr/sbin/sshd
 export P="${PORT}"
 # Self-check after start-up: logs the HTTP status the app gives on its own port, to tell a port problem from an application problem.
 ( sleep 15; php -r '$c=stream_context_create(["http"=>["timeout"=>20,"ignore_errors"=>true]]); $r=@file_get_contents("http://127.0.0.1:".getenv("P")."/api/v1/health",false,$c); echo "salora self-check: ".($http_response_header[0] ?? "no response")." ".substr((string)$r,0,200).PHP_EOL;' ) &
