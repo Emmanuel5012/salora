@@ -1,9 +1,11 @@
 #!/bin/sh
 # Start-up for the backend container. Migrations run on every start (idempotent). The scheduler runs in the same container.
 set -e
-PORT="${PORT:-8080}"
-sed -ri "s/Listen 80/Listen ${PORT}/" /etc/apache2/ports.conf
-sed -ri "s/<VirtualHost \*:80>/<VirtualHost *:${PORT}>/" /etc/apache2/sites-available/000-default.conf
+# Azure App Service routes to WEBSITES_PORT; other hosts set PORT. Prefer WEBSITES_PORT, then PORT, then 8080.
+PORT="${WEBSITES_PORT:-${PORT:-8080}}"
+echo "salora: web server will listen on port ${PORT}"
+sed -ri "s/^Listen .*/Listen ${PORT}/" /etc/apache2/ports.conf
+sed -ri "s/<VirtualHost \*:[0-9]+>/<VirtualHost *:${PORT}>/" /etc/apache2/sites-available/000-default.conf
 
 cd /var/www/html
 if [ -z "${APP_KEY}" ]; then echo "APP_KEY is not set; refusing to start." >&2; exit 1; fi
@@ -13,4 +15,7 @@ php artisan config:cache
 php artisan route:cache
 
 ( while true; do php artisan schedule:run >> /dev/null 2>&1; sleep 60; done ) &
+export P="${PORT}"
+# Self-check after start-up: logs the HTTP status the app gives on its own port, to tell a port problem from an application problem.
+( sleep 15; php -r '$c=stream_context_create(["http"=>["timeout"=>20,"ignore_errors"=>true]]); $r=@file_get_contents("http://127.0.0.1:".getenv("P")."/api/v1/health",false,$c); echo "salora self-check: ".($http_response_header[0] ?? "no response")." ".substr((string)$r,0,200).PHP_EOL;' ) &
 exec apache2-foreground
