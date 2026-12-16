@@ -16,6 +16,7 @@ const csp = [
 ].join('; ');
 
 const config: NextConfig = {
+  output: 'standalone',     // a self-contained server for container images
   poweredByHeader: false,
   reactStrictMode: true,
   async headers() {

@@ -83,6 +83,27 @@ cd "D:\Desktop Items\Documents (D)\Salora\admin-web"; $env:API_BASE_URL="https:/
 ```
 Then open http://localhost:3100 and sign in with the platform admin created in step 8.
 
+## The two websites (admin portal and public marketplace)
+CI builds one image for each site and publishes them to GitHub Container Registry on every push to `staging`: `ghcr.io/<owner>/salora-admin-web:staging` and `ghcr.io/<owner>/salora-marketplace-web:staging`. Both call the API from their own server, so the API needs no CORS setting for them.
+
+For **each** site (admin: name e.g. `salora-staging-admin`; marketplace: e.g. `salora-staging-site`):
+1. GitHub > your profile > Packages > the package (`salora-admin-web`, `salora-marketplace-web`) > Package settings > **Change visibility > Public** (once; the images hold no secrets).
+2. Azure > Create **Web App**: Publish **Container**, Linux, same resource group and region, and **reuse the existing App Service plan** (no extra cost). Container tab: **Other container registries**, Public, server `https://ghcr.io`, image `<github-owner-lowercase>/salora-admin-web` (or `salora-marketplace-web`), tag `staging`.
+3. **Environment variables > App settings**:
+
+| Name | Admin portal | Marketplace |
+|---|---|---|
+| `WEBSITES_PORT` | `8080` | `8080` |
+| `API_BASE_URL` | `https://<api-app>.azurewebsites.net/api/v1` | same |
+| `SITE_URL` | not used | `https://<this-site>.azurewebsites.net` |
+| `OPERATOR_NAME` | not used | the legal name shown on the privacy page |
+| `OPERATOR_CONTACT_EMAIL` | not used | a contact email for privacy requests |
+| `TRUSTED_PROXY_HOPS` | not used | `1` (Azure's front end is one proxy; lets the API rate-limit per visitor) |
+
+4. Apply, then **Restart app**. Open `https://<admin-app>.azurewebsites.net/login` and `https://<site-app>.azurewebsites.net/`. The admin portal signs in with the platform admin. Sign-in cookies are marked Secure, which works because Azure serves HTTPS; never set `ADMIN_INSECURE_COOKIES` on a hosted portal.
+
+The marketplace shows only listings that have been published; the demo seeds two. The privacy page needs `OPERATOR_NAME` and `OPERATOR_CONTACT_EMAIL` before real visitors use it.
+
 ## Updating staging
 Push to the `staging` branch; CI publishes a new image. Then Web App > Restart (or enable **Deployment Center > Continuous deployment** so Azure pulls the new image itself).
 

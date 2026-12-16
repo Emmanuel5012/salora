@@ -114,6 +114,53 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+  web-image:
+    # Builds each website's container image on every run, starts it and checks one page answers (validates the Dockerfile and the production build).
+    # On a push to staging it also publishes ghcr.io/<owner>/salora-<app>:staging for Azure App Service to pull. No secrets are in the images.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { app: admin-web, check: /login }
+          - { app: marketplace-web, check: /about }
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/salora-${{ matrix.app }}" >> "$GITHUB_ENV"
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.app }}
+          load: true
+          tags: ${{ env.IMAGE }}:staging
+          cache-from: type=gha,scope=${{ matrix.app }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.app }}
+      - name: Start the image and fetch a page
+        run: |
+          docker run -d --name site -p 8080:8080 -e API_BASE_URL=http://127.0.0.1:1/api/v1 "$IMAGE:staging"
+          for i in $(seq 1 30); do
+            if curl -fsS -o /dev/null "http://127.0.0.1:8080${{ matrix.check }}"; then echo "ok after $i tries"; exit 0; fi
+            sleep 2
+          done
+          docker logs site
+          exit 1
+      - uses: docker/login-action@v3
+        if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish
+        if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
+        run: |
+          docker tag "$IMAGE:staging" "$IMAGE:${{ github.sha }}"
+          docker push "$IMAGE:staging"
+          docker push "$IMAGE:${{ github.sha }}"
+
   web:
     strategy:
       fail-fast: false
