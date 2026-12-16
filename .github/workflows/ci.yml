@@ -6,7 +6,9 @@ name: ci
 on:
   push:
     branches: [main, develop, staging]
+    paths-ignore: ['**.md', 'documentation/**']     # documentation-only changes need no test run
   pull_request:
+    paths-ignore: ['**.md', 'documentation/**']
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -25,7 +27,7 @@ jobs:
         with: { php-version: '8.2', extensions: 'mbstring, pdo_sqlite, bcmath, intl, fileinfo, openssl' }
       - run: composer install --no-interaction --prefer-dist --no-progress
       - run: composer audit --no-dev
-      - run: php artisan test
+      - run: php artisan test --parallel     # one process per CPU core (brianium/paratest)
 
   backend-mysql:
     runs-on: ubuntu-latest
@@ -49,7 +51,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with: { php-version: '8.2', extensions: 'mbstring, pdo_mysql, bcmath, intl, fileinfo, openssl' }
       - run: composer install --no-interaction --prefer-dist --no-progress
-      - run: php artisan test
+      - run: php artisan test --parallel     # Laravel creates one test database per process (salora_test_test_N); the MySQL user is root
 
   staff-app:
     runs-on: ubuntu-latest
