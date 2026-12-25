@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/session.dart';
+import '../../core/theme.dart';
 import '../../core/ui.dart';
 import 'password_screens.dart';
 
@@ -58,9 +59,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text('Salora', style: Theme.of(context).textTheme.headlineLarge, textAlign: TextAlign.center),
-                    const SizedBox(height: 4),
-                    Text('Staff sign in', style: Theme.of(context).textTheme.titleMedium, textAlign: TextAlign.center),
+                    const ColorBand(title: 'Salora', subtitle: 'Staff sign in', centered: true),
                     const SizedBox(height: 24),
                     if (notice != null && _error == null) ...[ErrorBanner(notice), const SizedBox(height: 12)],
                     if (_info != null && _error == null) ...[Card(color: Theme.of(context).colorScheme.primaryContainer, child: Padding(padding: const EdgeInsets.all(12), child: Text(_info!))), const SizedBox(height: 12)],

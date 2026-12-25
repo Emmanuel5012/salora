@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../app.dart' show OfflineScope;
 import '../../core/session.dart';
+import '../../core/theme.dart';
 import '../../l10n/tr.dart';
 import '../records/records_screens.dart';
 import '../appointments/appointment_list_screen.dart';
@@ -34,14 +35,13 @@ class HomeScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text(tr(context).homeHello(session.userName ?? ''), style: Theme.of(context).textTheme.headlineSmall),
-          Text(m.roles.join(' · '), style: Theme.of(context).textTheme.bodyMedium),
+          ColorBand(title: tr(context).homeHello(session.userName ?? ''), subtitle: m.roles.join(' · ')),
           const SizedBox(height: 16),
           // Only what this person may use. The server enforces the same rules; this just avoids showing dead ends.
           if (session.can('patients.view'))
             Card(
               child: ListTile(
-                leading: const Icon(Icons.people_alt_outlined),
+                leading: const ToneIcon(Icons.people_alt_outlined, SaloraColors.teal),
                 title: Text(tr(context).patients),
                 subtitle: Text(tr(context).patientsHint),
                 trailing: const Icon(Icons.chevron_right),
@@ -51,7 +51,7 @@ class HomeScreen extends StatelessWidget {
           if (session.can('appointments.view'))
             Card(
               child: ListTile(
-                leading: const Icon(Icons.event_available_outlined),
+                leading: const ToneIcon(Icons.event_available_outlined, SaloraColors.blue),
                 title: const Text('Appointments'),
                 subtitle: const Text('Book, confirm and check in'),
                 trailing: const Icon(Icons.chevron_right),
@@ -61,7 +61,7 @@ class HomeScreen extends StatelessWidget {
           if (session.can('appointments.view'))
             Card(
               child: ListTile(
-                leading: const Icon(Icons.format_list_numbered),
+                leading: const ToneIcon(Icons.format_list_numbered, SaloraColors.violet),
                 title: const Text('Queues'),
                 subtitle: const Text('Who is waiting, called and in service'),
                 trailing: const Icon(Icons.chevron_right),
@@ -73,7 +73,7 @@ class HomeScreen extends StatelessWidget {
           if (session.can('billing.view'))
             Card(
               child: ListTile(
-                leading: const Icon(Icons.receipt_long_outlined),
+                leading: const ToneIcon(Icons.receipt_long_outlined, SaloraColors.coral),
                 title: const Text('Billing'),
                 subtitle: Text(tr(context).billingHint),
                 trailing: const Icon(Icons.chevron_right),
@@ -83,7 +83,7 @@ class HomeScreen extends StatelessWidget {
           if (session.can('prescriptions.dispense'))
             Card(
               child: ListTile(
-                leading: const Icon(Icons.local_pharmacy_outlined),
+                leading: const ToneIcon(Icons.local_pharmacy_outlined, SaloraColors.green),
                 title: Text(tr(context).pharmacy),
                 subtitle: Text(tr(context).pharmacyHint),
                 trailing: const Icon(Icons.chevron_right),
@@ -93,7 +93,7 @@ class HomeScreen extends StatelessWidget {
           if (session.can('referrals.manage'))
             Card(
               child: ListTile(
-                leading: const Icon(Icons.forward_to_inbox_outlined),
+                leading: const ToneIcon(Icons.forward_to_inbox_outlined, SaloraColors.blue),
                 title: Text(tr(context).referrals),
                 subtitle: Text(tr(context).referralsHint),
                 trailing: const Icon(Icons.chevron_right),
@@ -103,7 +103,7 @@ class HomeScreen extends StatelessWidget {
           if (session.can('pharmacy.manage'))
             Card(
               child: ListTile(
-                leading: const Icon(Icons.receipt_long_outlined),
+                leading: const ToneIcon(Icons.receipt_long_outlined, SaloraColors.amber),
                 title: Text(tr(context).counterSales),
                 subtitle: Text(tr(context).counterSalesHint),
                 trailing: const Icon(Icons.chevron_right),
@@ -113,7 +113,7 @@ class HomeScreen extends StatelessWidget {
           if (session.can('insurance.manage'))
             Card(
               child: ListTile(
-                leading: const Icon(Icons.health_and_safety_outlined),
+                leading: const ToneIcon(Icons.health_and_safety_outlined, SaloraColors.teal),
                 title: Text(tr(context).insurance),
                 subtitle: Text(tr(context).insuranceHint),
                 trailing: const Icon(Icons.chevron_right),
@@ -123,7 +123,7 @@ class HomeScreen extends StatelessWidget {
           if (session.can('sync.devices.manage'))
             Card(
               child: ListTile(
-                leading: const Icon(Icons.phonelink_lock_outlined),
+                leading: const ToneIcon(Icons.phonelink_lock_outlined, SaloraColors.violet),
                 title: Text(tr(context).phones),
                 subtitle: Text(tr(context).phonesHint),
                 trailing: const Icon(Icons.chevron_right),
@@ -153,7 +153,7 @@ class _OfflineTile extends StatelessWidget {
       listenable: manager,
       builder: (context, _) => Card(
         child: ListTile(
-          leading: const Icon(Icons.cloud_off_outlined),
+          leading: const ToneIcon(Icons.cloud_off_outlined, SaloraColors.amber),
           title: const Text('Offline mode'),
           subtitle: Text(manager.state == OfflineState.ready 
               ? '${manager.unsentCount} waiting to be sent${manager.needsAttentionCount > 0 ? ' · ${manager.needsAttentionCount} need attention' : ''}'

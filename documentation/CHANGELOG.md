@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Light, colourful look
+- **Behaviour change:** the staff app, admin portal and marketplace site are light for everyone; they no longer follow the device's dark mode.
+- One shared palette (teal, blue, violet, coral, amber): coloured headers, sidebar, home-screen icons and marketplace tiles. Text meets 4.5:1 contrast; input borders are darker (3:1). Staff app colours live in `lib/core/theme.dart`, the websites' at the top of each `globals.css`.
+
 ### Demo expiry and organization suspension
 - `organizations.demo_expires_at`; `salora:seed-demo` sets it 72 hours ahead (`DEMO_LIFETIME_HOURS`). Hourly `platform:expire-demos` suspends expired demos (data kept). `POST /platform/organizations/{id}/demo/extend` renews a demo.
 - **Admin portal:** new Organizations page with Suspend, Reactivate and Extend 72 hours.
