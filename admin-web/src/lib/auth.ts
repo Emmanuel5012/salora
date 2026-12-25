@@ -31,6 +31,11 @@ export function can(v: { membership: Membership | null }, permission: string): b
   return v.membership?.permissions.includes(permission) ?? false;
 }
 
+/** The first screen a person can actually use: reception works in the booking inbox and cannot see the platform connection. */
 export function homePath(me: Me): string {
-  return me.is_platform_staff ? '/platform/connections' : '/hospital/connection';
+  if (me.is_platform_staff) return '/platform/connections';
+  const membership = activeMembership(me);
+  return !can({ membership }, 'integrations.view') && seesBookings({ membership }) ? '/hospital/bookings' : '/hospital/connection';
 }
+
+export const seesBookings = (v: { membership: Membership | null }): boolean => can(v, 'marketplace.manage') || can(v, 'appointments.manage');

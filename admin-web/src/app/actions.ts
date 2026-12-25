@@ -82,8 +82,8 @@ async function run(paths: string[], fn: (token: string) => Promise<ActionResult>
   return result;
 }
 
-const HOSPITAL = ['/hospital/connection', '/hospital/deployment', '/hospital/bookings'];
-const PLATFORM = ['/platform/connections', '/platform/profiles', '/platform/domains', '/platform/deployments'];
+const HOSPITAL = ['/hospital/connection', '/hospital/deployment', '/hospital/bookings', '/hospital/refunds', '/hospital/online-booking'];
+const PLATFORM = ['/platform/connections', '/platform/profiles', '/platform/domains', '/platform/deployments', '/platform/listings'];
 
 // ---------------------------------------------------------------- organization switcher and booking inbox
 
@@ -102,9 +102,57 @@ export async function decideBooking(_p: ActionResult | null, form: FormData): Pr
     const decision = text(form, 'decision');
     if (decision !== 'confirm' && decision !== 'decline') return { ok: false, message: 'Choose confirm or decline.' };
     const at = text(form, 'confirmed_for');
-    if (decision === 'confirm' && !at) return { ok: false, message: 'Give the date and time you are offering.' };
-    await call('POST', `marketplace/booking-requests/${id}/decision`, { token, body: { decision, confirmed_for: decision === 'confirm' ? new Date(at).toISOString() : undefined, note: text(form, 'note') || undefined } });
+    const set = form.get('set_time') === '1';           // the person picked one of the hospital's own times, so there is no time to give
+    if (decision === 'confirm' && !at && !set) return { ok: false, message: 'Give the date and time you are offering.' };
+    await call('POST', `marketplace/booking-requests/${id}/decision`, { token, body: { decision, confirmed_for: decision === 'confirm' && !set ? new Date(at).toISOString() : undefined, note: text(form, 'note') || undefined } });
     return done(decision === 'confirm' ? 'Confirmed. The requester sees the time when they check their request.' : 'Declined.');
+  });
+}
+
+/** Says which patient a confirmed booking is for (a suggested record, a patient number, or a new record), which creates the appointment. */
+export async function attachBooking(_p: ActionResult | null, form: FormData): Promise<ActionResult> {
+  return run(HOSPITAL, async (token) => {
+    const id = segment(form.get('id'));
+    const mrn = text(form, 'mrn');
+    const isNew = form.get('register_new') === '1';
+    if (!isNew && !mrn) return { ok: false, message: 'Enter the patient number.' };
+    await call('POST', `marketplace/booking-requests/${id}/patient`, { token, body: isNew ? { register_new: true, confirm_not_duplicate: form.get('confirm_not_duplicate') === '1' } : { mrn } });
+    return done('Appointment made.');
+  });
+}
+
+export async function recordBookingRefund(_p: ActionResult | null, form: FormData): Promise<ActionResult> {
+  return run(HOSPITAL, async (token) => {
+    await call('POST', `marketplace/booking-refunds/${segment(form.get('id'))}`, { token, body: { reference: text(form, 'reference') } });
+    return done('Recorded as returned.');
+  });
+}
+
+// ---------------------------------------------------------------- hospital: online booking settings
+
+export async function setOnlineBooking(_p: ActionResult | null, form: FormData): Promise<ActionResult> {
+  return run(HOSPITAL, async (token) => {
+    const on = form.get('online_booking') === '1';
+    await call('PUT', `marketplace-profiles/${segment(form.get('id'))}/online-booking`, { token, body: { online_booking: on } });
+    return done(on ? 'Patients can now book your free times.' : 'Turned off. Bookings already made stay.');
+  });
+}
+
+/** The exact price to pay when booking, in naira; empty means people pay at the hospital. */
+export async function setOnlinePrice(_p: ActionResult | null, form: FormData): Promise<ActionResult> {
+  return run(HOSPITAL, async (token) => {
+    const raw = text(form, 'price_naira').replace(/,/g, '');
+    const naira = Number(raw);
+    if (raw && (!Number.isFinite(naira) || naira < 100)) return { ok: false, message: 'Enter a price of at least ₦100, or leave it empty.' };
+    await call('PATCH', `marketplace-profiles/${segment(form.get('id'))}/services/${segment(form.get('service_id'))}`, { token, body: { online_price_minor: raw ? Math.round(naira * 100) : null } });
+    return done(raw ? 'Price saved.' : 'People pay for this at the hospital.');
+  });
+}
+
+export async function linkDoctor(_p: ActionResult | null, form: FormData): Promise<ActionResult> {
+  return run(HOSPITAL, async (token) => {
+    await call('PATCH', `marketplace-profiles/${segment(form.get('id'))}/providers/${segment(form.get('provider_id'))}`, { token, body: { membership_id: text(form, 'membership_id') || null } });
+    return done('Saved.');
   });
 }
 
@@ -205,6 +253,24 @@ export async function reviewProfile(_p: ActionResult | null, form: FormData): Pr
     if (!['approve', 'reject', 'suspend'].includes(decision)) return { ok: false, message: 'Unknown decision.' };
     await call('POST', `platform/provider-profiles/${segment(form.get('id'))}/review`, { token, body: { decision, verified: form.get('verified') === '1', note: text(form, 'note') || undefined } });
     return done('Decision recorded.');
+  });
+}
+
+export async function reviewListing(_p: ActionResult | null, form: FormData): Promise<ActionResult> {
+  return run(PLATFORM, async (token) => {
+    const action = text(form, 'action');
+    if (!['approve', 'reject', 'suspend', 'reinstate'].includes(action)) return { ok: false, message: 'Unknown decision.' };
+    await call('POST', `platform/marketplace/profiles/${segment(form.get('id'))}/review`, { token, body: { action, verified: action === 'approve' ? form.get('verified') === '1' : undefined, note: text(form, 'note') || undefined } });
+    return done('Decision recorded.');
+  });
+}
+
+/** The hospital's own account at the payment provider. Money paid with bookings goes there, so only the platform can change it. */
+export async function setSettlementAccount(_p: ActionResult | null, form: FormData): Promise<ActionResult> {
+  return run(PLATFORM, async (token) => {
+    const account = text(form, 'settlement_account');
+    await call('PUT', `platform/marketplace/profiles/${segment(form.get('id'))}/settlement-account`, { token, body: { settlement_account: account || null } });
+    return done(account ? 'Account saved. Patients can pay this hospital online.' : 'Removed. Patients pay at the hospital.');
   });
 }
 

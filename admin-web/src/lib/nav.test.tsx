@@ -17,11 +17,16 @@ describe('navigation', () => {
     expect(navFor({ me: me(), membership: null })).toEqual([]);
     const g = navFor({ me: me({ is_platform_staff: true }), membership: null });
     expect(g.map((x) => x.heading)).toEqual(['Platform']);
-    expect(g[0]!.items).toHaveLength(6);
+    expect(g[0]!.items).toHaveLength(7);
   });
   it('sends people to the right first screen', () => {
     expect(homePath(me({ is_platform_staff: true }))).toBe('/platform/connections');
     expect(homePath(me())).toBe('/hospital/connection');
     expect(can({ membership: null }, 'x')).toBe(false);
+  });
+  it('gives reception the booking inbox, and only that', () => {
+    const m = membership(['appointments.manage', 'patients.view']);
+    expect(navFor({ me: me(), membership: m })[0]!.items.map((i) => i.href)).toEqual(['/hospital/bookings']);
+    expect(homePath(me({ memberships: [m] }))).toBe('/hospital/bookings');
   });
 });

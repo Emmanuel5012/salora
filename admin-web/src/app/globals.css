@@ -29,3 +29,7 @@ main .btn:focus-visible,main input:focus-visible,main select:focus-visible,main 
 
 .switcher { display: grid; gap: 4px; margin: 12px 0; }
 .switcher select { max-width: 100%; }
+
+/* Breathing room between a page's filters and its first card, and between the forms inside one card. */
+main nav.row { margin-bottom: 1rem; }
+.card .kv + form, .card form + form { margin-top: 1rem; }

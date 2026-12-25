@@ -14,11 +14,15 @@ export function age(iso?: string | null, now: number = Date.now()): string {
   return `${Math.round(mins / 1440)} d ago`;
 }
 
+/** 350000 kobo -> "₦3,500". */
+export const naira = (minor: number): string => `₦${(minor / 100).toLocaleString('en-NG', { minimumFractionDigits: minor % 100 ? 2 : 0 })}`;
+
 export const label = (s: string) => s.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
 export type Tone = 'good' | 'warn' | 'bad' | 'neutral';
 const TONES: Record<string, Tone> = {
-  active: 'good', verified: 'good', published: 'good', valid: 'good', acknowledged: 'good', resolved: 'good', approved: 'good',
+  active: 'good', verified: 'good', published: 'good', valid: 'good', acknowledged: 'good', resolved: 'good', approved: 'good', confirmed: 'good', succeeded: 'good', refunded: 'good',
+  unpaid: 'warn', refund_due: 'warn', needs_review: 'bad', declined: 'bad', cancelled: 'bad',
   pending: 'warn', pending_review: 'warn', pending_verification: 'warn', ownership_verified: 'warn', certificate_pending: 'warn', degraded: 'warn', expiring: 'warn', delivered: 'warn', open: 'warn', unknown: 'warn',
   offline: 'bad', closed: 'bad', suspended: 'bad', revoked: 'bad', failed: 'bad', dead: 'bad', expired: 'bad', rejected: 'bad', mismatch: 'bad', untrusted: 'bad', unreachable: 'bad',
 };
