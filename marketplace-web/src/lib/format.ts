@@ -40,9 +40,19 @@ export const AVAILABILITY: Record<string, { label: string; tone: 'good' | 'warn'
 const DAY_ORDER = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const DAY_LABELS: Record<string, string> = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' };
 
-export function openingHours(hours: Record<string, string> | null): { day: string; hours: string }[] {
+export function openingHours(hours: Record<string, string> | null): { key: string; day: string; hours: string }[] {
   if (!hours) return [];
-  return DAY_ORDER.filter((d) => hours[d]).map((d) => ({ day: DAY_LABELS[d]!, hours: hours[d]! }));
+  return DAY_ORDER.filter((d) => hours[d]).map((d) => ({ key: d, day: DAY_LABELS[d]!, hours: hours[d]! }));
+}
+
+/** What the listing says about today, in Nigeria: "08:00-17:00", "Emergency only", or null when it says nothing. */
+export function hoursToday(hours: Record<string, string> | null | undefined, now: Date = new Date()): string | null {
+  return hours?.[todayKey(now)] ?? null;
+}
+
+/** The three-letter day it is in Nigeria, whatever the server's own clock is set to. */
+export function todayKey(now: Date = new Date()): string {
+  return now.toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'Africa/Lagos' }).slice(0, 3).toLowerCase();
 }
 
 /** "2 hours ago" for the time a pharmacy last reported its stock. The viewer's own clock is not trusted for anything but this wording. */

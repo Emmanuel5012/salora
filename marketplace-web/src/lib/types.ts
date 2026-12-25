@@ -25,6 +25,12 @@ export interface FacilityCard {
   accepts_booking_requests: boolean;
   /** Signed-in patients can pick one of the hospital's free times. */
   online_booking: boolean;
+  /** Only in lists of results, to say more without opening the page. */
+  opening_hours?: Record<string, string> | null;
+  service_names?: string[];
+  service_count?: number;
+  /** The lowest price the facility lists for a consultation. */
+  consultation_from_minor?: number | null;
 }
 
 export interface ServiceItem {
@@ -57,6 +63,8 @@ export interface FacilityDetail extends FacilityCard {
   email: string | null;
   website: string | null;
   opening_hours: Record<string, string> | null;
+  /** Given only by hospitals that run their own system. */
+  departments?: { name: string; phone: string | null; hours: string | null }[];
   latitude: number | null;
   longitude: number | null;
   services: ServiceItem[];
@@ -82,12 +90,33 @@ export interface MedicineHit {
   requires_prescription: boolean;
   availability: Availability;
   as_of: string;
-  facility: { slug: string; display_name: string; city: string; state: string; phone: string | null };
+  facility: { slug: string; display_name: string; city: string; state: string; phone: string | null; verified?: boolean };
 }
 
 export interface ServiceHit {
   service: Omit<ServiceItem, 'id'> & { id: string };
-  facility: { slug: string; display_name: string; city: string; state: string; accepts_booking_requests: boolean };
+  facility: ListedAt;
+}
+
+/** The place a service or doctor is found at. */
+export interface ListedAt {
+  slug: string;
+  display_name: string;
+  city: string;
+  state: string;
+  verified?: boolean;
+  accepts_booking_requests: boolean;
+  online_booking?: boolean;
+}
+
+export interface DoctorHit {
+  doctor: ProviderItem;
+  facility: ListedAt;
+}
+
+export interface DoctorPage {
+  data: DoctorHit[];
+  meta: PageMeta & { specialties: string[] };
 }
 
 export interface BookingReceipt {

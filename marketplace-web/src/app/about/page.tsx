@@ -12,6 +12,12 @@ export default function AboutPage() {
       <h2>What “verified” means</h2>
       <p>A verified listing has been checked by the marketplace team. It is not a promise about the quality of care, and details such as opening hours can change. Always call to confirm.</p>
 
+      <h2>Doctors</h2>
+      <p>A hospital or clinic lists its doctors, with each doctor’s agreement, and gives their details. Salora does not check a doctor’s registration. Ask the facility if you want to be sure.</p>
+
+      <h2>What is not here yet</h2>
+      <p>There are no ratings or reviews, and no video visits or ambulance booking. Listings have no photos, so you see the first letters of a name instead.</p>
+
       <h2>Medicines</h2>
       <p>
         Pharmacies can say which medicines they keep. The site shows only a rough status (reported in stock, low or out) and when it was last reported. It never shows quantities or prices, and the status may be out of date. Controlled medicines are never listed. Medicines that need a prescription are marked.

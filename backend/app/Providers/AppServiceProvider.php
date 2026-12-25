@@ -50,6 +50,8 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('patient-api', fn (Request $request) => Limit::perMinute(120)->by('patient|'.($request->user('patient')?->getAuthIdentifier() ?? $request->ip())));
         RateLimiter::for('patient-register', fn (Request $request) => [Limit::perHour((int) config('salora.patient_portal.registrations_per_hour', 10))->by('patient-reg|'.$request->ip())]);
         RateLimiter::for('public', fn (Request $request) => Limit::perMinute(60)->by('public|'.$request->ip()));
+        // Suggestions while typing have their own allowance, so typing never uses up the one for real searches.
+        RateLimiter::for('public-suggest', fn (Request $request) => Limit::perMinute(120)->by('suggest|'.$request->ip()));
         RateLimiter::for('public-booking', fn (Request $request) => [Limit::perHour((int) config('salora.marketplace.booking_rate_per_hour', 5))->by('booking|'.$request->ip()), Limit::perMinute((int) config('salora.marketplace.booking_rate_per_minute', 2))->by('booking-min|'.$request->ip())]);
         RateLimiter::for('public-lookup', fn (Request $request) => Limit::perMinute((int) config('salora.marketplace.lookup_rate_per_minute', 10))->by('lookup|'.$request->ip()));
     }

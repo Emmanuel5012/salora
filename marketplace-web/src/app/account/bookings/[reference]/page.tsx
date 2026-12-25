@@ -4,7 +4,8 @@ import { notFound } from 'next/navigation';
 import { AccountPage, PaymentLine } from '@/components/account';
 import { CancelButton, CheckPaymentButton, PayButton } from '@/components/account-forms';
 import { Problem } from '@/components/problem';
-import { formatTime, REFERENCE, visitStatus } from '@/lib/account';
+import { StepsLine } from '@/components/steps-line';
+import { formatTime, REFERENCE, visitStatus, visitSteps } from '@/lib/account';
 import { ApiError } from '@/lib/api';
 import { formatDateTime, formatNaira, prettyPhone, telHref } from '@/lib/format';
 import { signInHref } from '@/lib/next-path';
@@ -65,6 +66,7 @@ export default async function BookingPage({ params, searchParams }: Props) {
     <AccountPage title="Your booking">
       {trouble !== null && <Problem error={trouble} />}
       <div className="panel">
+        <StepsLine steps={visitSteps(v.status, !!v.payment && v.payment.status !== 'at_hospital')} label="Where this booking is" />
         <p>
           <span className={`badge ${s.tone}`}>{s.label}</span>
         </p>

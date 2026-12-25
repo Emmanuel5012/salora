@@ -290,7 +290,10 @@ Full description in MARKETPLACE_ARCHITECTURE.md. Module `marketplace` (included 
 
 | Endpoint | Auth | Notes |
 |---|---|---|
-| `GET /public/meta`, `GET /public/facilities`, `GET /public/facilities/{slug}` | none | Published listings only, allow-listed fields. `422` for a state outside Nigeria. |
+| `GET /public/meta`, `GET /public/facilities`, `GET /public/facilities/{slug}` | none | Published listings only, allow-listed fields. `422` for a state outside Nigeria. Filters on the list: `q` (name, town, state or service), `state`, `city`, `type`, `service_category`, `insurer`, `emergency`, `verified`, `bookable`. Each row also has `opening_hours`, up to four `service_names`, `service_count` and `consultation_from_minor` (the lowest listed consultation price, or null). |
+| `GET /public/doctors` | none | Filters `q`, `specialty`, `state`, `city`, `verified`. Rows are `{doctor, facility}`; `meta.specialties` lists what can be chosen. Only doctors who agreed to be listed, at published listings. |
+| `GET /public/insurers` | none | The insurer names that visible listings say they accept. |
+| `GET /public/suggest?q=` | none | From 2 characters, optional `state`. Up to four each of facilities, doctors, specialties, services, medicines and locations. Own limit: 120 a minute per address. |
 | `POST /public/facilities/{slug}/booking-requests` | none | Body: `name`, `phone` (Nigerian mobile), `preferred_date` (today to +60 days), `preferred_window`, optional `provider_id`, `service_id`, `note` (300 chars), `consent: true`. `201` with a reference; `422 invalid_phone`; `429 too_many_requests` (3 per number per facility per day). |
 | `POST /public/booking-requests/lookup` | none | `reference` + `phone`; a wrong pair is `404`, same as an unknown reference. |
 | `GET/PUT /facilities/{id}/marketplace-profile` | `marketplace.manage` | PUT creates or edits; the slug is fixed at creation. |
@@ -304,7 +307,7 @@ Full description in MARKETPLACE_ARCHITECTURE.md. Module `marketplace` (included 
 | Endpoint | Auth | Notes |
 |---|---|---|
 | `GET /public/medicines?q=` | none | `q` required (2+ characters); filters `state`, `city`, `in_stock`. Each row: medicine, `requires_prescription`, `availability` (`in_stock`/`low`/`out`), `as_of`, and the pharmacy's slug, name, city, state, phone. Never quantities or prices. |
-| `GET /public/services?q=&category=` | none | Needs a term or a category. Each row: the service (with `prep_instructions`, `turnaround_hours`, "from" price) and the facility card. |
+| `GET /public/services?q=&category=` | none | Needs a term or a category; also `max_price_minor` and `sort` (`name` or `price`). Each row: the service (with `prep_instructions`, `turnaround_hours`, "from" price) and the facility card. |
 | `GET/POST /marketplace-profiles/{id}/medicines`, `DELETE .../medicines/{mid}` | `marketplace.manage` | `422` for controlled medicines, duplicates, or medicines of another organization. |
 
 ## Phase 10 endpoints (implemented, server side only)

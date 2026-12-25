@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Modules\Audit\Models\AuditLog;
+use App\Modules\Marketplace\Models\MarketplaceProfile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Artisan;
@@ -119,7 +120,7 @@ class MarketplaceTest extends TestCase
             }
         }
         // Responses are built from allow-lists: the exact key sets are part of the contract.
-        $this->assertSame(['accepts_booking_requests', 'city', 'display_name', 'emergency_services', 'facility_type', 'insurers_accepted', 'lga', 'online_booking', 'phone', 'slug', 'state', 'summary', 'verified'], $this->sortedKeys($list->json('data.0')));
+        $this->assertSame(['accepts_booking_requests', 'city', 'consultation_from_minor', 'display_name', 'emergency_services', 'facility_type', 'insurers_accepted', 'lga', 'online_booking', 'opening_hours', 'phone', 'service_count', 'service_names', 'slug', 'state', 'summary', 'verified'], $this->sortedKeys($list->json('data.0')));
         $this->assertSame(['accepts_booking_requests', 'address_line', 'city', 'description', 'display_name', 'email', 'emergency_services', 'facility_type', 'insurers_accepted', 'latitude', 'lga', 'longitude', 'online_booking', 'opening_hours', 'phone', 'providers', 'services', 'slug', 'state', 'summary', 'verified', 'website'], $this->sortedKeys($show->json('data')));
     }
 
@@ -147,6 +148,13 @@ class MarketplaceTest extends TestCase
         $this->assertSame(['Grace Specialist Hospital'], $names(['insurer' => 'Acme HMO']));
         $this->assertSame(['Kano Eye Clinic'], $names(['q' => 'cataract']));
         $this->assertSame(['Kano Eye Clinic'], $names(['q' => 'nassarawa']));
+        $this->assertSame(['Grace Specialist Hospital'], $names(['q' => 'lagos']), 'A state is a search term too.');
+        MarketplaceProfile::withoutGlobalScopes()->where('display_name', 'Kano Eye Clinic')->update(['accepts_booking_requests' => false]);
+        $this->assertSame(['Grace Specialist Hospital'], $names(['bookable' => 1]));
+        MarketplaceProfile::withoutGlobalScopes()->where('display_name', 'Kano Eye Clinic')->update(['online_booking' => true]);
+        $this->assertSame(['Grace Specialist Hospital', 'Kano Eye Clinic'], $names(['bookable' => 1]), 'Set times count as bookable.');
+        $card = $this->getJson('/api/v1/public/facilities?q=cataract')->json('data.0');
+        $this->assertSame([['Cataract surgery'], 1, 500000], [$card['service_names'], $card['service_count'], $card['consultation_from_minor']]);
         $this->assertSame(['Kano Eye Clinic'], $names(['service_category' => 'consultation', 'state' => 'Kano']));
         $this->assertSame([], $names(['q' => '%']), 'LIKE wildcards are escaped.');
         $this->assertSame([], $names(['q' => '_']));

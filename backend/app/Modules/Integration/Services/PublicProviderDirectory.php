@@ -15,6 +15,9 @@ class PublicProviderDirectory
 {
     public const CATALOGUE_KINDS = ['service', 'lab_test', 'diagnostic', 'pharmacy'];
 
+    /** Connections that can receive an online request now. */
+    public const REACHABLE = ['active', 'degraded'];
+
     /** @param array<string, mixed> $f the same validated filters the marketplace index uses */
     public function query(array $f): Builder
     {
@@ -25,6 +28,8 @@ class PublicProviderDirectory
         isset($f['type']) && $q->where('provider_public_profiles.facility_type', $f['type']);
         isset($f['emergency']) && $q->where('provider_public_profiles.emergency_services', (bool) $f['emergency']);
         ! empty($f['verified']) && $q->where('provider_public_profiles.verified', true);
+        ! empty($f['bookable']) && $q->where('provider_public_profiles.accepts_booking_requests', true)
+            ->whereExists(fn ($s) => $s->selectRaw('1')->from('integration_connections')->whereColumn('integration_connections.id', 'provider_public_profiles.connection_id')->whereIn('integration_connections.status', self::REACHABLE));
         isset($f['insurer']) && $q->whereJsonContains('provider_public_profiles.insurers_accepted', $f['insurer']);
         if (isset($f['service_category'])) {
             $q->whereExists(fn ($s) => $s->selectRaw('1')->from('provider_service_publications')->whereColumn('provider_service_publications.profile_id', 'provider_public_profiles.id')
@@ -33,6 +38,7 @@ class PublicProviderDirectory
         if (! empty($f['q'])) {
             $like = '%'.addcslashes($f['q'], '%_\\').'%';
             $q->where(fn ($w) => $w->where('provider_public_profiles.display_name', 'like', $like)->orWhere('provider_public_profiles.summary', 'like', $like)->orWhere('provider_public_profiles.city', 'like', $like)
+                ->orWhere('provider_public_profiles.lga', 'like', $like)->orWhere('provider_public_profiles.state', 'like', $like)
                 ->orWhereExists(fn ($s) => $s->selectRaw('1')->from('provider_service_publications')->whereColumn('provider_service_publications.profile_id', 'provider_public_profiles.id')
                     ->where('provider_service_publications.is_active', true)->whereIn('provider_service_publications.kind', self::CATALOGUE_KINDS)->where('provider_service_publications.name', 'like', $like)));
         }
@@ -50,8 +56,72 @@ class PublicProviderDirectory
         isset($f['state']) && $q->where('provider_public_profiles.state', $f['state']);
         isset($f['city']) && $q->where('provider_public_profiles.city', $f['city']);
         ! empty($f['q']) && $q->where('provider_service_publications.name', 'like', '%'.addcslashes($f['q'], '%_\\').'%');
+        isset($f['max_price_minor']) && $q->where('provider_service_publications.price_from_minor', '<=', (int) $f['max_price_minor']);
 
         return $q;
+    }
+
+    /** Doctors published with consent by a hospital people can see. The specialty lives in a JSON field, compared in lower case because MySQL compares JSON text exactly. */
+    public function doctorsQuery(array $f): \Illuminate\Database\Query\Builder
+    {
+        $q = \Illuminate\Support\Facades\DB::table('provider_service_publications')->join('provider_public_profiles', 'provider_public_profiles.id', '=', 'provider_service_publications.profile_id')
+            ->where('provider_service_publications.is_active', true)->where('provider_service_publications.kind', 'doctor')->where('provider_service_publications.details->consent_recorded', true)
+            ->whereIn('provider_public_profiles.id', ProviderPublicProfile::query()->listed()->select('provider_public_profiles.id'));
+        isset($f['state']) && $q->where('provider_public_profiles.state', $f['state']);
+        isset($f['city']) && $q->where('provider_public_profiles.city', $f['city']);
+        ! empty($f['verified']) && $q->where('provider_public_profiles.verified', true);
+        $specialty = 'lower('.$q->getGrammar()->wrap('provider_service_publications.details->specialty').')';
+        isset($f['specialty']) && $q->whereRaw("$specialty = ?", [mb_strtolower($f['specialty'])]);
+        if (! empty($f['q'])) {
+            $like = self::like(self::withoutTitle($f['q']));
+            $q->where(fn ($w) => $w->where('provider_service_publications.name', 'like', $like)->orWhereRaw("$specialty like ?", [mb_strtolower($like)]));
+        }
+
+        return $q;
+    }
+
+    /** @return list<string> */
+    public function specialties(): array
+    {
+        $q = $this->doctorsQuery([]);
+
+        return $q->selectRaw($q->getGrammar()->wrap('provider_service_publications.details->specialty').' as specialty_name')->distinct()->limit(200)->pluck('specialty_name')->filter()->values()->all();
+    }
+
+    /** @return array<string, mixed> */
+    public function doctor(ProviderServicePublication $d): array
+    {
+        return ['id' => $d->id, 'full_name' => $d->name, 'title' => $d->details['title'] ?? null, 'specialty' => $d->details['specialty'] ?? null, 'bio' => $d->details['bio'] ?? null,
+            'languages' => $d->details['languages'] ?? null, 'years_experience' => $d->details['years_experience'] ?? null, 'licence_body' => $d->details['licence_body'] ?? null];
+    }
+
+    /** What each listing on a page of results offers, in one query. @param list<string> $ids @return array<string, array<string, mixed>> */
+    public function offers(array $ids): array
+    {
+        return ProviderServicePublication::query()->whereIn('profile_id', $ids)->where('is_active', true)->whereIn('kind', self::CATALOGUE_KINDS)->orderBy('name')->get(['profile_id', 'name', 'category', 'price_from_minor'])
+            ->groupBy('profile_id')->map(fn ($rows) => self::summarise($rows))->all();
+    }
+
+    /** The few words about services a result card shows: some names, how many there are, and the lowest price given for a consultation. @param iterable<object> $services @return array<string, mixed> */
+    public static function summarise(iterable $services): array
+    {
+        $services = collect($services);
+        $price = $services->where('category', 'consultation')->whereNotNull('price_from_minor')->min('price_from_minor');
+
+        return ['service_names' => $services->take(4)->pluck('name')->values()->all(), 'service_count' => $services->count(), 'consultation_from_minor' => $price === null ? null : (int) $price];
+    }
+
+    public static function like(string $term): string
+    {
+        return '%'.addcslashes($term, '%_\\').'%';
+    }
+
+    /** People type "Dr Obi", but the title is not part of the stored name. */
+    public static function withoutTitle(string $term): string
+    {
+        $bare = trim((string) preg_replace('/^(dr|doctor|prof|professor)\b\.?\s*/iu', '', trim($term)));
+
+        return $bare === '' ? trim($term) : $bare;
     }
 
     public function find(string $slug): ?ProviderPublicProfile
@@ -66,7 +136,7 @@ class PublicProviderDirectory
         }
         $status = \Illuminate\Support\Facades\DB::table('integration_connections')->where('id', $p->connection_id)->value('status');
 
-        return in_array($status, ['active', 'degraded'], true);          // an offline hospital is shown as not taking online requests
+        return in_array($status, self::REACHABLE, true);          // an offline hospital is shown as not taking online requests
     }
 
     /** @return array<string, mixed> */
@@ -88,8 +158,7 @@ class PublicProviderDirectory
             'description' => $p->description, 'address_line' => $p->address_line, 'email' => $p->email, 'website' => $p->website, 'opening_hours' => $p->opening_hours,
             'latitude' => $p->latitude, 'longitude' => $p->longitude,
             'services' => $services->map(fn ($s) => $this->service($s))->all(),
-            'providers' => $doctors->map(fn ($d) => ['id' => $d->id, 'full_name' => $d->name, 'title' => $d->details['title'] ?? null, 'specialty' => $d->details['specialty'] ?? null, 'bio' => $d->details['bio'] ?? null,
-                'languages' => $d->details['languages'] ?? null, 'years_experience' => $d->details['years_experience'] ?? null, 'licence_body' => $d->details['licence_body'] ?? null])->all(),
+            'providers' => $doctors->map(fn ($d) => $this->doctor($d))->all(),
             'departments' => $items->where('kind', 'department')->map(fn ($d) => ['name' => $d->name, 'phone' => $d->details['phone'] ?? null, 'hours' => $d->details['hours'] ?? null])->values()->all(),
         ];
     }

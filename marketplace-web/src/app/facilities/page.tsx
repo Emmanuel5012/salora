@@ -1,25 +1,47 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { EmergencyNotice } from '@/components/chrome';
 import { FacilityCard } from '@/components/facility';
-import { FacilityFilters } from '@/components/filters';
+import { Applied, FacilityFilters, FilterButton } from '@/components/filters';
 import { Pagination } from '@/components/pagination';
 import { Problem } from '@/components/problem';
-import { getMeta, searchFacilities } from '@/lib/api';
+import { Empty, PageHead } from '@/components/states';
+import { getInsurers, getMeta, searchFacilities } from '@/lib/api';
+import { categoryLabel } from '@/lib/format';
 import { flag, inList, one, pageNumber, withParams } from '@/lib/query';
 import { visitorIp } from '@/lib/server';
 import type { FacilityCard as Card, Meta, Paged } from '@/lib/types';
 
-export const metadata: Metadata = { title: 'Hospitals and clinics', description: 'Search hospitals, clinics, pharmacies and laboratories across Nigeria.' };
-
 type Params = Promise<Record<string, string | string[] | undefined>>;
+
+const KINDS: Record<string, { title: string; tab: string; text: string }> = {
+  '': { title: 'Hospitals and clinics', tab: 'All', text: 'Every place listed on Salora. Compare services, hours, insurance and starting prices.' },
+  hospital: { title: 'Hospitals', tab: 'Hospitals', text: 'Hospitals listed on Salora, with their services and how to book.' },
+  clinic: { title: 'Clinics', tab: 'Clinics', text: 'Clinics listed on Salora, with their services and how to book.' },
+  pharmacy: { title: 'Pharmacies', tab: 'Pharmacies', text: 'Pharmacies listed on Salora. Looking for one medicine? Search for it by name.' },
+  laboratory: { title: 'Laboratories', tab: 'Laboratories', text: 'Laboratories listed on Salora, the tests they offer and how to prepare.' },
+  diagnostic: { title: 'Diagnostic centres', tab: 'Diagnostic centres', text: 'Centres for X-ray, ultrasound and other scans.' },
+  dental: { title: 'Dental clinics', tab: 'Dental', text: 'Dental clinics listed on Salora.' },
+};
+const kind = (type?: string) => KINDS[type ?? ''] ?? KINDS['']!;
+
+export async function generateMetadata({ searchParams }: { searchParams: Params }): Promise<Metadata> {
+  const k = kind(one(await searchParams, 'type'));
+  return { title: k.title, description: `${k.text} Search across Nigeria.` };
+}
 
 export default async function FacilitiesPage({ searchParams }: { searchParams: Params }) {
   const raw = await searchParams;
   let meta: Meta;
   try {
     meta = await getMeta();
-  } catch (e) {
-    return <Failure error={e} />;
+  } catch (error) {
+    return (
+      <div className="wrap">
+        <PageHead title="Hospitals and clinics" />
+        <Problem error={error} />
+      </div>
+    );
   }
   const values = {
     q: one(raw, 'q'),
@@ -28,53 +50,78 @@ export default async function FacilitiesPage({ searchParams }: { searchParams: P
     type: inList(one(raw, 'type'), meta.facility_types),
     service_category: inList(one(raw, 'service_category'), meta.service_categories),
     insurer: one(raw, 'insurer'),
+    bookable: flag(raw, 'bookable'),
     emergency: flag(raw, 'emergency'),
     verified: flag(raw, 'verified'),
   };
-  const page = pageNumber(raw);
-
+  const insurers = await getInsurers();
   let result: Paged<Card> | null = null;
   let error: unknown = null;
   try {
-    result = await searchFacilities({ ...values, page }, await visitorIp());
+    result = await searchFacilities({ ...values, page: pageNumber(raw) }, await visitorIp());
   } catch (e) {
     error = e;
   }
+  const words = {
+    q: values.q && `“${values.q}”`,
+    state: values.state,
+    city: values.city,
+    service_category: values.service_category && categoryLabel(values.service_category),
+    insurer: values.insurer,
+    bookable: 'Can be booked here',
+    emergency: 'Emergency services',
+    verified: 'Verified',
+  };
+  const k = kind(values.type);
 
   return (
     <div className="wrap">
-      <h1>Hospitals and clinics</h1>
+      <PageHead title={k.title}>{k.text}</PageHead>
       <EmergencyNotice />
-      <FacilityFilters meta={meta} values={values} />
-      {error ? (
-        <Problem error={error} />
-      ) : result && result.data.length === 0 ? (
-        <div className="panel" style={{ marginTop: '1rem' }}>
-          <h2 style={{ marginTop: 0 }}>Nothing found</h2>
-          <p>No listed facility matches. Try fewer filters, a nearby city, or a different spelling.</p>
+      <nav aria-label="Kinds of facility">
+        <ul className="chips chip-row">
+          {['', ...meta.facility_types.filter((t) => KINDS[t])].map((t) => (
+            <li key={t}>
+              <Link className="chip" href={withParams('/facilities', values, { type: t || undefined })} prefetch={false} aria-current={(values.type ?? '') === t ? 'page' : undefined}>
+                {kind(t).tab}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <div className="listing">
+        <FacilityFilters meta={meta} values={values} insurers={insurers} />
+        <div className="results">
+          <div className="results-head">
+            <p role="status">{result ? `${result.meta.total} ${result.meta.total === 1 ? 'facility' : 'facilities'} found` : ''}</p>
+            <FilterButton count={Object.entries(words).filter(([key, w]) => w && values[key as keyof typeof values]).length} />
+          </div>
+          <Applied base="/facilities" values={values} words={words} />
+          {error ? <Problem error={error} /> : null}
+          {result?.data.length === 0 && (
+            <Empty
+              title="Nothing found"
+              actions={
+                <Link className="btn" href="/facilities">
+                  Show every facility
+                </Link>
+              }
+            >
+              No listed facility matches. Try fewer filters, a nearby city, or a different spelling.
+            </Empty>
+          )}
+          {result && result.data.length > 0 && (
+            <>
+              <ul className="cards">
+                {result.data.map((f) => (
+                  <FacilityCard key={f.slug} f={f} />
+                ))}
+              </ul>
+              <Pagination page={result.meta.page} total={result.meta.total} perPage={result.meta.per_page} pageHref={(p) => withParams('/facilities', values, { page: p === 1 ? undefined : String(p) })} />
+            </>
+          )}
         </div>
-      ) : result ? (
-        <>
-          <p aria-live="polite" className="meta" style={{ marginTop: '1rem' }}>
-            {result.meta.total} {result.meta.total === 1 ? 'facility' : 'facilities'} found
-          </p>
-          <ul className="cards">
-            {result.data.map((f) => (
-              <FacilityCard key={f.slug} f={f} />
-            ))}
-          </ul>
-          <Pagination page={result.meta.page} total={result.meta.total} perPage={result.meta.per_page} pageHref={(p) => withParams('/facilities', values, { page: p === 1 ? undefined : String(p) })} />
-        </>
-      ) : null}
-    </div>
-  );
-}
-
-function Failure({ error }: { error: unknown }) {
-  return (
-    <div className="wrap">
-      <h1>Hospitals and clinics</h1>
-      <Problem error={error} />
+      </div>
     </div>
   );
 }
