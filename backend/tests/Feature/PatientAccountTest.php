@@ -63,9 +63,12 @@ class PatientAccountTest extends TestCase
     public function test_patient_tokens_and_staff_tokens_never_cross(): void
     {
         $token = $this->signUp();
-        // The account's number is the same as an existing staff user's number; it must still not be that user.
-        $account = PatientAccount::query()->first();
-        $this->assertNotNull(DB::table('users')->where('id', $account->id)->first());
+        // Give the account the same number as a doctor who works here; it must still not be that doctor. (Set by hand: the databases number new rows differently.)
+        $tokens = DB::table('personal_access_tokens')->where('tokenable_type', (new PatientAccount)->getMorphClass())->update(['tokenable_id' => $this->doctor->id]);
+        $this->assertSame([1, 1], [$tokens, DB::table('patient_accounts')->count()]);
+        DB::table('patient_accounts')->update(['id' => $this->doctor->id]);
+        $account = PatientAccount::query()->findOrFail($this->doctor->id);
+        $this->patient($token)->getJson('/api/v1/patient/me')->assertOk();
         $broad = $account->createToken('broad', ['full', 'sync', 'mfa-pending', 'patient'])->plainTextToken;
         foreach (['auth/me', 'patients', 'platform/organizations', 'marketplace/booking-requests', 'sync/changes', 'auth/sessions'] as $path) {
             foreach ([$token, $broad] as $t) {
