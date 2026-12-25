@@ -33,7 +33,12 @@ export function FacilityCard({ f }: { f: Card }) {
         <Link className="btn secondary" href={`/facilities/${f.slug}`}>
           View details
         </Link>
-        {f.accepts_booking_requests ? (
+        {f.online_booking && (
+          <Link className="btn" href={`/facilities/${f.slug}/book-time`}>
+            Book a time
+          </Link>
+        )}
+        {f.online_booking ? null : f.accepts_booking_requests ? (
           <Link className="btn" href={`/facilities/${f.slug}/book`}>
             Request a booking
           </Link>
@@ -47,7 +52,7 @@ export function FacilityCard({ f }: { f: Card }) {
   );
 }
 
-export function ServiceLine({ s, slug, bookable }: { s: ServiceItem; slug: string; bookable: boolean }) {
+export function ServiceLine({ s, slug, bookable, online = false }: { s: ServiceItem; slug: string; bookable: boolean; online?: boolean }) {
   const eta = turnaround(s.turnaround_hours);
   return (
     <div className="service">
@@ -63,7 +68,11 @@ export function ServiceLine({ s, slug, bookable }: { s: ServiceItem; slug: strin
           {s.prep_instructions}
         </p>
       )}
-      {bookable && (
+      {online ? (
+        <Link className="btn secondary" href={`/facilities/${slug}/book-time?service=${s.id}`}>
+          Book a time{s.online_price_minor ? ` · ${formatNaira(s.online_price_minor)}` : ''}
+        </Link>
+      ) : bookable && (
         <Link className="btn secondary" href={`/facilities/${slug}/book?service=${s.id}`}>
           Request this
         </Link>

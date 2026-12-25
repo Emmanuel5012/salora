@@ -13,6 +13,11 @@ const checks = [
   ['/facilities/demo-main-hospital', 200, ['Verified listing', 'DEMO Full blood count', 'from ₦3,500', 'Opening hours', 'Request a booking', 'application/ld+json']],
   ['/facilities/no-such-place', 404, ['We could not find that page']],
   ['/facilities/demo-main-hospital/book', 200, ['Request a booking at DEMO Main Hospital', 'Do not write medical details here']],
+  ['/facilities/demo-main-hospital/book-time', 200, ['Book a time at DEMO Main Hospital', 'Create an account']],
+  ['/account/register', 200, ['Create an account', 'Date of birth']],
+  ['/account/sign-in', 200, ['Sign in', 'Password']],
+  ['/account', 307, []],                                               // nobody is signed in: off to the sign-in page
+  ['/account/lab-results', 307, []],
   ['/medicines?q=paracetamol', 200, ['DEMO Paracetamol 500 mg', 'Reported in stock', 'Call the pharmacy to confirm']],
   ['/medicines?q=morphine', 200, ['No pharmacy has reported this medicine']],   // a controlled medicine is never listed
   ['/services?q=blood', 200, ['DEMO Full blood count', 'Before you come']],

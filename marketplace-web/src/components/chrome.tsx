@@ -5,6 +5,7 @@ const NAV = [
   { href: '/medicines', label: 'Medicines' },
   { href: '/services', label: 'Tests & services' },
   { href: '/booking-status', label: 'Check a request' },
+  { href: '/account', label: 'My account' },
 ];
 
 export function SiteHeader() {

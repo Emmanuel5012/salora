@@ -31,6 +31,8 @@ interface Options {
   body?: unknown;
   /** The visitor's address (already validated), so the API's per-address limits apply to them. */
   clientIp?: string;
+  /** The signed-in patient's token. A call with a token is never cached. */
+  token?: string;
   /** Seconds to cache a GET, or 0 for never. Pages that depend on a search never cache. */
   revalidate?: number;
   timeoutMs?: number;
@@ -52,10 +54,11 @@ export function buildUrl(path: string, query?: Options['query']): string {
   return url.toString();
 }
 
-async function request<T>(method: 'GET' | 'POST', path: string, o: Options = {}): Promise<T> {
+export async function request<T>(method: 'GET' | 'POST' | 'PATCH', path: string, o: Options = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (o.body !== undefined) headers['Content-Type'] = 'application/json';
   if (o.clientIp) headers['X-Forwarded-For'] = o.clientIp;
+  if (o.token) headers.Authorization = `Bearer ${o.token}`;
 
   let res: Response;
   try {
@@ -64,7 +67,7 @@ async function request<T>(method: 'GET' | 'POST', path: string, o: Options = {})
       headers,
       body: o.body === undefined ? undefined : JSON.stringify(o.body),
       signal: AbortSignal.timeout(o.timeoutMs ?? 8000),
-      ...(method === 'GET' && o.revalidate ? { next: { revalidate: o.revalidate } } : { cache: 'no-store' as const }),
+      ...(method === 'GET' && o.revalidate && !o.token ? { next: { revalidate: o.revalidate } } : { cache: 'no-store' as const }),
     });
   } catch {
     throw new ApiError(0, 'unavailable', FRIENDLY.unavailable!);

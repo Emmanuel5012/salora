@@ -91,7 +91,7 @@ export default async function FacilityPage({ params }: Props) {
               <div key={category} className="panel" style={{ marginBottom: '1rem' }}>
                 <h3 style={{ marginTop: 0 }}>{categoryLabel(category)}</h3>
                 {items.map((s) => (
-                  <ServiceLine key={s.id} s={s} slug={f.slug} bookable={f.accepts_booking_requests} />
+                  <ServiceLine key={s.id} s={s} slug={f.slug} bookable={f.accepts_booking_requests} online={f.online_booking} />
                 ))}
               </div>
             ))}
@@ -172,13 +172,20 @@ export default async function FacilityPage({ params }: Props) {
                 </div>
               )}
             </dl>
+            {f.online_booking && (
+              <div className="actions">
+                <Link className="btn" href={`/facilities/${f.slug}/book-time`}>
+                  Book a time
+                </Link>
+              </div>
+            )}
             {f.accepts_booking_requests ? (
               <div className="actions">
-                <Link className="btn" href={`/facilities/${f.slug}/book`}>
+                <Link className={f.online_booking ? 'btn secondary' : 'btn'} href={`/facilities/${f.slug}/book`}>
                   Request a booking
                 </Link>
               </div>
-            ) : (
+            ) : f.online_booking ? null : (
               <p className="notice">This facility is not taking online requests. Please call them.</p>
             )}
           </div>

@@ -20,6 +20,16 @@ export default function AboutPage() {
       <h2>Booking requests</h2>
       <p>You send a request with your name, number and preferred day. The facility calls you to agree a time. <strong>Nothing is booked until the facility confirms.</strong> Requests are not verified by text message or by a puzzle, so the facility confirms by phone. You can check your request here with its reference and your number.</p>
 
+      <h2>Booking a time</h2>
+      <p>
+        Some hospitals show their free times. With a free account you pick one, pay online if the hospital asks for it, and the hospital confirms. <strong>It is final when the hospital confirms.</strong> You can cancel from your account.
+      </p>
+
+      <h2>Your records</h2>
+      <p>
+        Your account can also show your prescriptions, bills and lab results. A hospital must first connect you: go to its desk with your ID and show the code from <Link href="/account/connect">Connect a hospital</Link>.
+      </p>
+
       <h2>Emergencies</h2>
       <p>
         This website is not for emergencies. Call <a href="tel:112">112</a> or go to the nearest emergency department. Some listings show “Emergency services”: that is information from the facility, not a guarantee that someone is available right now.

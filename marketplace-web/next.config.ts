@@ -9,7 +9,8 @@ const csp = [
   "img-src 'self' data:",
   "font-src 'self'",
   "connect-src 'self'",
-  "form-action 'self'",
+  // The payment page is the one place a form here may lead to: without JavaScript, pressing Pay is a form that ends up there.
+  "form-action 'self' https://checkout.paystack.com",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "object-src 'none'",

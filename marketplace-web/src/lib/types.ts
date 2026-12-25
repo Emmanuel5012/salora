@@ -23,6 +23,8 @@ export interface FacilityCard {
   insurers_accepted: string[];
   verified: boolean;
   accepts_booking_requests: boolean;
+  /** Signed-in patients can pick one of the hospital's free times. */
+  online_booking: boolean;
 }
 
 export interface ServiceItem {
@@ -31,6 +33,8 @@ export interface ServiceItem {
   category: string;
   description: string | null;
   price_from_minor: number | null;
+  /** The exact price to pay online when booking a time; null means pay at the hospital. */
+  online_price_minor?: number | null;
   currency: 'NGN';
   prep_instructions: string | null;
   turnaround_hours: number | null;

@@ -18,7 +18,7 @@ async function violations(container: HTMLElement) {
   return result.violations.map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(' ')).join(', ')})`);
 }
 
-const facility = { slug: 'demo', display_name: 'DEMO Main Hospital', facility_type: 'hospital', summary: 'A hospital.', state: 'Lagos', lga: null, city: 'Ikeja', phone: '08030000001', emergency_services: true, insurers_accepted: [], verified: true, accepts_booking_requests: true };
+const facility = { slug: 'demo', display_name: 'DEMO Main Hospital', facility_type: 'hospital', summary: 'A hospital.', state: 'Lagos', lga: null, city: 'Ikeja', phone: '08030000001', emergency_services: true, insurers_accepted: [], verified: true, accepts_booking_requests: true, online_booking: false };
 const meta = { country: 'NG' as const, currency: 'NGN' as const, states: ['Lagos'], facility_types: ['hospital'], service_categories: ['laboratory'], privacy_notice_version: 'v1' };
 
 describe('accessibility of the building blocks', () => {
