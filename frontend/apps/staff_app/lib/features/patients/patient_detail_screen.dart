@@ -7,6 +7,7 @@ import '../vitals/vitals_screen.dart';
 import '../encounters/encounter_list_screen.dart';
 import '../lab/lab_screens.dart';
 import '../records/records_screens.dart';
+import 'patient_app_screen.dart';
 import 'patient_repository.dart';
 
 class PatientDetailScreen extends StatefulWidget {
@@ -111,6 +112,14 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
               icon: const Icon(Icons.medication_outlined),
               label: const Text('Prescriptions'),
               onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PatientPrescriptionsScreen(patient: p))),
+            ),
+          ],
+          if (context.watch<Session>().can('patients.update')) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.phonelink_outlined),
+              label: const Text('Patient app'),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PatientAppScreen(patient: p))),
             ),
           ],
           if (context.watch<Session>().can('clinical-notes.sign') && (widget.facilityId ?? p.registeredFacilityId) != null) ...[

@@ -45,8 +45,12 @@ class LabResultRow {
 }
 
 class LabTestResult {
-  LabTestResult({required this.test, required this.results});
+  LabTestResult({required this.test, required this.results, this.itemId, this.releasedAt});
 
+  final String? itemId;
+
+  /// When a clinician let the patient see this result in their own app; null while they cannot.
+  final DateTime? releasedAt;
   final String test;
   final List<LabResultRow> results;
 }
@@ -63,6 +67,8 @@ class LabReport {
           for (final t in (j['tests'] as List? ?? const []))
             LabTestResult(
               test: ((t as Map)['test'] ?? '') as String,
+              itemId: t['item_id'] as String?,
+              releasedAt: DateTime.tryParse('${t['released_at'] ?? ''}')?.toLocal(),
               results: [for (final r in (t['results'] as List? ?? const [])) LabResultRow.fromJson(Map<String, dynamic>.from(r as Map))],
             ),
         ],
@@ -85,6 +91,9 @@ class LabRepository {
     list.sort((a, b) => (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));      // newest first (the server orders by urgency)
     return list;
   }
+
+  /// Lets the patient see this result in their app. The optional message is shown with it.
+  Future<void> release(String itemId, String? message) => api.post('lab-request-items/$itemId/release', body: {if (message != null && message.isNotEmpty) 'message': message});
 
   Future<LabReport> report(String requestId) async => LabReport.fromJson(Map<String, dynamic>.from((await api.get('lab-requests/$requestId/report'))['data'] as Map));
 }

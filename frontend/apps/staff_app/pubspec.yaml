@@ -45,6 +45,9 @@ dependencies:
   local_auth: ^2.3.0
   intl: any
 
+  salora_core:
+    path: ../../packages/salora_core
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

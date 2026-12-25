@@ -105,8 +105,20 @@ class _LabReportScreenState extends State<LabReportScreen> {
     }
   }
 
+  Future<void> _release(LabTestResult t) async {
+    final message = await showDialog<String>(context: context, builder: (_) => _ReleaseDialog(test: t.test));
+    if (message == null || !mounted) return;
+    try {
+      await _repo.release(t.itemId!, message);
+      if (mounted) await _load();
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyError(e));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final mayRelease = context.watch<Session>().can('lab-results.release');
     final r = _report;
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
@@ -150,6 +162,10 @@ class _LabReportScreenState extends State<LabReportScreen> {
                               ],
                             ),
                           ),
+                        if (t.releasedAt != null)
+                          Padding(padding: const EdgeInsets.only(top: 8), child: Text('Released to the patient ${stamp(t.releasedAt!)}', style: TextStyle(color: scheme.primary)))
+                        else if (mayRelease && t.itemId != null)
+                          Align(alignment: Alignment.centerRight, child: TextButton.icon(icon: const Icon(Icons.send_outlined), label: const Text('Release to patient'), onPressed: () => _release(t))),
                       ],
                     ),
                   ),
@@ -160,4 +176,43 @@ class _LabReportScreenState extends State<LabReportScreen> {
       ),
     );
   }
+}
+
+/// Asks before a patient sees a result. Closes with the message (possibly empty), or null when cancelled.
+class _ReleaseDialog extends StatefulWidget {
+  const _ReleaseDialog({required this.test});
+
+  final String test;
+
+  @override
+  State<_ReleaseDialog> createState() => _ReleaseDialogState();
+}
+
+class _ReleaseDialogState extends State<_ReleaseDialog> {
+  final _message = TextEditingController();
+
+  @override
+  void dispose() {
+    _message.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text('Release ${widget.test}?'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('The patient will see this result in their Salora app, if they are connected. If it is bad news, speak to them first.'),
+              const SizedBox(height: 12),
+              TextField(controller: _message, maxLength: 500, maxLines: 3, decoration: const InputDecoration(labelText: 'Message to the patient (optional)', border: OutlineInputBorder())),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Not yet')),
+          FilledButton(onPressed: () => Navigator.of(context).pop(_message.text.trim()), child: const Text('Release')),
+        ],
+      );
 }
