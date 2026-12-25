@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/parts.dart';
+import '../../core/theme.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
 import '../vitals/vitals_screen.dart' show stamp;
@@ -105,49 +107,36 @@ class _DeviceScreenState extends State<DeviceScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Phones')),
-      body: Column(
+      body: ScreenList(
+        onRefresh: _load,
         children: [
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: SegmentedButton<String>(
-              segments: [for (final t in _tabs) ButtonSegment(value: t.$1, label: Text(t.$2))],
-              selected: {_status},
-              onSelectionChanged: (s) {
-                setState(() {
-                  _status = s.first;
-                  _notice = null;
-                });
-                _load();
-              },
-            ),
+          Choices(
+            options: _tabs,
+            value: _status,
+            onChanged: (v) {
+              setState(() {
+                _status = v;
+                _notice = null;
+              });
+              _load();
+            },
           ),
-          Expanded(
-            child: RefreshIndicator(
-              onRefresh: _load,
-              child: ListView(
-                children: [
-                  if (_notice != null) Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: Card(color: Theme.of(context).colorScheme.primaryContainer, child: Padding(padding: const EdgeInsets.all(12), child: Text(_notice!)))),
-                  if (_error != null) Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: ErrorBanner(_error!)),
-                  if (_devices == null && _error == null) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
-                  if (_devices != null && _devices!.isEmpty)
-                    Padding(padding: const EdgeInsets.all(24), child: Center(child: Text(_status == 'requested' ? 'No phones are waiting for approval.' : 'Nothing here.'))),
-                  for (final d in _devices ?? const <DeviceInfo>[])
-                    ListTile(
-                      leading: Icon(d.platform == 'ios' ? Icons.phone_iphone : Icons.phone_android),
-                      title: Text(d.name),
-                      subtitle: Text(_detail(d)),
-                      isThreeLine: false,
-                      trailing: _busyId == d.id
-                          ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
-                          : Row(mainAxisSize: MainAxisSize.min, children: [
-                              if (d.status == 'requested') TextButton(onPressed: _busyId == null ? () => _approve(d) : null, child: const Text('Approve')),
-                              if (d.status != 'revoked') TextButton(onPressed: _busyId == null ? () => _remove(d) : null, child: Text(d.status == 'approved' ? 'Remove' : 'Decline')),
-                            ]),
-                    ),
-                ],
-              ),
+          if (_notice != null) Notice(_notice!),
+          if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ErrorBanner(_error!)),
+          if (_devices == null && _error == null) const Placeholders(),
+          if (_devices != null && _devices!.isEmpty) Empty(icon: Icons.phonelink_lock_outlined, title: _status == 'requested' ? 'No phones are waiting for approval.' : 'Nothing here.'),
+          for (final d in _devices ?? const <DeviceInfo>[])
+            RowCard(
+              leading: ToneIcon(d.platform == 'ios' ? Icons.phone_iphone : Icons.phone_android, d.status == 'approved' ? SaloraColors.green : d.status == 'requested' ? SaloraColors.amber : SaloraColors.muted),
+              title: d.name,
+              text: _detail(d),
+              actions: _busyId == d.id
+                  ? const [buttonSpinner]
+                  : [
+                      if (d.status != 'revoked') TextButton(style: TextButton.styleFrom(foregroundColor: SaloraColors.red), onPressed: _busyId == null ? () => _remove(d) : null, child: Text(d.status == 'approved' ? 'Remove' : 'Decline')),
+                      if (d.status == 'requested') FilledButton.tonal(onPressed: _busyId == null ? () => _approve(d) : null, child: const Text('Approve')),
+                    ],
             ),
-          ),
         ],
       ),
     );
@@ -177,6 +166,7 @@ class _ReasonDialogState extends State<_ReasonDialog> {
   Widget build(BuildContext context) {
     final reason = _controller.text.trim();
     return AlertDialog(
+      scrollable: true,
       title: Text(widget.approved ? 'Remove "${widget.deviceName}"?' : 'Decline "${widget.deviceName}"?'),
       content: Column(
         mainAxisSize: MainAxisSize.min,

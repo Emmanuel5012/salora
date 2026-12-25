@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/parts.dart';
+import '../../core/theme.dart';
 import '../../core/api_client.dart';
 import '../../core/ui.dart';
 import 'vitals_repository.dart';
@@ -93,13 +95,20 @@ class _VitalsFormState extends State<VitalsForm> {
 
   @override
   Widget build(BuildContext context) {
+    // The unit is always in the box, also before typing: glucose in mmol/L read as mg/dL would be badly wrong.
     Widget field(VitalField f) => Padding(
-          padding: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.only(bottom: 14),
           child: TextFormField(
             controller: _controllers[f.key],
             keyboardType: TextInputType.numberWithOptions(decimal: !f.integer),
             textInputAction: TextInputAction.next,
-            decoration: InputDecoration(labelText: f.label, suffixText: f.unit, border: const OutlineInputBorder()),
+            decoration: InputDecoration(
+              labelText: f.label,
+              errorMaxLines: 3,
+              floatingLabelBehavior: FloatingLabelBehavior.always,
+              suffixIcon: Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Text(f.unit, style: const TextStyle(color: SaloraColors.muted))),
+              suffixIconConstraints: const BoxConstraints(),
+            ),
             validator: (v) => _validator(f, v),
           ),
         );
@@ -108,25 +117,21 @@ class _VitalsFormState extends State<VitalsForm> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('New reading', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 4),
-          const Text('Leave blank what was not measured. Limits only catch typing slips; they are not normal ranges.', style: TextStyle(fontSize: 12)),
-          const SizedBox(height: 12),
-          field(VitalField.temperature),
-          field(VitalField.pulse),
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: field(VitalField.systolic)), const SizedBox(width: 12), Expanded(child: field(VitalField.diastolic))]),
-          field(VitalField.respiratory),
-          field(VitalField.spo2),
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: field(VitalField.weight)), const SizedBox(width: 12), Expanded(child: field(VitalField.height))]),
-          field(VitalField.glucose),
-          field(VitalField.pain),
-          TextFormField(controller: _notes, maxLength: 500, maxLines: 2, decoration: const InputDecoration(labelText: 'Notes (optional)', border: OutlineInputBorder())),
-          const SizedBox(height: 8),
-          if (_error != null) ...[ErrorBanner(_error!), const SizedBox(height: 8)],
-          FilledButton(
-            onPressed: _saving ? null : _save,
-            child: _saving ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)) : Text(_unsure ? 'Save again' : 'Save vital signs'),
-          ),
+          Panel(children: [
+            const PanelTitle('New reading'),
+            Text('Leave blank what was not measured. Limits only catch typing slips; they are not normal ranges.', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: SaloraColors.muted)),
+            const SizedBox(height: 16),
+            Pair(field(VitalField.systolic), field(VitalField.diastolic)),
+            Pair(field(VitalField.pulse), field(VitalField.temperature)),
+            Pair(field(VitalField.respiratory), field(VitalField.spo2)),
+            const Divider(height: 8),
+            const SizedBox(height: 16),
+            Pair(field(VitalField.weight), field(VitalField.height)),
+            Pair(field(VitalField.glucose), field(VitalField.pain)),
+            TextFormField(controller: _notes, maxLength: 500, maxLines: 2, decoration: const InputDecoration(labelText: 'Notes (optional)')),
+          ]),
+          if (_error != null) ...[ErrorBanner(_error!), const SizedBox(height: 12)],
+          FilledButton(onPressed: _saving ? null : _save, child: _saving ? buttonSpinner : Text(_unsure ? 'Save again' : 'Save vital signs')),
         ],
       ),
     );

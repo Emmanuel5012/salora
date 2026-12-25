@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/parts.dart';
+import '../../core/theme.dart';
 import '../../core/api_client.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
@@ -94,83 +96,66 @@ class _PrescriptionScreenState extends State<PrescriptionScreen> {
     await _load(keepMessages: true);
   }
 
+  Widget _statusPill(String status) => switch (status) {
+        'issued' => const Pill('Waiting for a pharmacist\'s check', SaloraColors.amber, icon: Icons.schedule),
+        'verified' => const Pill('Checked: ready to dispense', SaloraColors.blue, icon: Icons.fact_check_outlined),
+        'dispensed' => const Pill('Fully dispensed', SaloraColors.green, icon: Icons.check),
+        'rejected' => const Pill('Rejected', SaloraColors.red, icon: Icons.close),
+        'cancelled' => const Pill('Cancelled', SaloraColors.red, icon: Icons.close),
+        _ => Pill(status, SaloraColors.muted),
+      };
+
   @override
   Widget build(BuildContext context) {
     final d = _d;
-    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Prescription')),
-      body: RefreshIndicator(
+      body: ScreenList(
         onRefresh: _load,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            if (_notice != null) Card(color: scheme.primaryContainer, child: Padding(padding: const EdgeInsets.all(12), child: Text(_notice!))),
-            if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: ErrorBanner(_error!)),
-            if (d == null && _error == null) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
-            if (d != null) ...[
-              Text(d.patientName ?? 'Patient', style: Theme.of(context).textTheme.titleLarge),
-              Text([if (d.mrn != null) d.mrn!, if (d.dateOfBirth != null) 'born ${d.dateOfBirth}'].join(' · ')),
+        children: [
+          if (_notice != null) Notice(_notice!),
+          if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ErrorBanner(_error!)),
+          if (d == null && _error == null) const Placeholders(),
+          if (d != null) ...[
+            PatientHeader(name: d.patientName ?? 'Patient', lines: [[if (d.mrn != null) d.mrn!, if (d.dateOfBirth != null) 'born ${d.dateOfBirth}'].join(' · ')], pills: [_statusPill(d.status)]),
+            for (final w in d.warnings)
+              Notice(
+                '${w.type == 'allergy' ? 'ALLERGY' : w.type == 'interaction' ? 'Interaction (${w.severity})' : 'Note'}: ${w.detail}',
+                icon: w.type == 'allergy' ? Icons.warning_amber_rounded : w.type == 'interaction' ? Icons.compare_arrows : Icons.info_outline,
+                tone: w.type == 'unmapped_medication' ? SaloraColors.blue : SaloraColors.red,
+              ),
+            const Heading('Items'),
+            for (final i in d.items)
+              Panel(children: [
+                Text(i.name, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: SaloraColors.navy, fontWeight: FontWeight.w700)),
+                if (i.isControlled) const Padding(padding: EdgeInsets.only(top: 6), child: Pill('Controlled', SaloraColors.red, icon: Icons.lock_outline)),
+                if (i.directions.isNotEmpty) IconLine(Icons.schedule, i.directions),
+                if ((i.instructions ?? '').isNotEmpty) IconLine(Icons.notes, i.instructions!),
+                IconLine(Icons.medication_outlined, i.quantity == null ? 'No quantity given by the prescriber' : 'Quantity ${_qty(i.quantity!)}${d.status == 'verified' || i.dispensed > 0 ? ' · given ${_qty(i.dispensed)}${i.remaining == null ? '' : ' · ${_qty(i.remaining!)} left'}' : ''}'),
+                if (i.mapped && i.medicationLabel != null) IconLine(Icons.link, 'Formulary: ${i.medicationLabel}'),
+                if (!i.mapped && _links[i.id] != null) IconLine(Icons.link, 'Linking to: ${_links[i.id]!.label}${_links[i.id]!.isControlled ? ' (controlled)' : ''}'),
+                if (!i.mapped && d.status == 'issued') Padding(padding: const EdgeInsets.only(top: 12), child: OutlinedButton.icon(onPressed: _busy ? null : () => _link(i), icon: const Icon(Icons.link), label: Text(_links[i.id] == null ? 'Link to the formulary' : 'Change link'))),
+              ]),
+            if (d.status == 'issued') ...[
+              if (_stillUnlinked(d)) const Notice.info('Link every item to the formulary before approving.'),
+              FilledButton(onPressed: _busy || _stillUnlinked(d) ? null : () => _approve(d), child: Text(_busy ? 'Working…' : d.needsOverride || d.needsAcknowledgement ? 'Review warnings and approve' : 'Approve')),
               const SizedBox(height: 4),
-              Text(switch (d.status) { 'issued' => 'Waiting for a pharmacist\'s check', 'verified' => 'Checked: ready to dispense', 'dispensed' => 'Fully dispensed', 'rejected' => 'Rejected', 'cancelled' => 'Cancelled', _ => d.status }, style: const TextStyle(fontWeight: FontWeight.w600)),
-              const SizedBox(height: 12),
-              for (final w in d.warnings)
-                Card(
-                  color: w.type == 'unmapped_medication' ? scheme.surfaceContainerHighest : scheme.errorContainer,
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Icon(w.type == 'allergy' ? Icons.warning_amber_rounded : w.type == 'interaction' ? Icons.compare_arrows : Icons.info_outline),
-                      const SizedBox(width: 8),
-                      Expanded(child: Text('${w.type == 'allergy' ? 'ALLERGY' : w.type == 'interaction' ? 'Interaction (${w.severity})' : 'Note'}: ${w.detail}')),
-                    ]),
-                  ),
-                ),
-              Text('Items', style: Theme.of(context).textTheme.titleMedium),
-              for (final i in d.items)
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(children: [
-                          Expanded(child: Text(i.name, style: const TextStyle(fontWeight: FontWeight.w600))),
-                          if (i.isControlled) const Chip(label: Text('Controlled')),
-                        ]),
-                        if (i.directions.isNotEmpty) Text(i.directions),
-                        if ((i.instructions ?? '').isNotEmpty) Text(i.instructions!, style: const TextStyle(fontStyle: FontStyle.italic)),
-                        Text(i.quantity == null ? 'No quantity given by the prescriber' : 'Quantity ${_qty(i.quantity!)}${d.status == 'verified' || i.dispensed > 0 ? ' · given ${_qty(i.dispensed)}${i.remaining == null ? '' : ' · ${_qty(i.remaining!)} left'}' : ''}'),
-                        const SizedBox(height: 4),
-                        if (i.mapped && i.medicationLabel != null) Text('Formulary: ${i.medicationLabel}'),
-                        if (!i.mapped && _links[i.id] != null) Text('Linking to: ${_links[i.id]!.label}${_links[i.id]!.isControlled ? ' (controlled)' : ''}'),
-                        if (!i.mapped && d.status == 'issued')
-                          Align(alignment: Alignment.centerLeft, child: TextButton.icon(onPressed: _busy ? null : () => _link(i), icon: const Icon(Icons.link), label: Text(_links[i.id] == null ? 'Link to the formulary' : 'Change link'))),
-                      ],
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 8),
-              if (d.status == 'issued') ...[
-                if (_stillUnlinked(d)) const Padding(padding: EdgeInsets.only(bottom: 8), child: Text('Link every item to the formulary before approving.', style: TextStyle(fontStyle: FontStyle.italic))),
-                FilledButton(onPressed: _busy || _stillUnlinked(d) ? null : () => _approve(d), child: Text(_busy ? 'Working…' : d.needsOverride || d.needsAcknowledgement ? 'Review warnings and approve' : 'Approve')),
-                TextButton(onPressed: _busy ? null : () => _reject(d), child: const Text('Reject')),
-              ],
-              if (d.status == 'verified')
-                FilledButton.icon(
-                  icon: const Icon(Icons.local_pharmacy_outlined),
-                  label: const Text('Dispense'),
-                  onPressed: () async {
-                    final done = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => DispenseScreen(detail: d, repository: widget.repository)));
-                    if (done != null && mounted) {
-                      setState(() => _notice = done);
-                      await _load(keepMessages: true);
-                    }
-                  },
-                ),
+              TextButton(style: TextButton.styleFrom(foregroundColor: SaloraColors.red), onPressed: _busy ? null : () => _reject(d), child: const Text('Reject')),
             ],
+            if (d.status == 'verified')
+              FilledButton.icon(
+                icon: const Icon(Icons.local_pharmacy_outlined),
+                label: const Text('Dispense'),
+                onPressed: () async {
+                  final done = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => DispenseScreen(detail: d, repository: widget.repository)));
+                  if (done != null && mounted) {
+                    setState(() => _notice = done);
+                    await _load(keepMessages: true);
+                  }
+                },
+              ),
           ],
-        ),
+        ],
       ),
     );
   }

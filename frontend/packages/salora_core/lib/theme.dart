@@ -79,6 +79,9 @@ ThemeData saloraTheme() {
       errorBorder: box(SaloraColors.red),
       focusedErrorBorder: box(SaloraColors.red, 2),
     ),
+    floatingActionButtonTheme: const FloatingActionButtonThemeData(backgroundColor: SaloraColors.teal, foregroundColor: Colors.white),
+    dialogTheme: DialogTheme(backgroundColor: Colors.white, surfaceTintColor: Colors.transparent, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20))),
+    popupMenuTheme: PopupMenuThemeData(color: Colors.white, surfaceTintColor: Colors.transparent, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
     snackBarTheme: const SnackBarThemeData(backgroundColor: SaloraColors.navy),
   );
 }

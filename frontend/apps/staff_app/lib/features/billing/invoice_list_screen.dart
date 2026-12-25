@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/parts.dart';
+import '../../core/theme.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
 import '../appointments/appointment_repository.dart' show AppointmentRepository, FacilityInfo;
@@ -15,6 +17,16 @@ String invoiceStateText(InvoiceRow r) => switch (r.status) {
       'void' => 'Void',
       _ => switch (r.paymentStatus) { 'paid' => 'Paid', 'partial' => 'Part paid', _ => 'To collect' },
     };
+
+/// The state of an invoice in a coloured word.
+Pill invoicePill(InvoiceRow r) {
+  final (tone, icon) = switch (r.status) {
+    'draft' => (SaloraColors.muted, Icons.edit_note),
+    'void' => (SaloraColors.red, Icons.block),
+    _ => switch (r.paymentStatus) { 'paid' => (SaloraColors.green, Icons.check), 'partial' => (SaloraColors.blue, Icons.timelapse), _ => (SaloraColors.amber, Icons.schedule) },
+  };
+  return Pill(invoiceStateText(r), tone, icon: icon);
+}
 
 /// Invoices: what is still to collect, drafts being built, and everything. People who manage billing can start a new one.
 class InvoiceListScreen extends StatefulWidget {
@@ -80,43 +92,32 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Billing')),
       floatingActionButton: mayManage ? FloatingActionButton.extended(onPressed: _create, icon: const Icon(Icons.add), label: const Text('New invoice')) : null,
-      body: Column(
+      body: ScreenList(
+        onRefresh: _load,
+        underButton: true,
         children: [
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: SegmentedButton<String>(
-              segments: const [ButtonSegment(value: 'unpaid', label: Text('To collect')), ButtonSegment(value: 'draft', label: Text('Drafts')), ButtonSegment(value: 'all', label: Text('All'))],
-              selected: {_filter},
-              onSelectionChanged: (s) {
-                setState(() => _filter = s.first);
-                _load();
+          Choices(
+            options: const [('unpaid', 'To collect'), ('draft', 'Drafts'), ('all', 'All')],
+            value: _filter,
+            onChanged: (v) {
+              setState(() => _filter = v);
+              _load();
+            },
+          ),
+          if (_error != null) ErrorBanner(_error!),
+          if (_items == null && _error == null) const Placeholders(),
+          if (_items != null && _items!.isEmpty) Empty(icon: Icons.receipt_long_outlined, title: _filter == 'unpaid' ? 'Nothing is waiting to be collected.' : _filter == 'draft' ? 'No drafts.' : 'No invoices yet.'),
+          for (final r in _items ?? const <InvoiceRow>[])
+            RowCard(
+              title: r.patientName ?? 'Patient',
+              text: r.number ?? 'Draft',
+              pills: [invoicePill(r), if (r.status == 'issued' && r.balanceMinor > 0) Pill('${formatNaira(r.balanceMinor)} due', SaloraColors.navy)],
+              trailing: Text(formatNaira(r.totalMinor), style: const TextStyle(color: SaloraColors.navy, fontWeight: FontWeight.w700)),
+              onTap: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => InvoiceScreen(invoiceId: r.id, repository: widget.repository)));
+                if (mounted) await _load();
               },
             ),
-          ),
-          Expanded(
-            child: RefreshIndicator(
-              onRefresh: _load,
-              child: ListView(
-                padding: const EdgeInsets.only(bottom: 88),
-                children: [
-                  if (_error != null) Padding(padding: const EdgeInsets.all(12), child: ErrorBanner(_error!)),
-                  if (_items == null && _error == null) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
-                  if (_items != null && _items!.isEmpty) Padding(padding: const EdgeInsets.all(24), child: Center(child: Text(_filter == 'unpaid' ? 'Nothing is waiting to be collected.' : _filter == 'draft' ? 'No drafts.' : 'No invoices yet.'))),
-                  for (final r in _items ?? const <InvoiceRow>[])
-                    ListTile(
-                      leading: Icon(r.status == 'draft' ? Icons.edit_note : r.status == 'void' ? Icons.block : r.balanceMinor > 0 ? Icons.request_quote_outlined : Icons.check_circle_outline),
-                      title: Text(r.patientName ?? 'Patient'),
-                      subtitle: Text('${r.number ?? 'Draft'} · ${invoiceStateText(r)}${r.status == 'issued' && r.balanceMinor > 0 ? ' · ${formatNaira(r.balanceMinor)} due' : ''}'),
-                      trailing: Text(formatNaira(r.totalMinor), style: const TextStyle(fontWeight: FontWeight.w600)),
-                      onTap: () async {
-                        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => InvoiceScreen(invoiceId: r.id, repository: widget.repository)));
-                        if (mounted) await _load();
-                      },
-                    ),
-                ],
-              ),
-            ),
-          ),
         ],
       ),
     );

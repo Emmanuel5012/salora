@@ -71,4 +71,19 @@ class AppLocalizationsIg extends AppLocalizations {
 
   @override
   String get useBiometric => 'Jiri mkpịsị aka ma ọ bụ ihu';
+
+  @override
+  String get appointmentsHint => 'Debe oge, kwado ma nabata onye ọrịa';
+
+  @override
+  String get queuesHint => 'Onye na-eche, onye a kpọrọ na onye a na-elekọta';
+
+  @override
+  String get sectionCare => 'Ndị ọrịa na nlekọta';
+
+  @override
+  String get sectionMoney => 'Ịkwụ ụgwọ';
+
+  @override
+  String get sectionPhones => 'Ekwentị na ọrụ na-enweghị ịntanetị';
 }

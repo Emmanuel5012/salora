@@ -21,5 +21,10 @@
   "signOut": "Fita",
   "switchOrganization": "Canza ƙungiya",
   "noScreens": "Matsayinka bai da wani allo a wannan manhaja tukuna. Ana ƙarawa.",
-  "useBiometric": "Yi amfani da yatsa ko fuska"
+  "useBiometric": "Yi amfani da yatsa ko fuska",
+  "appointmentsHint": "Yi alƙawari, tabbatar da karɓar mara lafiya",
+  "queuesHint": "Wa ke jira, wa aka kira, wa ake dubawa",
+  "sectionCare": "Marasa lafiya da kulawa",
+  "sectionMoney": "Biyan kuɗi",
+  "sectionPhones": "Wayoyi da aiki ba intanet"
 }

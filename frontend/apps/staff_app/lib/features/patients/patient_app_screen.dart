@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/parts.dart';
+import '../../core/theme.dart';
 import '../../core/api_client.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
@@ -98,37 +100,44 @@ class _PatientAppScreenState extends State<PatientAppScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final p = widget.patient;
     return Scaffold(
-      appBar: AppBar(title: Text('Patient app · ${widget.patient.name}')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+      appBar: AppBar(title: const Text('Patient app')),
+      body: ScreenList(
         children: [
-          if (_busy) const LinearProgressIndicator(),
+          PatientHeader(name: p.name, lines: [[p.mrn, if (p.dateOfBirth.isNotEmpty) 'born ${p.dateOfBirth}'].join(' · ')]),
+          if (_busy) const Padding(padding: EdgeInsets.only(bottom: 12), child: LinearProgressIndicator()),
           if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ErrorBanner(_error!)),
           if (_connected == true) ...[
-            Text(_since == null ? 'Connected.' : 'Connected since ${stamp(_since!)}.', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            const Text('The patient sees their appointments, prescriptions, bills and released lab results from this hospital.'),
-            const SizedBox(height: 16),
+            Panel(children: [
+              Row(children: [
+                const ToneIcon(Icons.phonelink_outlined, SaloraColors.green),
+                const SizedBox(width: 12),
+                Expanded(child: Text(_since == null ? 'Connected.' : 'Connected since ${stamp(_since!)}.', style: Theme.of(context).textTheme.titleMedium)),
+              ]),
+              const SizedBox(height: 12),
+              const Text('The patient sees their appointments, prescriptions, bills and released lab results from this hospital.'),
+            ]),
             OutlinedButton(onPressed: _busy ? null : _disconnect, child: const Text('Disconnect the app')),
           ],
           if (_connected == false) ...[
-            const Text('Ask the patient to open "Connect a hospital" in their Salora app and read you the code. It works for 10 minutes.'),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _code,
-              autocorrect: false,
-              textCapitalization: TextCapitalization.characters,
-              decoration: const InputDecoration(labelText: 'Code from the patient\'s app', hintText: 'XXXX-XXXX', border: OutlineInputBorder()),
-            ),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              value: _checked,
-              onChanged: (v) => setState(() => _checked = v ?? false),
-              title: Text('I checked the ID of the person in front of me: this is ${widget.patient.name}, born ${widget.patient.dateOfBirth}'),
-            ),
-            const SizedBox(height: 8),
+            const Notice.info('Ask the patient to open "Connect a hospital" in their Salora app and read you the code. It works for 10 minutes.'),
+            Panel(children: [
+              TextField(
+                controller: _code,
+                autocorrect: false,
+                textCapitalization: TextCapitalization.characters,
+                decoration: const InputDecoration(labelText: 'Code from the patient\'s app', hintText: 'XXXX-XXXX'),
+              ),
+              const SizedBox(height: 8),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: _checked,
+                onChanged: (v) => setState(() => _checked = v ?? false),
+                title: Text('I checked the ID of the person in front of me: this is ${p.name}, born ${p.dateOfBirth}'),
+              ),
+            ]),
             FilledButton(onPressed: _busy ? null : _connect, child: const Text('Connect')),
           ],
         ],

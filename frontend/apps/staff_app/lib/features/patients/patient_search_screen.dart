@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/parts.dart';
+import '../../core/theme.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
 import 'patient_detail_screen.dart';
@@ -95,41 +97,33 @@ class _PatientSearchScreenState extends State<PatientSearchScreen> {
               label: const Text('Register'),
             )
           : null,
-      body: Column(
+      body: ScreenList(
+        underButton: true,
         children: [
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: TextField(
-              controller: _controller,
-              autofocus: true,
-              textInputAction: TextInputAction.search,
-              onChanged: _onChanged,
-              onSubmitted: (v) => v.trim().length >= 2 ? _search(v) : null,
-              decoration: const InputDecoration(prefixIcon: Icon(Icons.search), labelText: 'Name, MRN or phone number', border: OutlineInputBorder()),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            textInputAction: TextInputAction.search,
+            onChanged: _onChanged,
+            onSubmitted: (v) => v.trim().length >= 2 ? _search(v) : null,
+            decoration: const InputDecoration(prefixIcon: Icon(Icons.search), labelText: 'Name, MRN or phone number'),
+          ),
+          SizedBox(height: 16, child: _loading ? const Align(alignment: Alignment.bottomCenter, child: LinearProgressIndicator()) : null),
+          if (_error != null) Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: ErrorBanner(_error!)),
+          if (_results.isEmpty && _error == null)
+            _searched
+                ? const Empty(icon: Icons.person_search_outlined, title: 'No matching patients.', text: 'Check the spelling, or search by MRN or phone number.')
+                : const Empty(icon: Icons.search, title: 'Type at least 2 characters to search.'),
+          for (final p in _results)
+            RowCard(
+              leading: Initials(p.name, person: true),
+              title: p.name,
+              text: [p.mrn, if (p.sex.isNotEmpty) p.sex, if (p.ageOn(today) != null) '${p.ageOn(today)} y'].join(' · '),
+              pills: [if (p.status.isNotEmpty && p.status != 'active') Pill(p.status, SaloraColors.red)],
+              onTap: () => widget.pickMode
+                  ? Navigator.of(context).pop(p)
+                  : Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PatientDetailScreen(patient: p, repository: widget.repository))),
             ),
-          ),
-          if (_loading) const LinearProgressIndicator(),
-          if (_error != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: ErrorBanner(_error!)),
-          Expanded(
-            child: _results.isEmpty
-                ? Center(child: Text(_searched ? 'No matching patients.' : 'Type at least 2 characters to search.'))
-                : ListView.separated(
-                    itemCount: _results.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1),
-                    itemBuilder: (context, i) {
-                      final p = _results[i];
-                      final age = p.ageOn(today);
-                      return ListTile(
-                        title: Text(p.name),
-                        subtitle: Text('${p.mrn} · ${p.sex}${age == null ? '' : ' · $age y'}${p.status == 'active' ? '' : ' · ${p.status}'}'),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => widget.pickMode
-                            ? Navigator.of(context).pop(p)
-                            : Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PatientDetailScreen(patient: p, repository: widget.repository))),
-                      );
-                    },
-                  ),
-          ),
         ],
       ),
     );

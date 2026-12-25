@@ -22,5 +22,10 @@
   "signOut": "Sign out",
   "switchOrganization": "Switch organization",
   "noScreens": "Your role has no screens in this app yet. More are coming.",
-  "useBiometric": "Use fingerprint or face"
+  "useBiometric": "Use fingerprint or face",
+  "appointmentsHint": "Book, confirm and check in",
+  "queuesHint": "Who is waiting, called and in service",
+  "sectionCare": "Patients and care",
+  "sectionMoney": "Payments",
+  "sectionPhones": "Phones and offline work"
 }

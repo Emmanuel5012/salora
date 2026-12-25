@@ -93,9 +93,13 @@ void main() {
       await t.pumpAndSettle();
       expect(rig.server.last('GET invoices').url.queryParameters['unpaid'], '1');
       expect(find.text('Ada Okafor'), findsOneWidget);
-      expect(find.text('INV-0001 · Part paid · ₦7,500.00 due'), findsOneWidget);
+      for (final words in ['INV-0001', 'Part paid', '₦7,500.00 due']) {
+        expect(find.text(words), findsOneWidget, reason: words);
+      }
       expect(find.text('₦10,000.00'), findsOneWidget);
-      expect(find.text('INV-0002 · Paid'), findsOneWidget);
+      expect(find.text('INV-0002'), findsOneWidget);
+      expect(find.text('Paid'), findsOneWidget);
+      expect(find.textContaining(' due'), findsOneWidget, reason: 'Nothing is due on the paid one.');
 
       await t.tap(find.text('Drafts'));
       await t.pumpAndSettle();

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/parts.dart';
+import '../../core/theme.dart';
 import '../../offline/offline_manager.dart';
 import '../../offline/offline_models.dart';
 import '../vitals/vitals_screen.dart' show stamp;
@@ -41,31 +43,27 @@ class OutboxScreen extends StatelessWidget {
     return ListenableBuilder(
       listenable: manager,
       builder: (context, _) {
-        if (manager.state != OfflineState.ready) {
-          // Locked: the in-memory list is empty, which must NOT read as "nothing is waiting".
-          return Scaffold(appBar: AppBar(title: const Text('Outbox')), body: const Padding(padding: EdgeInsets.all(16), child: Text('Locked. Go back and unlock to see what is waiting.')));
-        }
         final items = manager.data.outbox.reversed.toList();
         return Scaffold(
           appBar: AppBar(title: const Text('Outbox')),
-          body: items.isEmpty
-              ? const Center(child: Text('Nothing is waiting.'))
-              : ListView(
-                  children: [
-                    for (final o in items)
-                      Card(
-                        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                        color: o.status == 'pending' ? null : Theme.of(context).colorScheme.errorContainer,
-                        child: ListTile(
-                          leading: Icon(o.status == 'pending' ? Icons.schedule : Icons.warning_amber_rounded),
-                          title: Text(describe(o, manager)),
-                          subtitle: Text(o.status == 'pending' ? 'Waiting to be sent · ${stamp(o.createdAt.toLocal())}' : '${explain(o.reason)}\nRecorded ${stamp(o.createdAt.toLocal())}'),
-                          isThreeLine: o.status != 'pending',
-                          trailing: o.status == 'pending' ? null : TextButton(onPressed: () => _dismiss(context, o.id), child: const Text('Done')),
-                        ),
-                      ),
-                  ],
-                ),
+          body: ScreenList(
+            children: [
+              // Locked: the in-memory list is empty, which must NOT read as "nothing is waiting".
+              if (manager.state != OfflineState.ready)
+                const Empty(icon: Icons.lock_outline, title: 'Locked. Go back and unlock to see what is waiting.')
+              else if (items.isEmpty)
+                const Empty(icon: Icons.check, title: 'Nothing is waiting.')
+              else
+                for (final o in items)
+                  RowCard(
+                    edge: o.status == 'pending' ? null : SaloraColors.red,
+                    leading: ToneIcon(o.status == 'pending' ? Icons.schedule : Icons.warning_amber_rounded, o.status == 'pending' ? SaloraColors.amber : SaloraColors.red),
+                    title: describe(o, manager),
+                    text: o.status == 'pending' ? 'Waiting to be sent · ${stamp(o.createdAt.toLocal())}' : '${explain(o.reason)}\nRecorded ${stamp(o.createdAt.toLocal())}',
+                    actions: [if (o.status != 'pending') FilledButton.tonal(onPressed: () => _dismiss(context, o.id), child: const Text('Done'))],
+                  ),
+            ],
+          ),
         );
       },
     );

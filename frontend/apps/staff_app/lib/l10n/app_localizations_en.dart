@@ -71,4 +71,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get useBiometric => 'Use fingerprint or face';
+
+  @override
+  String get appointmentsHint => 'Book, confirm and check in';
+
+  @override
+  String get queuesHint => 'Who is waiting, called and in service';
+
+  @override
+  String get sectionCare => 'Patients and care';
+
+  @override
+  String get sectionMoney => 'Payments';
+
+  @override
+  String get sectionPhones => 'Phones and offline work';
 }

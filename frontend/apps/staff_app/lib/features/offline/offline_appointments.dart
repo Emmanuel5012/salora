@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/parts.dart';
+import '../../core/theme.dart';
 import '../../core/ui.dart';
 import '../../offline/offline_manager.dart';
 
@@ -33,25 +35,21 @@ class OfflineAppointments extends StatelessWidget {
     final mayCheckIn = manager.session.can('queues.manage');
     final waiting = {for (final o in manager.data.outbox) if (o.type == 'appointment.check_in' && o.status == 'pending') '${o.payload['appointment_id']}'};
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 16),
-        Text('Appointments (${appts.length})', style: Theme.of(context).textTheme.titleMedium),
+        Heading('Appointments (${appts.length})'),
         for (final a in appts)
           Builder(builder: (context) {
             final p = manager.data.patients['${a['patient_id']}'];
             final id = '${a['id']}';
             final queues = manager.data.queues.values.where((q) => q['facility_id'] == a['facility_id']).toList();
             final canCheckIn = mayCheckIn && a['status'] == 'confirmed' && !waiting.contains(id) && queues.isNotEmpty;
-            return ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(p == null ? 'Patient' : '${p['first_name']} ${p['last_name']}'),
-              subtitle: Text('${time(a['starts_at'] as String?)} · ${statusText('${a['status']}')}${p?['mrn'] == null ? '' : ' · ${p!['mrn']}'}'),
-              trailing: waiting.contains(id)
-                  ? const Chip(label: Text('Check-in waiting to be sent'))
-                  : canCheckIn
-                      ? FilledButton.tonal(onPressed: () => _checkIn(context, a, queues), child: const Text('Check in'))
-                      : null,
+            return RowCard(
+              leading: const ToneIcon(Icons.event_available_outlined, SaloraColors.blue),
+              title: p == null ? 'Patient' : '${p['first_name']} ${p['last_name']}',
+              text: '${time(a['starts_at'] as String?)} · ${statusText('${a['status']}')}${p?['mrn'] == null ? '' : ' · ${p!['mrn']}'}',
+              pills: [if (waiting.contains(id)) const Pill('Check-in waiting to be sent', SaloraColors.amber, icon: Icons.schedule)],
+              actions: [if (canCheckIn) FilledButton.tonal(onPressed: () => _checkIn(context, a, queues), child: const Text('Check in'))],
             );
           }),
       ],
@@ -88,12 +86,14 @@ class _CheckInDialogState extends State<_CheckInDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
       title: Text('Check in ${widget.name}'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           DropdownButtonFormField<String>(
+            isExpanded: true,
             value: _queue,
             decoration: const InputDecoration(labelText: 'Queue'),
             items: [for (final q in widget.queues) DropdownMenuItem(value: '${q['id']}', child: Text('${q['name']}'))],
@@ -101,6 +101,7 @@ class _CheckInDialogState extends State<_CheckInDialog> {
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             value: _priority,
             decoration: const InputDecoration(labelText: 'Priority'),
             items: const [DropdownMenuItem(value: 'normal', child: Text('Normal')), DropdownMenuItem(value: 'urgent', child: Text('Urgent')), DropdownMenuItem(value: 'emergency', child: Text('Emergency'))],
