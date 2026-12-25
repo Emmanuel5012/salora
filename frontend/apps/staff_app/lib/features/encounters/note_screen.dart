@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/parts.dart';
+import '../../core/theme.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
 import '../vitals/vitals_screen.dart' show stamp;
@@ -101,63 +103,62 @@ class _NoteScreenState extends State<NoteScreen> {
     final maySign = nursing ? session.can('nursing.manage') : session.can('clinical-notes.sign');
     return Scaffold(
       appBar: AppBar(title: Text(n == null ? 'Note' : noteTypeLabel(n.type))),
-      body: RefreshIndicator(
+      body: ScreenList(
         onRefresh: _load,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            if (_notice != null) Card(color: Theme.of(context).colorScheme.primaryContainer, child: Padding(padding: const EdgeInsets.all(12), child: Text(_notice!))),
-            if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: ErrorBanner(_error!)),
-            if (n == null && _error == null) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
-            if (n != null) ...[
-              Text(n.signed ? 'Signed · version ${n.latestVersionNo}' : 'Draft · version ${n.latestVersionNo}', style: Theme.of(context).textTheme.labelLarge),
-              const SizedBox(height: 8),
-              if (_editing)
-                TextField(controller: _text, minLines: 6, maxLines: 20, maxLength: 50000, decoration: const InputDecoration(border: OutlineInputBorder()))
-              else
-                SelectableText(n.content),
-              const SizedBox(height: 12),
-              if (_editing)
-                Row(children: [
-                  FilledButton(onPressed: _busy || _text.text.trim().isEmpty ? null : () => _run(() => _repo.addVersion(widget.noteId, content: _text.text.trim(), baseVersionNo: n.latestVersionNo), 'Saved as version ${n.latestVersionNo + 1}.'), child: const Text('Save changes')),
-                  const SizedBox(width: 8),
-                  TextButton(onPressed: _busy ? null : () => setState(() => _editing = false), child: const Text('Discard')),
-                ])
-              else
-                Wrap(spacing: 8, children: [
-                  if (!n.signed && mayWrite)
-                    OutlinedButton.icon(
-                      onPressed: _busy
-                          ? null
-                          : () => setState(() {
-                                _text.text = n.content;
-                                _editing = true;
-                              }),
-                      icon: const Icon(Icons.edit_outlined),
-                      label: const Text('Edit draft'),
-                    ),
-                  if (!n.signed && maySign) FilledButton.icon(onPressed: _busy ? null : _sign, icon: const Icon(Icons.verified_outlined), label: const Text('Sign')),
-                  if (n.signed && maySign) OutlinedButton.icon(onPressed: _busy ? null : _amend, icon: const Icon(Icons.history_edu_outlined), label: const Text('Amend')),
-                ]),
-              if (n.amendmentReasons.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                Text('Amendments', style: Theme.of(context).textTheme.titleMedium),
-                for (final r in n.amendmentReasons) Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text('• $r')),
-              ],
-              if (n.versions.length > 1) ...[
-                const SizedBox(height: 16),
-                Text('History', style: Theme.of(context).textTheme.titleMedium),
-                for (final v in n.versions.reversed)
-                  ExpansionTile(
-                    tilePadding: EdgeInsets.zero,
+        children: [
+          if (_notice != null) Notice(_notice!),
+          if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ErrorBanner(_error!)),
+          if (n == null && _error == null) const Placeholders(),
+          if (n != null) ...[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: n.signed ? Pill('Signed · version ${n.latestVersionNo}', SaloraColors.green, icon: Icons.verified_outlined) : Pill('Draft · version ${n.latestVersionNo}', SaloraColors.amber, icon: Icons.edit_note),
+            ),
+            const SizedBox(height: 12),
+            if (_editing) TextField(controller: _text, minLines: 6, maxLines: 20, maxLength: 50000) else Panel(children: [SelectableText(n.content, style: const TextStyle(fontSize: 16, height: 1.5))]),
+            const SizedBox(height: 4),
+            if (_editing)
+              Wrap(spacing: 8, children: [
+                FilledButton(onPressed: _busy || _text.text.trim().isEmpty ? null : () => _run(() => _repo.addVersion(widget.noteId, content: _text.text.trim(), baseVersionNo: n.latestVersionNo), 'Saved as version ${n.latestVersionNo + 1}.'), child: const Text('Save changes')),
+                TextButton(onPressed: _busy ? null : () => setState(() => _editing = false), child: const Text('Discard')),
+              ])
+            else
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                if (!n.signed && maySign) FilledButton.icon(onPressed: _busy ? null : _sign, icon: const Icon(Icons.verified_outlined), label: const Text('Sign')),
+                if (!n.signed && mayWrite)
+                  OutlinedButton.icon(
+                    onPressed: _busy
+                        ? null
+                        : () => setState(() {
+                              _text.text = n.content;
+                              _editing = true;
+                            }),
+                    icon: const Icon(Icons.edit_outlined),
+                    label: const Text('Edit draft'),
+                  ),
+                if (n.signed && maySign) OutlinedButton.icon(onPressed: _busy ? null : _amend, icon: const Icon(Icons.history_edu_outlined), label: const Text('Amend')),
+              ]),
+            if (n.amendmentReasons.isNotEmpty) ...[
+              const Heading('Amendments'),
+              Panel(children: [for (final r in n.amendmentReasons) Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text('• $r'))]),
+            ],
+            if (n.versions.length > 1) ...[
+              const Heading('History'),
+              for (final v in n.versions.reversed)
+                Card(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  clipBehavior: Clip.antiAlias,
+                  child: ExpansionTile(
+                    shape: const Border(),
                     title: Text('Version ${v.versionNo}${v.signedAt == null ? '' : ' · signed ${stamp(v.signedAt!)}'}'),
                     subtitle: Text(v.createdAt == null ? v.kind : '${v.kind} · ${stamp(v.createdAt!)}'),
-                    children: [Align(alignment: Alignment.centerLeft, child: Padding(padding: const EdgeInsets.only(bottom: 8), child: SelectableText(v.content)))],
+                    childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    children: [Align(alignment: Alignment.centerLeft, child: SelectableText(v.content))],
                   ),
-              ],
+                ),
             ],
           ],
-        ),
+        ],
       ),
     );
   }
@@ -190,7 +191,7 @@ class _AmendDialogState extends State<_AmendDialog> {
       title: const Text('Amend this signed note'),
       content: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: _content, minLines: 5, maxLines: 12, decoration: const InputDecoration(labelText: 'Corrected note', border: OutlineInputBorder()), onChanged: (_) => setState(() {})),
+          TextField(controller: _content, minLines: 5, maxLines: 12, decoration: const InputDecoration(labelText: 'Corrected note'), onChanged: (_) => setState(() {})),
           const SizedBox(height: 12),
           TextField(controller: _reason, maxLength: 500, decoration: const InputDecoration(labelText: 'Why is it being amended?', helperText: 'At least 10 characters; kept in the record'), onChanged: (_) => setState(() {})),
         ]),

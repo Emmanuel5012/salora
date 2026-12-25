@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/parts.dart';
+import '../../core/theme.dart';
 import '../../core/api_client.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
@@ -143,57 +145,61 @@ class _DispenseScreenState extends State<DispenseScreen> {
     final d = widget.detail;
     return Scaffold(
       appBar: AppBar(title: const Text('Dispense')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+      body: ScreenList(
         children: [
-          Text(d.patientName ?? 'Patient', style: Theme.of(context).textTheme.titleLarge),
-          Text([if (d.mrn != null) d.mrn!, if (d.dateOfBirth != null) 'born ${d.dateOfBirth}'].join(' · ')),
-          const SizedBox(height: 12),
+          PatientHeader(name: d.patientName ?? 'Patient', lines: [[if (d.mrn != null) d.mrn!, if (d.dateOfBirth != null) 'born ${d.dateOfBirth}'].join(' · ')]),
           if (_locations == null && _error == null) const Center(child: CircularProgressIndicator()),
-          if (_locations != null && _locations!.isEmpty) const Text('There is no stock location at this pharmacy for you to dispense from.'),
+          if (_locations != null && _locations!.isEmpty) const Notice.info('There is no stock location at this pharmacy for you to dispense from.'),
           if (_locations != null && _locations!.length > 1)
-            DropdownButtonFormField<String>(
-              value: _location,
-              decoration: const InputDecoration(labelText: 'Dispense from', border: OutlineInputBorder()),
-              items: [for (final l in _locations!) DropdownMenuItem(value: l.id, child: Text(l.name))],
-              onChanged: (v) {
-                setState(() => _location = v);
-                _loadWitnesses();
-              },
-            ),
-          const SizedBox(height: 12),
-          if (_items.isEmpty) const Text('Everything on this prescription has been dispensed, or has no quantity set by the prescriber.'),
-          for (final i in _items)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: TextField(
-                controller: _qty0[i.id],
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: InputDecoration(labelText: '${i.name}${i.isControlled ? ' (controlled)' : ''}', helperText: '${_qty(i.remaining!)} left to dispense', border: const OutlineInputBorder()),
+              child: DropdownButtonFormField<String>(
+                value: _location,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Dispense from'),
+                items: [for (final l in _locations!) DropdownMenuItem(value: l.id, child: Text(l.name))],
+                onChanged: (v) {
+                  setState(() => _location = v);
+                  _loadWitnesses();
+                },
               ),
             ),
+          if (_items.isEmpty) const Empty(icon: Icons.check, title: 'Nothing left to dispense', text: 'Everything on this prescription has been dispensed, or has no quantity set by the prescriber.'),
+          if (_items.isNotEmpty)
+            Panel(children: [
+              const PanelTitle('How much of each'),
+              const SizedBox(height: 8),
+              for (final (n, i) in _items.indexed)
+                Padding(
+                  padding: EdgeInsets.only(bottom: n == _items.length - 1 ? 0 : 14),
+                  child: TextField(
+                    controller: _qty0[i.id],
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(labelText: '${i.name}${i.isControlled ? ' (controlled)' : ''}', helperText: '${_qty(i.remaining!)} left to dispense'),
+                  ),
+                ),
+            ]),
           if (_hasControlled) ...[
-            Card(
-              color: Theme.of(context).colorScheme.secondaryContainer,
-              child: const Padding(padding: EdgeInsets.all(12), child: Text('A controlled medicine needs a second pharmacy staff member to witness. They confirm by typing their own password when you press Dispense.')),
-            ),
-            const SizedBox(height: 8),
+            const Notice('A controlled medicine needs a second pharmacy staff member to witness. They confirm by typing their own password when you press Dispense.', icon: Icons.lock_outline, tone: SaloraColors.amber),
             if (_location != null && _witnesses == null && _error == null) const Center(child: CircularProgressIndicator()),
-            if (_witnesses != null && _witnesses!.isEmpty) const Text('No other pharmacy staff are available to witness at this location.'),
+            if (_witnesses != null && _witnesses!.isEmpty) const Padding(padding: EdgeInsets.only(bottom: 12), child: Text('No other pharmacy staff are available to witness at this location.')),
             if (_witnesses != null && _witnesses!.isNotEmpty)
-              DropdownButtonFormField<String>(
-                value: _witness,
-                decoration: const InputDecoration(labelText: 'Witness', border: OutlineInputBorder()),
-                items: [for (final w in _witnesses!) DropdownMenuItem(value: w.membershipId, child: Text(w.name))],
-                onChanged: (v) => setState(() => _witness = v),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: DropdownButtonFormField<String>(
+                  value: _witness,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Witness'),
+                  items: [for (final w in _witnesses!) DropdownMenuItem(value: w.membershipId, child: Text(w.name))],
+                  onChanged: (v) => setState(() => _witness = v),
+                ),
               ),
-            const SizedBox(height: 12),
           ],
           if (_askOverride) ...[
-            TextField(controller: _override, maxLines: 3, maxLength: 2000, decoration: const InputDecoration(labelText: 'Clinical reason for going ahead despite the allergy', helperText: 'At least 15 characters. Only if you have checked with the prescriber; kept in the record', border: OutlineInputBorder())),
-            const SizedBox(height: 8),
+            TextField(controller: _override, maxLines: 3, maxLength: 2000, decoration: const InputDecoration(labelText: 'Clinical reason for going ahead despite the allergy', helperText: 'At least 15 characters. Only if you have checked with the prescriber; kept in the record', helperMaxLines: 3)),
+            const SizedBox(height: 12),
           ],
-          if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: ErrorBanner(_error!)),
+          if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ErrorBanner(_error!)),
           FilledButton(onPressed: _busy || _items.isEmpty ? null : _submit, child: Text(_busy ? 'Dispensing…' : 'Dispense')),
         ],
       ),
@@ -224,6 +230,7 @@ class _WitnessDialogState extends State<_WitnessDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
       title: Text('${widget.name}: confirm as witness'),
       content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('${widget.name} must be here and type their own password. It is sent once to confirm they are present and is not kept.'),
@@ -235,7 +242,7 @@ class _WitnessDialogState extends State<_WitnessDialog> {
           autocorrect: false,
           enableSuggestions: false,
           onChanged: (_) => setState(() {}),
-          decoration: InputDecoration(labelText: 'Witness password', border: const OutlineInputBorder(), suffixIcon: IconButton(tooltip: _hide ? 'Show' : 'Hide', icon: Icon(_hide ? Icons.visibility : Icons.visibility_off), onPressed: () => setState(() => _hide = !_hide))),
+          decoration: InputDecoration(labelText: 'Witness password', suffixIcon: IconButton(tooltip: _hide ? 'Show' : 'Hide', icon: Icon(_hide ? Icons.visibility : Icons.visibility_off), onPressed: () => setState(() => _hide = !_hide))),
         ),
       ]),
       actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')), FilledButton(onPressed: _pw.text.isEmpty ? null : () => Navigator.pop(context, _pw.text), child: const Text('Confirm and dispense'))],

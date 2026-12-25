@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/parts.dart';
+import '../../core/theme.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
 import '../patients/patient_repository.dart';
@@ -98,74 +100,75 @@ class _EncounterScreenState extends State<EncounterScreen> {
   Widget build(BuildContext context) {
     final session = context.watch<Session>();
     final d = _d;
+    final p = widget.patient;
     final open = d?.summary.isOpen ?? false;
     final mayNote = session.can('clinical-notes.write') || session.can('nursing.manage');
     return Scaffold(
       appBar: AppBar(title: Text(d == null ? 'Visit' : encounterTypeLabel(d.summary.type))),
-      body: RefreshIndicator(
+      body: ScreenList(
         onRefresh: _load,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Text(widget.patient.name, style: Theme.of(context).textTheme.titleLarge),
-            Text('${widget.patient.mrn} · born ${widget.patient.dateOfBirth}'),
-            const SizedBox(height: 8),
-            if (_notice != null) Card(color: Theme.of(context).colorScheme.primaryContainer, child: Padding(padding: const EdgeInsets.all(12), child: Text(_notice!))),
-            if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: ErrorBanner(_error!)),
-            if (d == null && _error == null) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
-            if (d != null) ...[
-              Text(open ? 'Open since ${d.summary.startedAt == null ? '' : stamp(d.summary.startedAt!)}' : d.summary.status == 'cancelled' ? 'Cancelled' : 'Completed ${d.summary.endedAt == null ? '' : stamp(d.summary.endedAt!)}${d.summary.disposition == null ? '' : ' · ${dispositionLabel(d.summary.disposition)}'}'),
-              if ((d.chiefComplaint ?? '').isNotEmpty) ...[const SizedBox(height: 12), const Text('Reason for the visit', style: TextStyle(fontWeight: FontWeight.w600)), Text(d.chiefComplaint!)],
-              if ((d.followUp ?? '').isNotEmpty) ...[const SizedBox(height: 12), const Text('Follow-up', style: TextStyle(fontWeight: FontWeight.w600)), Text(d.followUp!)],
-              if (open) ...[
-                const SizedBox(height: 12),
-                Wrap(spacing: 8, runSpacing: 8, children: [
-                  if (mayNote) FilledButton.icon(onPressed: _addNote, icon: const Icon(Icons.note_add_outlined), label: const Text('Add a note')),
-                  if (session.can('vitals.record'))
-                    OutlinedButton.icon(
-                      onPressed: () async {
-                        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => VitalsScreen(patient: widget.patient, facilityId: d.summary.facilityId)));
-                        if (mounted) await _load(keepMessages: true);
-                      },
-                      icon: const Icon(Icons.monitor_heart_outlined),
-                      label: const Text('Record vital signs'),
-                    ),
-                  if (session.can('encounters.manage')) OutlinedButton.icon(onPressed: _complete, icon: const Icon(Icons.check_circle_outline), label: const Text('Complete visit')),
-                  if (session.can('encounters.manage')) TextButton(onPressed: _cancel, child: const Text('Cancel visit')),
-                ]),
-              ],
-              const SizedBox(height: 16),
-              Text('Notes (${d.notes.length})', style: Theme.of(context).textTheme.titleMedium),
-              if (d.notes.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('No notes yet.')),
-              for (final n in d.notes)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(n.signed ? Icons.verified_outlined : Icons.edit_note),
-                  title: Text(noteTypeLabel(n.type)),
-                  subtitle: Text(n.signed ? 'Signed · version ${n.latestVersionNo}' : 'Draft · version ${n.latestVersionNo}'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () async {
-                    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NoteScreen(noteId: n.id, repository: widget.repository)));
-                    if (mounted) await _load(keepMessages: true);
-                  },
+        children: [
+          PatientHeader(
+            name: p.name,
+            lines: [[p.mrn, if (p.dateOfBirth.isNotEmpty) 'born ${p.dateOfBirth}'].join(' · ')],
+            pills: [
+              if (d != null)
+                Pill(
+                  open ? 'Open since ${d.summary.startedAt == null ? '' : stamp(d.summary.startedAt!)}' : d.summary.status == 'cancelled' ? 'Cancelled' : 'Completed ${d.summary.endedAt == null ? '' : stamp(d.summary.endedAt!)}${d.summary.disposition == null ? '' : ' · ${dispositionLabel(d.summary.disposition)}'}',
+                  open ? SaloraColors.tealDeep : d.summary.status == 'cancelled' ? SaloraColors.red : SaloraColors.green,
+                  icon: open ? Icons.schedule : d.summary.status == 'cancelled' ? Icons.close : Icons.check,
                 ),
-              if (d.vitals.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                Text('Vital signs', style: Theme.of(context).textTheme.titleMedium),
-                for (final v in d.vitals.reversed) ListTile(dense: true, contentPadding: EdgeInsets.zero, title: Text(v.summary.isEmpty ? '(no values)' : v.summary), subtitle: Text(v.recordedAt == null ? '' : stamp(v.recordedAt!))),
-              ],
-              if (d.diagnoses.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                Text('Diagnoses', style: Theme.of(context).textTheme.titleMedium),
-                for (final x in d.diagnoses) Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text('• $x')),
-              ],
-              if (d.prescriptionCount > 0 || d.referralCount > 0) ...[
-                const SizedBox(height: 16),
-                Text('${d.prescriptionCount} prescription(s) · ${d.referralCount} referral(s) on this visit. They are managed on the web for now.', style: const TextStyle(fontStyle: FontStyle.italic)),
-              ],
             ],
+          ),
+          if (_notice != null) Notice(_notice!),
+          if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ErrorBanner(_error!)),
+          if (d == null && _error == null) const Placeholders(),
+          if (d != null) ...[
+            if ((d.chiefComplaint ?? '').isNotEmpty || (d.followUp ?? '').isNotEmpty)
+              Panel(children: [
+                if ((d.chiefComplaint ?? '').isNotEmpty) ...[const PanelTitle('Reason for the visit'), Text(d.chiefComplaint!)],
+                if ((d.chiefComplaint ?? '').isNotEmpty && (d.followUp ?? '').isNotEmpty) const SizedBox(height: 16),
+                if ((d.followUp ?? '').isNotEmpty) ...[const PanelTitle('Follow-up'), Text(d.followUp!)],
+              ]),
+            if (open) ...[
+              if (mayNote) Padding(padding: const EdgeInsets.only(bottom: 8), child: FilledButton.icon(onPressed: _addNote, icon: const Icon(Icons.note_add_outlined), label: const Text('Add a note'))),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                if (session.can('vitals.record'))
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => VitalsScreen(patient: widget.patient, facilityId: d.summary.facilityId)));
+                      if (mounted) await _load(keepMessages: true);
+                    },
+                    icon: const Icon(Icons.monitor_heart_outlined),
+                    label: const Text('Record vital signs'),
+                  ),
+                if (session.can('encounters.manage')) OutlinedButton.icon(onPressed: _complete, icon: const Icon(Icons.check_circle_outline), label: const Text('Complete visit')),
+                if (session.can('encounters.manage')) TextButton(style: TextButton.styleFrom(foregroundColor: SaloraColors.red), onPressed: _cancel, child: const Text('Cancel visit')),
+              ]),
+            ],
+            Heading('Notes (${d.notes.length})'),
+            if (d.notes.isEmpty) const Text('No notes yet.'),
+            for (final n in d.notes)
+              RowCard(
+                leading: ToneIcon(n.signed ? Icons.verified_outlined : Icons.edit_note, n.signed ? SaloraColors.green : SaloraColors.amber),
+                title: noteTypeLabel(n.type),
+                text: n.signed ? 'Signed · version ${n.latestVersionNo}' : 'Draft · version ${n.latestVersionNo}',
+                onTap: () async {
+                  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NoteScreen(noteId: n.id, repository: widget.repository)));
+                  if (mounted) await _load(keepMessages: true);
+                },
+              ),
+            if (d.vitals.isNotEmpty) ...[
+              const Heading('Vital signs'),
+              for (final v in d.vitals.reversed) RowCard(title: v.summary.isEmpty ? '(no values)' : v.summary, text: v.recordedAt == null ? '' : stamp(v.recordedAt!)),
+            ],
+            if (d.diagnoses.isNotEmpty) ...[
+              const Heading('Diagnoses'),
+              Panel(children: [for (final x in d.diagnoses) Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text('• $x'))]),
+            ],
+            if (d.prescriptionCount > 0 || d.referralCount > 0) Notice.info('${d.prescriptionCount} prescription(s) · ${d.referralCount} referral(s) on this visit. They are managed on the web for now.'),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -191,9 +194,11 @@ class _CompleteDialogState extends State<_CompleteDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
       title: const Text('Complete this visit'),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
         DropdownButtonFormField<String>(
+          isExpanded: true,
           value: _disposition,
           decoration: const InputDecoration(labelText: 'Outcome'),
           items: [for (final d in dispositions) DropdownMenuItem(value: d.$1, child: Text(d.$2))],
@@ -260,13 +265,14 @@ class _NewNoteDialogState extends State<_NewNoteDialog> {
       content: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           DropdownButtonFormField<String>(
+            isExpanded: true,
             value: _type,
             decoration: const InputDecoration(labelText: 'Kind of note'),
             items: [for (final t in widget.types) DropdownMenuItem(value: t.$1, child: Text(t.$2))],
             onChanged: (v) => setState(() => _type = v ?? _type),
           ),
           const SizedBox(height: 8),
-          TextField(controller: _content, autofocus: true, minLines: 5, maxLines: 12, maxLength: 50000, decoration: const InputDecoration(labelText: 'Note', border: OutlineInputBorder()), onChanged: (_) => setState(() {})),
+          TextField(controller: _content, autofocus: true, minLines: 5, maxLines: 12, maxLength: 50000, decoration: const InputDecoration(labelText: 'Note'), onChanged: (_) => setState(() {})),
         ]),
       ),
       actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')), FilledButton(onPressed: _content.text.trim().isEmpty ? null : () => Navigator.pop(context, (_type, _content.text.trim())), child: const Text('Save draft'))],

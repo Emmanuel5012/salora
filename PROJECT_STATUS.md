@@ -4,7 +4,7 @@ Last updated 25 December 2026, after the redesign of the marketplace website and
 
 ## Where things stand
 - **Backend (Laravel 12, `backend/`)**: modular monolith, REST `/api/v1` and `/integration/v1`. Full suite: 808 tests, all passing, 1 skipped (SQLite in memory; the new doctor search and suggestions have not run on MySQL yet, CI does that). `ConnectorHarnessTest` can fail on Windows from a temp-folder permission error; it passes when re-run.
-- **Staff app (Flutter, `frontend/apps/staff_app/`)**: 244 tests passing, 8 skipped; `flutter analyze` shows no errors. Android biometric/Face ID configuration added but not tried on a device or emulator.
+- **Staff app (Flutter, `frontend/apps/staff_app/`)**: redesigned with the same look as the patient app. 248 tests passing, 8 skipped (they need a running server); `flutter analyze` shows no errors; Android debug build works. The new look has not been tried on a phone. Android biometric/Face ID configuration added but not tried on a device or emulator.
 - **Patient app (Flutter, `frontend/apps/patient_app/`)**: 36 tests passing, Android debug build works; not yet tried on a phone. Redesigned: searches places, doctors, medicines and tests. Shares `frontend/packages/salora_core` with the staff app.
 - **Admin portal (`admin-web/`)**: type-check clean, 56 tests passing.
 - **Marketplace site (`marketplace-web/`)**: type-check clean, 90 tests passing. Redesigned (branch `feature/marketplace-redesign`): search with suggestions, doctors, insurers, saved places. Deploy the API before the website.

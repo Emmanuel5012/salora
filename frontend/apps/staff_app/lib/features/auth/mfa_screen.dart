@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/parts.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
 
@@ -41,39 +42,22 @@ class _MfaScreenState extends State<MfaScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Two-step verification'), automaticallyImplyLeading: false),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text('Open your authenticator app and enter the current code for Salora.'),
-                  const SizedBox(height: 16),
-                  if (_error != null) ...[ErrorBanner(_error!), const SizedBox(height: 12)],
-                  TextField(
-                    controller: _code,
-                    keyboardType: TextInputType.number,
-                    autofocus: true,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 24, letterSpacing: 6),
-                    onSubmitted: (_) => _verify(),
-                    decoration: const InputDecoration(labelText: 'Code', border: OutlineInputBorder()),
-                  ),
-                  const SizedBox(height: 20),
-                  FilledButton(onPressed: _busy ? null : _verify, child: _busy ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Verify')),
-                  TextButton(onPressed: _busy ? null : () => context.read<Session>().logout(), child: const Text('Cancel and sign out')),
-                ],
-              ),
-            ),
-          ),
+  Widget build(BuildContext context) => SignInFrame(subtitle: 'Two-step verification', children: [
+        const Text('Open your authenticator app and enter the current code for Salora.'),
+        const SizedBox(height: 16),
+        if (_error != null) ...[ErrorBanner(_error!), const SizedBox(height: 16)],
+        TextField(
+          controller: _code,
+          keyboardType: TextInputType.number,
+          autofocus: true,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 24, letterSpacing: 6),
+          onSubmitted: (_) => _verify(),
+          decoration: const InputDecoration(labelText: 'Code'),
         ),
-      ),
-    );
-  }
+        const SizedBox(height: 20),
+        FilledButton(onPressed: _busy ? null : _verify, child: _busy ? buttonSpinner : const Text('Verify')),
+        const SizedBox(height: 4),
+        TextButton(onPressed: _busy ? null : () => context.read<Session>().logout(), child: const Text('Cancel and sign out')),
+      ]);
 }

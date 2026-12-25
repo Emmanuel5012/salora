@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/parts.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
 import '../patients/patient_repository.dart';
@@ -81,18 +82,21 @@ class _VitalsScreenState extends State<VitalsScreen> {
   Widget build(BuildContext context) {
     final session = context.watch<Session>();
     final canStart = session.can('encounters.manage');
+    final p = widget.patient;
     return Scaffold(
-      appBar: AppBar(title: Text('Vitals · ${widget.patient.name}')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+      appBar: AppBar(title: const Text('Vital signs')),
+      body: ScreenList(
         children: [
-          if (_loading) const LinearProgressIndicator(),
+          PatientHeader(name: p.name, lines: [[p.mrn, if (p.dateOfBirth.isNotEmpty) 'born ${p.dateOfBirth}'].join(' · ')]),
+          if (_loading) const Padding(padding: EdgeInsets.only(bottom: 12), child: LinearProgressIndicator()),
           if (_error != null) ...[ErrorBanner(_error!), const SizedBox(height: 12)],
-          if (!_loading && _encounter == null) ...[
-            const Text('This patient has no open visit at this facility, so readings have nowhere to go yet.'),
-            const SizedBox(height: 12),
-            if (canStart) FilledButton(onPressed: _starting ? null : _startVisit, child: const Text('Start a visit')) else const Text('Ask someone who can start visits to open one.'),
-          ],
+          if (!_loading && _encounter == null)
+            Empty(
+              icon: Icons.meeting_room_outlined,
+              title: 'No open visit',
+              text: 'This patient has no open visit at this facility, so readings have nowhere to go yet.${canStart ? '' : ' Ask someone who can start visits to open one.'}',
+              action: canStart ? FilledButton(onPressed: _starting ? null : _startVisit, child: const Text('Start a visit')) : null,
+            ),
           if (_encounter != null)
             VitalsForm(
               onSubmit: (values, notes) async {
@@ -102,13 +106,11 @@ class _VitalsScreenState extends State<VitalsScreen> {
               onUncertain: () => _loadHistory(session),
             ),
           if (_history != null) ...[
-            const SizedBox(height: 20),
-            Text('Recent readings', style: Theme.of(context).textTheme.titleMedium),
-            if (_history!.isEmpty) const Padding(padding: EdgeInsets.only(top: 8), child: Text('None recorded yet.')),
-            for (final r in _history!)
-              ListTile(dense: true, contentPadding: EdgeInsets.zero, title: Text(r.summary.isEmpty ? '(no values)' : r.summary), subtitle: Text(r.recordedAt == null ? '' : stamp(r.recordedAt!))),
+            const Heading('Recent readings'),
+            if (_history!.isEmpty) const Text('None recorded yet.'),
+            for (final r in _history!) RowCard(title: r.summary.isEmpty ? '(no values)' : r.summary, text: r.recordedAt == null ? '' : stamp(r.recordedAt!)),
           ],
-          if (_historyNote != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_historyNote!)),
+          if (_historyNote != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_historyNote!)),
         ],
       ),
     );

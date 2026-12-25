@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Staff app redesign
+- **Every screen** now has the same look as the patient app and the website: grouped home tiles, cards, and a status that is always written in words as well as coloured. What people can do, permissions and API calls are unchanged.
+- **Safer to read:** the patient's name, record number and date of birth head the vitals, visit, dispensing and lab-list screens (name and record number on an invoice); allergies come before any button on the patient screen; abnormal lab results are highlighted with their reference range; the unit of every vital sign shows before typing; emergency and urgent tickets are outlined in a queue; recording a death is last and quiet.
+- **Small additions:** tap the date in Appointments to open a calendar; a patient opened from a queue shows their date of birth and sex; the offline vitals screen shows the visit's time in local time.
+- **Shared design parts** for both phone apps are in `frontend/packages/salora_core/lib/parts.dart`.
+- **Tests** open every main screen on a small phone with text at double size, on a tablet, and on a normal phone for contrast, button size and button names.
+- **Not done:** not tried on a real phone. The new Hausa, Igbo and Yoruba words need a speaker's review.
+
 ### Patient app redesign
 - **Find** now searches places, doctors, medicines and tests, with kinds of place, "Can be booked here", "Verified" and "Emergency services" as filters. Hospital pages show services with how to prepare, doctors, the week's hours, insurers and directions. The next visit is shown large, and a booking shows how far it has got.
 - **Shared theme** (`frontend/packages/salora_core`) uses the website's colours, so the staff app changes colour too; its screens are otherwise as they were. A test measures the contrast of every tone.

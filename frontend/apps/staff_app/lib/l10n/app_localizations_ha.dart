@@ -71,4 +71,19 @@ class AppLocalizationsHa extends AppLocalizations {
 
   @override
   String get useBiometric => 'Yi amfani da yatsa ko fuska';
+
+  @override
+  String get appointmentsHint => 'Yi alƙawari, tabbatar da karɓar mara lafiya';
+
+  @override
+  String get queuesHint => 'Wa ke jira, wa aka kira, wa ake dubawa';
+
+  @override
+  String get sectionCare => 'Marasa lafiya da kulawa';
+
+  @override
+  String get sectionMoney => 'Biyan kuɗi';
+
+  @override
+  String get sectionPhones => 'Wayoyi da aiki ba intanet';
 }

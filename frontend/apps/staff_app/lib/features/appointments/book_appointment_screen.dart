@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/parts.dart';
+import '../../core/theme.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
 import '../patients/patient_repository.dart';
@@ -117,48 +119,40 @@ class _BookAppointmentScreenState extends State<BookAppointmentScreen> {
     final ready = _patient != null && _slotId != null && !_booking;
     return Scaffold(
       appBar: AppBar(title: const Text('Book an appointment')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+      body: ScreenList(
         children: [
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.person_outline),
-              title: Text(_patient == null ? 'Choose a patient' : _patient!.name),
-              subtitle: _patient == null ? null : Text('${_patient!.mrn} · born ${_patient!.dateOfBirth}'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: _pickPatient,
-            ),
+          const Heading('Who is coming'),
+          RowCard(
+            leading: _patient == null ? const ToneIcon(Icons.person_search_outlined, SaloraColors.teal) : Initials(_patient!.name, person: true),
+            title: _patient == null ? 'Choose a patient' : _patient!.name,
+            text: _patient == null ? null : '${_patient!.mrn} · born ${_patient!.dateOfBirth}',
+            onTap: _pickPatient,
           ),
-          const SizedBox(height: 12),
+          const Heading('When'),
           if (_facilities == null && _error == null) const Center(child: CircularProgressIndicator()),
           if (_facilities != null && _facilities!.length > 1)
-            DropdownButtonFormField<String>(
-              value: _facility,
-              decoration: const InputDecoration(labelText: 'Facility', border: OutlineInputBorder()),
-              items: [for (final f in _facilities!) DropdownMenuItem(value: f.id, child: Text(f.name))],
-              onChanged: (v) {
-                setState(() => _facility = v);
-                _loadSlots();
-              },
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: DropdownButtonFormField<String>(
+                value: _facility,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Facility'),
+                items: [for (final f in _facilities!) DropdownMenuItem(value: f.id, child: Text(f.name))],
+                onChanged: (v) {
+                  setState(() => _facility = v);
+                  _loadSlots();
+                },
+              ),
             ),
-          if (_facilities != null && _facilities!.isEmpty) const Text('You are not assigned to a facility, so there is nowhere to book.'),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(onPressed: _pickDay, icon: const Icon(Icons.calendar_month), label: Text(dayLabel(_day, _today))),
+          if (_facilities != null && _facilities!.isEmpty) const Notice.info('You are not assigned to a facility, so there is nowhere to book.'),
+          OutlinedButton.icon(onPressed: _pickDay, icon: const Icon(Icons.calendar_month_outlined), label: Text(dayLabel(_day, _today))),
           const SizedBox(height: 12),
           if (_facility != null && _slots == null && _error == null) const Center(child: CircularProgressIndicator()),
-          if (_slots != null && _slots!.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Text('No open times on this day. Try another day.')),
-          if (_slots != null && _slots!.isNotEmpty) ...[
-            Text('Open times', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [for (final s in _slots!) ChoiceChip(label: Text(_hm(s.startsAt)), selected: _slotId == s.id, onSelected: (_) => setState(() => _slotId = s.id))],
-            ),
-          ],
-          const SizedBox(height: 12),
-          TextField(controller: _reason, maxLength: 500, decoration: const InputDecoration(labelText: 'Reason (optional)', border: OutlineInputBorder())),
-          if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: ErrorBanner(_error!)),
+          if (_slots != null && _slots!.isEmpty) const Empty(icon: Icons.event_busy_outlined, title: 'No open times on this day. Try another day.'),
+          if (_slots != null && _slots!.isNotEmpty) Panel(children: [const PanelTitle('Open times'), Choices(options: [for (final s in _slots!) (s.id, _hm(s.startsAt))], value: _slotId, onChanged: (v) => setState(() => _slotId = v))]),
+          TextField(controller: _reason, maxLength: 500, decoration: const InputDecoration(labelText: 'Reason (optional)')),
+          const SizedBox(height: 8),
+          if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ErrorBanner(_error!)),
           FilledButton(onPressed: ready ? _book : null, child: Text(_booking ? 'Booking…' : 'Book')),
         ],
       ),

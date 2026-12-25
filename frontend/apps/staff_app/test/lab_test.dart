@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:salora_staff/core/parts.dart';
 import 'package:salora_staff/features/lab/lab_repository.dart';
 import 'package:salora_staff/features/lab/lab_screens.dart';
 import 'package:salora_staff/features/patients/patient_detail_screen.dart';
@@ -40,9 +41,9 @@ void main() {
     await t.pumpWidget(appWith(rig.session, LabRequestListScreen(key: UniqueKey(), patient: _patient)));
     await t.pumpAndSettle();
     expect(rig.server.last('GET lab-requests').url.queryParameters['patient_id'], 'p1');
-    final titles = [for (final w in t.widgetList<ListTile>(find.byType(ListTile))) ((w.subtitle as Text).data)];
-    expect(titles, ['Sample collected · STAT (immediately)', 'Results ready · Routine', 'Cancelled · Routine']);
-    await t.tap(find.text('Cancelled · Routine'));
+    final rows = [for (final w in t.widgetList<RowCard>(find.byType(RowCard))) w.pills.cast<Pill>().map((p) => p.text).join(' · ')];
+    expect(rows, ['Sample collected · STAT (immediately)', 'Results ready · Routine', 'Cancelled · Routine']);
+    await t.tap(find.text('Cancelled'));
     await t.pumpAndSettle();
     expect(find.text('Lab report'), findsNothing, reason: 'A cancelled request has no report.');
   });
@@ -75,13 +76,13 @@ void main() {
         }});
     await t.pumpWidget(appWith(rig.session, LabRequestListScreen(key: UniqueKey(), patient: _patient)));
     await t.pumpAndSettle();
-    await t.tap(find.text('Results ready · Routine'));
+    await t.tap(find.text('Results ready'));
     await t.pumpAndSettle();
     expect(find.text('All results are verified.'), findsOneWidget);
     expect(find.text('Full blood count'), findsOneWidget);
     expect(find.text('9.1 g/dL  (L)'), findsOneWidget);
     expect(find.text('6.2 10^9/L'), findsOneWidget);
-    expect(find.text('12.0 - 15.5'), findsOneWidget);
+    expect(find.text('Reference 12.0 - 15.5'), findsOneWidget);
     expect(find.text('Not seen'), findsOneWidget);
     final low = t.widget<Text>(find.text('9.1 g/dL  (L)'));
     expect(low.style?.fontWeight, FontWeight.w700, reason: 'An abnormal value stands out.');

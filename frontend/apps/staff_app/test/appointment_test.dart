@@ -75,8 +75,9 @@ void main() {
       expect(find.text('Today · 2027-03-02'), findsOneWidget);
       expect(find.text('Ada Okafor'), findsOneWidget);
       expect(find.text('09:30'), findsOneWidget);
-      expect(find.text('Booked · MRN-a1 · Review'), findsOneWidget);
-      expect(find.text('Arrived · MRN-a2'), findsOneWidget);
+      for (final words in ['Booked', 'MRN-a1 · Review', 'Arrived', 'MRN-a2']) {
+        expect(find.text(words), findsOneWidget, reason: words);
+      }
       final asked = rig.server.last('GET appointments').url.queryParameters;
       expect(asked['from'], serverTime(DateTime(2027, 3, 2)));
       expect(asked['to'], serverTime(DateTime(2027, 3, 2, 23, 59, 59)));

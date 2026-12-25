@@ -71,4 +71,19 @@ class AppLocalizationsYo extends AppLocalizations {
 
   @override
   String get useBiometric => 'Lo ìka ọwọ́ tàbí ojú';
+
+  @override
+  String get appointmentsHint => 'Ṣe àdéhùn, fìdí rẹ̀ múlẹ̀, gba aláìsàn wọlé';
+
+  @override
+  String get queuesHint => 'Ẹni tó ń dúró, ẹni tí a pè, ẹni tí a ń tọ́jú';
+
+  @override
+  String get sectionCare => 'Àwọn aláìsàn àti ìtọ́jú';
+
+  @override
+  String get sectionMoney => 'Ìsanwó';
+
+  @override
+  String get sectionPhones => 'Àwọn fóònù àti iṣẹ́ láìsí íńtánẹ́ẹ̀tì';
 }

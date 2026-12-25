@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'person_fields.dart';
+import '../../core/parts.dart';
+import '../../core/theme.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
 import '../appointments/appointment_repository.dart' show FacilityInfo;
@@ -115,45 +118,29 @@ class _RegisterPatientScreenState extends State<RegisterPatientScreen> {
     final dup = _duplicates;
     return Scaffold(
       appBar: AppBar(title: const Text('Register new patient')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+      body: ScreenList(
         children: [
-          TextField(controller: _first, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'First name', border: OutlineInputBorder())),
-          const SizedBox(height: 12),
-          TextField(controller: _middle, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Middle name (optional)', border: OutlineInputBorder())),
-          const SizedBox(height: 12),
-          TextField(controller: _last, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Last name', border: OutlineInputBorder())),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _dob,
-            keyboardType: TextInputType.datetime,
-            decoration: InputDecoration(labelText: 'Date of birth (year-month-day)', hintText: '1990-04-23', border: const OutlineInputBorder(), suffixIcon: IconButton(tooltip: 'Pick a date', icon: const Icon(Icons.calendar_month), onPressed: _pickDate)),
-          ),
-          const SizedBox(height: 12),
-          const Text('Sex'),
-          const SizedBox(height: 4),
-          SegmentedButton<String>(
-            emptySelectionAllowed: true,
-            segments: const [ButtonSegment(value: 'female', label: Text('Female')), ButtonSegment(value: 'male', label: Text('Male')), ButtonSegment(value: 'other', label: Text('Other')), ButtonSegment(value: 'unknown', label: Text('Unknown'))],
-            selected: {if (_sex.isNotEmpty) _sex},
-            onSelectionChanged: (s) => setState(() => _sex = s.isEmpty ? '' : s.first),
-          ),
-          const SizedBox(height: 12),
-          TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Phone (optional)', border: OutlineInputBorder())),
-          const SizedBox(height: 12),
-          TextField(controller: _email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email (optional)', border: OutlineInputBorder())),
-          if (_facilities != null && _facilities!.length > 1) ...[
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              value: _facility,
-              decoration: const InputDecoration(labelText: 'Registered at', border: OutlineInputBorder()),
-              items: [for (final f in _facilities!) DropdownMenuItem(value: f.id, child: Text(f.name))],
-              onChanged: (v) => setState(() => _facility = v),
+          PersonFields(first: _first, middle: _middle, last: _last, dob: _dob, sex: _sex, onSex: (v) => setState(() => _sex = v), onPickDate: _pickDate),
+          Panel(children: [
+            const PanelTitle('How to reach them'),
+            const SizedBox(height: 8),
+            TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Phone (optional)')),
+            const SizedBox(height: 14),
+            TextField(controller: _email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email (optional)')),
+          ]),
+          if (_facilities != null && _facilities!.length > 1)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: DropdownButtonFormField<String>(
+                value: _facility,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Registered at'),
+                items: [for (final f in _facilities!) DropdownMenuItem(value: f.id, child: Text(f.name))],
+                onChanged: (v) => setState(() => _facility = v),
+              ),
             ),
-          ],
-          if (_facilities != null && _facilities!.isEmpty) const Padding(padding: EdgeInsets.only(top: 12), child: Text('You are not assigned to a facility, so you cannot register patients.')),
-          const SizedBox(height: 16),
-          if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: ErrorBanner(_error!)),
+          if (_facilities != null && _facilities!.isEmpty) const Notice.info('You are not assigned to a facility, so you cannot register patients.'),
+          if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ErrorBanner(_error!)),
           if (dup != null) _DuplicateCard(duplicates: dup, onOpen: _open, onConfirm: dup.blocking || _saving ? null : () => _save(confirmNotDuplicate: true)),
           FilledButton(onPressed: _saving ? null : () => _save(), child: Text(_saving ? 'Saving…' : 'Register')),
         ],
@@ -170,31 +157,17 @@ class _DuplicateCard extends StatelessWidget {
   final VoidCallback? onConfirm;
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Card(
-      color: scheme.errorContainer,
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(duplicates.blocking ? 'This person is already registered.' : 'Someone similar is already registered.', style: const TextStyle(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 4),
-            Text(duplicates.blocking ? 'The identifier matches an existing record, so use that record.' : 'Check whether this is the same person before registering again.'),
-            for (final c in duplicates.candidates)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(c.name),
-                subtitle: Text('${c.mrn} · born ${c.dateOfBirth}${c.reasons.isEmpty ? '' : '\n${c.reasons.join(', ')}'}'),
-                isThreeLine: c.reasons.isNotEmpty,
-                trailing: TextButton(onPressed: () => onOpen(c), child: const Text('Open')),
-              ),
-            if (!duplicates.blocking) OutlinedButton(onPressed: onConfirm, child: const Text('This is a different person: register anyway')),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Panel(color: SaloraColors.redSoft, children: [
+        PanelTitle(duplicates.blocking ? 'This person is already registered.' : 'Someone similar is already registered.'),
+        Text(duplicates.blocking ? 'The identifier matches an existing record, so use that record.' : 'Check whether this is the same person before registering again.'),
+        const SizedBox(height: 12),
+        for (final c in duplicates.candidates)
+          RowCard(
+            leading: Initials(c.name, person: true),
+            title: c.name,
+            text: '${c.mrn} · born ${c.dateOfBirth}${c.reasons.isEmpty ? '' : '\n${c.reasons.join(', ')}'}',
+            actions: [FilledButton.tonal(onPressed: () => onOpen(c), child: const Text('Open'))],
+          ),
+        if (!duplicates.blocking) OutlinedButton(onPressed: onConfirm, child: const Text('This is a different person: register anyway', textAlign: TextAlign.center)),
+      ]);
 }

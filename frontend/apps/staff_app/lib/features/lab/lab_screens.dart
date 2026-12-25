@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/parts.dart';
+import '../../core/theme.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
 import '../patients/patient_repository.dart';
@@ -47,25 +49,27 @@ class _LabRequestListScreenState extends State<LabRequestListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final p = widget.patient;
     return Scaffold(
-      appBar: AppBar(title: Text('Lab results · ${widget.patient.name}')),
-      body: RefreshIndicator(
+      appBar: AppBar(title: const Text('Lab results')),
+      body: ScreenList(
         onRefresh: _load,
-        child: ListView(
-          children: [
-            if (_error != null) Padding(padding: const EdgeInsets.all(12), child: ErrorBanner(_error!)),
-            if (_items == null && _error == null) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
-            if (_items != null && _items!.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('No laboratory requests for this patient.'))),
-            for (final r in _items ?? const <LabRequestSummary>[])
-              ListTile(
-                leading: Icon(r.status == 'completed' ? Icons.science_outlined : r.status == 'cancelled' ? Icons.block : Icons.hourglass_empty),
-                title: Text(r.createdAt == null ? 'Request' : 'Requested ${stamp(r.createdAt!)}'),
-                subtitle: Text('${labStatusText(r.status)} · ${priorityText(r.priority)}'),
-                trailing: r.status == 'cancelled' ? null : const Icon(Icons.chevron_right),
-                onTap: r.status == 'cancelled' ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => LabReportScreen(requestId: r.id, status: r.status, repository: widget.repository))),
-              ),
-          ],
-        ),
+        children: [
+          PatientHeader(name: p.name, lines: [[p.mrn, if (p.dateOfBirth.isNotEmpty) 'born ${p.dateOfBirth}'].join(' · ')]),
+          if (_error != null) ErrorBanner(_error!),
+          if (_items == null && _error == null) const Placeholders(),
+          if (_items != null && _items!.isEmpty) const Empty(icon: Icons.science_outlined, title: 'No laboratory requests for this patient.'),
+          for (final r in _items ?? const <LabRequestSummary>[])
+            RowCard(
+              leading: ToneIcon(r.status == 'completed' ? Icons.science_outlined : r.status == 'cancelled' ? Icons.block : Icons.hourglass_empty, r.status == 'completed' ? SaloraColors.green : r.status == 'cancelled' ? SaloraColors.muted : SaloraColors.amber),
+              title: r.createdAt == null ? 'Request' : 'Requested ${stamp(r.createdAt!)}',
+              pills: [
+                Pill(labStatusText(r.status), switch (r.status) { 'completed' => SaloraColors.green, 'cancelled' => SaloraColors.red, _ => SaloraColors.amber }),
+                Pill(priorityText(r.priority), r.priority == 'stat' ? SaloraColors.red : r.priority == 'urgent' ? SaloraColors.amber : SaloraColors.muted, icon: r.priority == 'stat' ? Icons.priority_high : null),
+              ],
+              onTap: r.status == 'cancelled' ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => LabReportScreen(requestId: r.id, status: r.status, repository: widget.repository))),
+            ),
+        ],
       ),
     );
   }
@@ -120,59 +124,51 @@ class _LabReportScreenState extends State<LabReportScreen> {
   Widget build(BuildContext context) {
     final mayRelease = context.watch<Session>().can('lab-results.release');
     final r = _report;
-    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Lab report')),
-      body: RefreshIndicator(
+      body: ScreenList(
         onRefresh: _load,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: ErrorBanner(_error!)),
-            if (r == null && _error == null) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
-            if (r != null) ...[
-              Text(r.complete ? 'All results are verified.' : 'Some results are not ready yet. Only verified results are shown; pull down to refresh.', style: TextStyle(fontStyle: r.complete ? FontStyle.normal : FontStyle.italic)),
-              const SizedBox(height: 8),
-              if (r.tests.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 24), child: Center(child: Text('No verified results yet.'))),
-              for (final t in r.tests)
-                Card(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ErrorBanner(_error!)),
+          if (r == null && _error == null) const Placeholders(),
+          if (r != null) ...[
+            r.complete ? const Notice('All results are verified.', icon: Icons.verified_outlined) : const Notice('Some results are not ready yet. Only verified results are shown; pull down to refresh.', icon: Icons.hourglass_empty, tone: SaloraColors.amber),
+            if (r.tests.isEmpty) const Empty(icon: Icons.science_outlined, title: 'No verified results yet.'),
+            for (final t in r.tests)
+              Panel(children: [
+                PanelTitle(t.test),
+                for (final row in t.results)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(color: row.abnormal ? SaloraColors.redSoft : SaloraColors.page, borderRadius: BorderRadius.circular(10)),
+                    child: Row(
                       children: [
-                        Text(t.test, style: Theme.of(context).textTheme.titleMedium),
-                        const SizedBox(height: 4),
-                        for (final row in t.results)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 4),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(flex: 3, child: Text(row.parameter)),
-                                Expanded(
-                                  flex: 3,
-                                  child: Text(
-                                    '${row.value}${row.unit == null || row.unit!.isEmpty ? '' : ' ${row.unit}'}${row.abnormal ? '  (${row.flag})' : ''}',
-                                    style: TextStyle(fontWeight: row.abnormal ? FontWeight.w700 : FontWeight.w400, color: row.abnormal ? scheme.error : null),
-                                  ),
-                                ),
-                                if ((row.reference ?? '').isNotEmpty) Expanded(flex: 2, child: Text(row.reference!, style: Theme.of(context).textTheme.bodySmall)),
-                              ],
-                            ),
+                        if (row.abnormal) const Padding(padding: EdgeInsets.only(right: 8), child: Icon(Icons.warning_amber_rounded, size: 18, color: SaloraColors.red)),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(row.parameter),
+                            if ((row.reference ?? '').isNotEmpty) Text('Reference ${row.reference}', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: SaloraColors.muted)),
+                          ]),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '${row.value}${row.unit == null || row.unit!.isEmpty ? '' : ' ${row.unit}'}${row.abnormal ? '  (${row.flag})' : ''}',
+                            textAlign: TextAlign.end,
+                            style: TextStyle(fontWeight: row.abnormal ? FontWeight.w700 : FontWeight.w600, color: row.abnormal ? SaloraColors.red : SaloraColors.navy),
                           ),
-                        if (t.releasedAt != null)
-                          Padding(padding: const EdgeInsets.only(top: 8), child: Text('Released to the patient ${stamp(t.releasedAt!)}', style: TextStyle(color: scheme.primary)))
-                        else if (mayRelease && t.itemId != null)
-                          Align(alignment: Alignment.centerRight, child: TextButton.icon(icon: const Icon(Icons.send_outlined), label: const Text('Release to patient'), onPressed: () => _release(t))),
+                        ),
                       ],
                     ),
                   ),
-                ),
-            ],
+                if (t.releasedAt != null)
+                  IconLine(Icons.phonelink_outlined, 'Released to the patient ${stamp(t.releasedAt!)}')
+                else if (mayRelease && t.itemId != null)
+                  Align(alignment: Alignment.centerRight, child: Padding(padding: const EdgeInsets.only(top: 6), child: FilledButton.tonalIcon(icon: const Icon(Icons.send_outlined), label: const Text('Release to patient'), onPressed: () => _release(t)))),
+              ]),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -206,7 +202,7 @@ class _ReleaseDialogState extends State<_ReleaseDialog> {
             children: [
               const Text('The patient will see this result in their Salora app, if they are connected. If it is bad news, speak to them first.'),
               const SizedBox(height: 12),
-              TextField(controller: _message, maxLength: 500, maxLines: 3, decoration: const InputDecoration(labelText: 'Message to the patient (optional)', border: OutlineInputBorder())),
+              TextField(controller: _message, maxLength: 500, maxLines: 3, decoration: const InputDecoration(labelText: 'Message to the patient (optional)')),
             ],
           ),
         ),

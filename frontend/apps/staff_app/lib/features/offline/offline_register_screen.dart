@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../patients/person_fields.dart';
+import '../../core/parts.dart';
+import '../../core/theme.dart';
 import '../../core/ui.dart';
 import '../../offline/offline_manager.dart';
 import '../../offline/sync_service.dart';
@@ -71,36 +74,14 @@ class _OfflineRegisterScreenState extends State<OfflineRegisterScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Register new patient')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+      body: ScreenList(
         children: [
-          Card(color: Theme.of(context).colorScheme.secondaryContainer, child: const Padding(padding: EdgeInsets.all(12), child: Text('The patient gets a record number (MRN) only when this reaches the server. If they look like someone already registered, you will be asked to check in the Outbox.'))),
-          const SizedBox(height: 12),
-          TextField(controller: _first, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'First name', border: OutlineInputBorder())),
-          const SizedBox(height: 12),
-          TextField(controller: _middle, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Middle name (optional)', border: OutlineInputBorder())),
-          const SizedBox(height: 12),
-          TextField(controller: _last, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Last name', border: OutlineInputBorder())),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _dob,
-            keyboardType: TextInputType.datetime,
-            decoration: InputDecoration(labelText: 'Date of birth (year-month-day)', hintText: '1990-04-23', border: const OutlineInputBorder(), suffixIcon: IconButton(tooltip: 'Pick a date', icon: const Icon(Icons.calendar_month), onPressed: _pickDate)),
-          ),
-          const SizedBox(height: 12),
-          const Text('Sex'),
-          const SizedBox(height: 4),
-          SegmentedButton<String>(
-            emptySelectionAllowed: true,
-            segments: const [ButtonSegment(value: 'female', label: Text('Female')), ButtonSegment(value: 'male', label: Text('Male')), ButtonSegment(value: 'other', label: Text('Other')), ButtonSegment(value: 'unknown', label: Text('Unknown'))],
-            selected: {if (_sex.isNotEmpty) _sex},
-            onSelectionChanged: (s) => setState(() => _sex = s.isEmpty ? '' : s.first),
-          ),
-          const SizedBox(height: 12),
-          TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Phone (optional)', border: OutlineInputBorder())),
+          const Notice('The patient gets a record number (MRN) only when this reaches the server. If they look like someone already registered, you will be asked to check in the Outbox.', icon: Icons.cloud_off_outlined, tone: SaloraColors.amber),
+          PersonFields(first: _first, middle: _middle, last: _last, dob: _dob, sex: _sex, onSex: (v) => setState(() => _sex = v), onPickDate: _pickDate),
+          TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Phone (optional)')),
           const SizedBox(height: 16),
-          if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: ErrorBanner(_error!)),
-          if (_saved != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Card(color: Theme.of(context).colorScheme.primaryContainer, child: Padding(padding: const EdgeInsets.all(12), child: Text(_saved!)))),
+          if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ErrorBanner(_error!)),
+          if (_saved != null) Notice(_saved!),
           FilledButton(onPressed: _saving ? null : _save, child: Text(_saving ? 'Saving…' : 'Save on this phone')),
         ],
       ),

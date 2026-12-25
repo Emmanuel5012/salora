@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/parts.dart';
+import '../../core/theme.dart';
 import '../../core/api_client.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
 import '../../offline/sync_service.dart' show uuid4;
 import '../vitals/vitals_screen.dart' show stamp;
 import 'billing_repository.dart';
-import 'invoice_list_screen.dart' show invoiceStateText;
+import 'invoice_list_screen.dart' show invoicePill;
 import 'money.dart';
 
 String _qtyText(double q) => q == q.roundToDouble() ? q.toInt().toString() : q.toString();
@@ -149,88 +151,72 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   Widget build(BuildContext context) {
     final session = context.watch<Session>();
     final d = _d;
-    final scheme = Theme.of(context).colorScheme;
     final mayManage = session.can('billing.manage');
     final mayPay = session.can('payments.take');
     return Scaffold(
       appBar: AppBar(title: Text(d?.row.number ?? 'Invoice')),
-      body: RefreshIndicator(
+      body: ScreenList(
         onRefresh: _load,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            if (_notice != null) Card(color: scheme.primaryContainer, child: Padding(padding: const EdgeInsets.all(12), child: Text(_notice!))),
-            if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: ErrorBanner(_error!)),
-            if (d == null && _error == null) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
-            if (d != null) ...[
-              Text(d.row.patientName ?? 'Patient', style: Theme.of(context).textTheme.titleLarge),
-              Text('${d.row.mrn ?? ''}${d.row.mrn == null ? '' : ' · '}${invoiceStateText(d.row)}'),
-              if (d.row.status == 'void' && (d.voidReason ?? '').isNotEmpty) Text('Void: ${d.voidReason}', style: TextStyle(color: scheme.error)),
-              const SizedBox(height: 12),
-              Text('Charges', style: Theme.of(context).textTheme.titleMedium),
-              if (d.items.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('No charges yet.')),
-              for (final i in d.items)
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(i.description),
-                  subtitle: Text('${_qtyText(i.quantity)} × ${formatNaira(i.unitPriceMinor)}'),
-                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Text(formatNaira(i.lineTotalMinor)),
-                    if (d.isDraft && mayManage) IconButton(tooltip: 'Remove ${i.description}', icon: const Icon(Icons.delete_outline), onPressed: _busy ? null : () => _run(() => _repo.removeItem(widget.invoiceId, i.id), 'Removed.')),
-                  ]),
-                ),
-              const Divider(),
-              _Row('Subtotal', formatNaira(d.subtotalMinor)),
-              if (d.discountMinor > 0) _Row('Discount${(d.discountReason ?? '').isEmpty ? '' : ' (${d.discountReason})'}', '-${formatNaira(d.discountMinor)}'),
-              _Row('Total', formatNaira(d.row.totalMinor), bold: true),
-              if (d.paidMinor > 0) _Row('Paid', formatNaira(d.paidMinor)),
-              if (d.insurerMinor > 0) _Row('Insurer', formatNaira(d.insurerMinor)),
-              if (d.isIssued) _Row('To pay', formatNaira(d.balanceMinor), bold: true),
-              const SizedBox(height: 12),
-              if (d.isDraft && mayManage)
-                Wrap(spacing: 8, runSpacing: 8, children: [
-                  OutlinedButton.icon(onPressed: _busy ? null : _addService, icon: const Icon(Icons.add), label: const Text('Add a service')),
-                  OutlinedButton.icon(onPressed: _busy ? null : _addManual, icon: const Icon(Icons.edit_outlined), label: const Text('Add another charge')),
-                  if (d.items.isNotEmpty) OutlinedButton.icon(onPressed: _busy ? null : () => _discount(d), icon: const Icon(Icons.percent), label: const Text('Discount')),
-                ]),
-              if (d.isDraft && mayManage) ...[
-                const SizedBox(height: 8),
-                FilledButton(onPressed: _busy || d.items.isEmpty ? null : () => _issue(d), child: const Text('Issue invoice')),
-              ],
-              if (d.isIssued && mayPay && d.balanceMinor > 0) FilledButton.icon(onPressed: _busy ? null : () => _pay(d), icon: const Icon(Icons.payments_outlined), label: Text('Take payment (${formatNaira(d.balanceMinor)} due)')),
-              if ((d.isDraft || d.isIssued) && mayManage) TextButton(onPressed: _busy ? null : _void, child: const Text('Void invoice')),
-              if (d.payments.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                Text('Payments', style: Theme.of(context).textTheme.titleMedium),
-                for (final p in d.payments)
-                  ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: Text('${formatNaira(p.amountMinor)} · ${methodLabel(p.method)}'),
-                    subtitle: Text('Receipt ${p.receipt}${p.receivedAt == null ? '' : ' · ${stamp(p.receivedAt!)}'}${(p.reference ?? '').isEmpty ? '' : ' · ${p.reference}'}'),
+        children: [
+          if (_notice != null) Notice(_notice!),
+          if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ErrorBanner(_error!)),
+          if (d == null && _error == null) const Placeholders(),
+          if (d != null) ...[
+            PatientHeader(name: d.row.patientName ?? 'Patient', lines: [d.row.mrn ?? ''], pills: [invoicePill(d.row)]),
+            if (d.row.status == 'void' && (d.voidReason ?? '').isNotEmpty) Notice('Void: ${d.voidReason}', icon: Icons.block, tone: SaloraColors.red),
+            Panel(children: [
+              const PanelTitle('Charges'),
+              if (d.items.isEmpty) const Text('No charges yet.'),
+              for (final i in d.items) ...[
+                Row(children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(i.description, style: const TextStyle(color: SaloraColors.navy, fontWeight: FontWeight.w600)),
+                        Text('${_qtyText(i.quantity)} × ${formatNaira(i.unitPriceMinor)}', style: const TextStyle(color: SaloraColors.muted)),
+                      ]),
+                    ),
                   ),
+                  const SizedBox(width: 8),
+                  Text(formatNaira(i.lineTotalMinor), style: const TextStyle(fontWeight: FontWeight.w600)),
+                  if (d.isDraft && mayManage) IconButton(tooltip: 'Remove ${i.description}', icon: const Icon(Icons.delete_outline), onPressed: _busy ? null : () => _run(() => _repo.removeItem(widget.invoiceId, i.id), 'Removed.')),
+                ]),
+                const Divider(height: 1),
               ],
+              const SizedBox(height: 8),
+              Amount('Subtotal', formatNaira(d.subtotalMinor)),
+              if (d.discountMinor > 0) Amount('Discount${(d.discountReason ?? '').isEmpty ? '' : ' (${d.discountReason})'}', '-${formatNaira(d.discountMinor)}'),
+              Amount('Total', formatNaira(d.row.totalMinor), strong: true),
+              if (d.paidMinor > 0) Amount('Paid', formatNaira(d.paidMinor)),
+              if (d.insurerMinor > 0) Amount('Insurer', formatNaira(d.insurerMinor)),
+              if (d.isIssued) ...[const Divider(), Amount('To pay', formatNaira(d.balanceMinor), strong: true)],
+            ]),
+            if (d.isDraft && mayManage) ...[
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                OutlinedButton.icon(onPressed: _busy ? null : _addService, icon: const Icon(Icons.add), label: const Text('Add a service')),
+                OutlinedButton.icon(onPressed: _busy ? null : _addManual, icon: const Icon(Icons.edit_outlined), label: const Text('Add another charge')),
+                if (d.items.isNotEmpty) OutlinedButton.icon(onPressed: _busy ? null : () => _discount(d), icon: const Icon(Icons.percent), label: const Text('Discount')),
+              ]),
+              const SizedBox(height: 12),
+              FilledButton(onPressed: _busy || d.items.isEmpty ? null : () => _issue(d), child: const Text('Issue invoice')),
+            ],
+            if (d.isIssued && mayPay && d.balanceMinor > 0) FilledButton.icon(onPressed: _busy ? null : () => _pay(d), icon: const Icon(Icons.payments_outlined), label: Text('Take payment (${formatNaira(d.balanceMinor)} due)')),
+            if ((d.isDraft || d.isIssued) && mayManage) Center(child: TextButton(style: TextButton.styleFrom(foregroundColor: SaloraColors.red), onPressed: _busy ? null : _void, child: const Text('Void invoice'))),
+            if (d.payments.isNotEmpty) ...[
+              const Heading('Payments'),
+              for (final p in d.payments)
+                RowCard(
+                  leading: const ToneIcon(Icons.payments_outlined, SaloraColors.green),
+                  title: '${formatNaira(p.amountMinor)} · ${methodLabel(p.method)}',
+                  text: 'Receipt ${p.receipt}${p.receivedAt == null ? '' : ' · ${stamp(p.receivedAt!)}'}${(p.reference ?? '').isEmpty ? '' : ' · ${p.reference}'}',
+                ),
             ],
           ],
-        ),
+        ],
       ),
     );
   }
-}
-
-class _Row extends StatelessWidget {
-  const _Row(this.label, this.value, {this.bold = false});
-
-  final String label;
-  final String value;
-  final bool bold;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Row(children: [Expanded(child: Text(label, style: TextStyle(fontWeight: bold ? FontWeight.w700 : FontWeight.w400))), Text(value, style: TextStyle(fontWeight: bold ? FontWeight.w700 : FontWeight.w400))]),
-      );
 }
 
 class _ServiceDialog extends StatefulWidget {
@@ -366,6 +352,7 @@ class _DiscountDialogState extends State<_DiscountDialog> {
     final reasonOk = amount == 0 || _reason.text.trim().length >= 10;
     final tooBig = amount != null && amount > widget.subtotal;
     return AlertDialog(
+      scrollable: true,
       title: const Text('Discount'),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
         TextField(controller: _amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: 'Discount amount (₦)', helperText: 'Leave empty to remove a discount', errorText: amount == null ? 'Enter an amount like 500 or 500.50' : tooBig ? 'More than the subtotal (${formatNaira(widget.subtotal)})' : null), onChanged: (_) => setState(() {})),
@@ -395,6 +382,7 @@ class _VoidDialogState extends State<_VoidDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
       title: const Text('Void this invoice?'),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
         const Text('A voided invoice cannot be used again. An invoice with payments on it cannot be voided until they are refunded.'),

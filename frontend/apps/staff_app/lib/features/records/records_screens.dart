@@ -1,17 +1,30 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/parts.dart';
+import '../../core/theme.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
 import '../patients/patient_repository.dart';
 import 'document_screen.dart';
 import 'records_repository.dart';
 
+/// The server's own word for the state. Colours only for words that clearly mean finished or refused; anything else stays neutral.
+Pill recordPill(String status) => Pill(humanise(status), switch (status) {
+      'paid' || 'approved' || 'completed' || 'dispensed' || 'accepted' || 'verified' => SaloraColors.green,
+      'rejected' || 'cancelled' || 'declined' || 'denied' || 'void' || 'voided' || 'expired' => SaloraColors.red,
+      _ => SaloraColors.blue,
+    });
+
 /// A list that loads rows from the server and opens one as a document. Shared by referrals, counter sales, claims and pre-authorizations.
 class _RowList extends StatefulWidget {
-  const _RowList({super.key, required this.title, required this.load, required this.titleOf, required this.subtitleOf, this.open, this.empty = 'Nothing to show.'});
+  const _RowList({super.key, required this.icon, required this.tone, required this.load, required this.titleOf, required this.subtitleOf, this.open, this.header, this.empty = 'Nothing to show.'});
 
-  final String title;
+  final IconData icon;
+  final Color tone;
+
+  /// Shown above the rows: a filter, or whose rows they are.
+  final Widget? header;
   final Future<List<Rec>> Function(RecordsRepository repo) load;
   final String Function(Rec) titleOf;
   final String Function(Rec) subtitleOf;
@@ -46,21 +59,20 @@ class _RowListState extends State<_RowList> {
   }
 
   @override
-  Widget build(BuildContext context) => RefreshIndicator(
-        onRefresh: _fetch,
-        child: ListView(children: [
-          if (_error != null) Padding(padding: const EdgeInsets.all(12), child: ErrorBanner(_error!)),
-          if (_rows == null && _error == null) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
-          if (_rows != null && _rows!.isEmpty) Padding(padding: const EdgeInsets.all(24), child: Center(child: Text(widget.empty))),
-          for (final r in _rows ?? const <Rec>[])
-            ListTile(
-              title: Text(widget.titleOf(r)),
-              subtitle: Text(widget.subtitleOf(r)),
-              trailing: widget.open == null ? null : const Icon(Icons.chevron_right),
-              onTap: widget.open == null ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => widget.open!(r))),
-            ),
-        ]),
-      );
+  Widget build(BuildContext context) => ScreenList(onRefresh: _fetch, children: [
+        if (widget.header != null) widget.header!,
+        if (_error != null) ErrorBanner(_error!),
+        if (_rows == null && _error == null) const Placeholders(),
+        if (_rows != null && _rows!.isEmpty) Empty(icon: widget.icon, title: widget.empty),
+        for (final r in _rows ?? const <Rec>[])
+          RowCard(
+            leading: ToneIcon(widget.icon, widget.tone),
+            title: widget.titleOf(r),
+            text: widget.subtitleOf(r),
+            pills: [if ('${r['status'] ?? ''}'.isNotEmpty) recordPill('${r['status']}')],
+            onTap: widget.open == null ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => widget.open!(r))),
+          ),
+      ]);
 }
 
 String _date(Object? iso) {
@@ -82,27 +94,17 @@ class _ReferralListScreenState extends State<ReferralListScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Referrals')),
-        body: Column(children: [
-          Padding(
-            padding: const EdgeInsets.all(8),
-            child: SegmentedButton<String>(
-              segments: const [ButtonSegment(value: 'outgoing', label: Text('Sent')), ButtonSegment(value: 'incoming', label: Text('Received'))],
-              selected: {_direction},
-              onSelectionChanged: (s) => setState(() => _direction = s.first),
-            ),
-          ),
-          Expanded(
-            child: _RowList(
-              key: ValueKey(_direction),
-              title: 'Referrals',
-              load: (r) => r.referrals(direction: _direction),
-              titleOf: (r) => '${r['to_name'] ?? r['to_facility_name'] ?? 'Referral'}${r['specialty'] != null ? ' · ${r['specialty']}' : ''}',
-              subtitleOf: (r) => '${humanise('${r['status'] ?? ''}')} · ${humanise('${r['urgency'] ?? ''}')} · ${_date(r['created_at'])}',
-              open: (r) => DocumentScreen(title: 'Referral letter', load: (repo) => repo.referralLetter('${r['id']}')),
-              empty: 'No referrals.',
-            ),
-          ),
-        ]),
+        body: _RowList(
+          key: ValueKey(_direction),
+          icon: Icons.forward_to_inbox_outlined,
+          tone: SaloraColors.blue,
+          header: Choices(options: const [('outgoing', 'Sent'), ('incoming', 'Received')], value: _direction, onChanged: (v) => setState(() => _direction = v)),
+          load: (r) => r.referrals(direction: _direction),
+          titleOf: (r) => '${r['to_name'] ?? r['to_facility_name'] ?? 'Referral'}${r['specialty'] != null ? ' · ${r['specialty']}' : ''}',
+          subtitleOf: (r) => [if ('${r['urgency'] ?? ''}'.isNotEmpty) humanise('${r['urgency']}'), _date(r['created_at'])].join(' · '),
+          open: (r) => DocumentScreen(title: 'Referral letter', load: (repo) => repo.referralLetter('${r['id']}')),
+          empty: 'No referrals.',
+        ),
       );
 }
 
@@ -114,12 +116,14 @@ class PatientPrescriptionsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text('Prescriptions · ${patient.name}')),
+        appBar: AppBar(title: const Text('Prescriptions')),
         body: _RowList(
-          title: 'Prescriptions',
+          icon: Icons.medication_outlined,
+          tone: SaloraColors.green,
+          header: PatientHeader(name: patient.name, lines: [[patient.mrn, if (patient.dateOfBirth.isNotEmpty) 'born ${patient.dateOfBirth}'].join(' · ')]),
           load: (r) => r.prescriptionsFor(patient.id),
           titleOf: (r) => '${r['number'] ?? 'Prescription'}',
-          subtitleOf: (r) => '${humanise('${r['status'] ?? ''}')} · ${_date(r['created_at'])}',
+          subtitleOf: (r) => _date(r['created_at']),
           open: (r) => DocumentScreen(title: 'Prescription', load: (repo) => repo.prescriptionSlip('${r['id']}')),
           empty: 'No prescriptions for this patient.',
         ),
@@ -134,10 +138,11 @@ class SalesListScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Counter sales')),
         body: _RowList(
-          title: 'Counter sales',
+          icon: Icons.point_of_sale_outlined,
+          tone: SaloraColors.amber,
           load: (r) => r.sales(),
           titleOf: (r) => '${r['sale_number'] ?? 'Sale'} · ${naira(r['total_minor'])}',
-          subtitleOf: (r) => '${humanise('${r['status'] ?? ''}')} · ${humanise('${r['payment_method'] ?? ''}')} · ${_date(r['created_at'])}${(r['returned_minor'] ?? 0) != 0 ? ' · returned ${naira(r['returned_minor'])}' : ''}',
+          subtitleOf: (r) => '${humanise('${r['payment_method'] ?? ''}')} · ${_date(r['created_at'])}${(r['returned_minor'] ?? 0) != 0 ? ' · returned ${naira(r['returned_minor'])}' : ''}',
           open: (r) => DocumentScreen(title: 'Receipt', load: (repo) => repo.saleReceipt('${r['id']}')),
           empty: 'No counter sales yet.',
         ),
@@ -155,18 +160,20 @@ class InsuranceScreen extends StatelessWidget {
           appBar: AppBar(title: const Text('Insurance'), bottom: const TabBar(tabs: [Tab(text: 'Claims'), Tab(text: 'Pre-authorizations')])),
           body: TabBarView(children: [
             _RowList(
-              title: 'Claims',
+              icon: Icons.health_and_safety_outlined,
+              tone: SaloraColors.teal,
               load: (r) => r.claims(),
               titleOf: (r) => '${r['number'] ?? 'Claim'} · ${naira(r['claimed_minor'] ?? r['total_minor'])}',
-              subtitleOf: (r) => '${humanise('${r['status'] ?? ''}')} · ${_date(r['created_at'])}',
+              subtitleOf: (r) => _date(r['created_at']),
               open: (r) => DocumentScreen(title: 'Claim form', load: (repo) => repo.claimForm('${r['id']}')),
               empty: 'No claims.',
             ),
             _RowList(
-              title: 'Pre-authorizations',
+              icon: Icons.fact_check_outlined,
+              tone: SaloraColors.blue,
               load: (r) => r.preAuthorizations(),
               titleOf: (r) => '${r['number'] ?? 'Pre-authorization'}',
-              subtitleOf: (r) => '${humanise('${r['status'] ?? ''}')} · ${_date(r['created_at'])}',
+              subtitleOf: (r) => _date(r['created_at']),
               empty: 'No pre-authorizations.',
             ),
           ]),
@@ -257,25 +264,25 @@ class _DeathRecordScreenState extends State<DeathRecordScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text('Death · ${widget.patient.name}')),
-        body: ListView(padding: const EdgeInsets.all(16), children: [
-          if (_error != null) ErrorBanner(_error!),
+        appBar: AppBar(title: const Text('Record a death')),
+        body: ScreenList(children: [
+          PatientHeader(name: widget.patient.name, lines: [[widget.patient.mrn, if (widget.patient.dateOfBirth.isNotEmpty) 'born ${widget.patient.dateOfBirth}'].join(' · ')]),
+          if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ErrorBanner(_error!)),
           if (!_loaded) const Center(child: CircularProgressIndicator()),
-          if (_loaded && _existing != null) ...[
-            const Text('A death is already recorded for this patient.', style: TextStyle(fontWeight: FontWeight.w600)),
-            ...renderDocument(context, _existing!, 0),
-          ],
+          if (_loaded && _existing != null) Panel(children: [const PanelTitle('A death is already recorded for this patient.'), ...renderDocument(context, _existing!, 0)]),
           if (_loaded && _existing == null) ...[
             DropdownButtonFormField<String>(
               value: _place,
-              decoration: const InputDecoration(labelText: 'Where', border: OutlineInputBorder()),
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Where'),
               items: [for (final e in places.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
               onChanged: (v) => setState(() => _place = v ?? _place),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             OutlinedButton.icon(onPressed: _pick, icon: const Icon(Icons.schedule), label: Text('Time of death: ${_date(_at.toIso8601String())} ${_at.hour.toString().padLeft(2, '0')}:${_at.minute.toString().padLeft(2, '0')}')),
-            const SizedBox(height: 12),
-            TextField(controller: _cause, maxLines: 3, maxLength: 2000, decoration: const InputDecoration(labelText: 'Cause of death, as known (optional)', border: OutlineInputBorder())),
+            const SizedBox(height: 14),
+            TextField(controller: _cause, maxLines: 3, maxLength: 2000, decoration: const InputDecoration(labelText: 'Cause of death, as known (optional)')),
+            const SizedBox(height: 8),
             FilledButton(onPressed: _busy ? null : _save, child: Text(_busy ? 'Saving…' : 'Record death')),
           ],
         ]),
