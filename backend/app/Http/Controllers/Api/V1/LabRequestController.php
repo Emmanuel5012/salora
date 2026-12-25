@@ -15,6 +15,7 @@ use App\Modules\Laboratory\Models\LabResultVerification;
 use App\Modules\Laboratory\Models\LabSample;
 use App\Modules\Laboratory\Models\LabSampleEvent;
 use App\Modules\Laboratory\Models\LabTestParameter;
+use App\Modules\Laboratory\Services\LabReleaseService;
 use App\Modules\Laboratory\Services\LabWorkflow;
 use App\Modules\Patients\Models\Patient;
 use App\Support\Tenancy\TenantContext;
@@ -193,7 +194,7 @@ class LabRequestController extends Controller
             'tests' => $items->map(function ($item) use ($names) {
                 $v = LabResultVerification::query()->where('request_item_id', $item->id)->where('outcome', 'approved')->orderByDesc('verified_at')->orderByDesc('id')->first();
 
-                return ['test' => $item->test_name, 'verified_by' => $v?->auto ? 'Automatic verification' : $names($v?->verified_by), 'verified_at' => $v?->verified_at?->toIso8601String(), 'auto_verified' => (bool) $v?->auto,
+                return ['item_id' => $item->id, 'released_at' => app(LabReleaseService::class)->standing($item)?->released_at?->toIso8601String(), 'test' => $item->test_name, 'verified_by' => $v?->auto ? 'Automatic verification' : $names($v?->verified_by), 'verified_at' => $v?->verified_at?->toIso8601String(), 'auto_verified' => (bool) $v?->auto,
                     'results' => $this->lab->currentResults($item)->map(fn ($r) => $this->resultRow($r))->all(), 'microbiology' => $this->microFor($item)];
             })->all(),
             'pending_tests' => $pending,
@@ -264,6 +265,26 @@ class LabRequestController extends Controller
         $item = $this->lab->verify($item, $data['outcome'], $data['comment'] ?? null, $request->user(), (bool) ($data['delta_reviewed'] ?? false));
 
         return response()->json(['data' => ['id' => $item->id, 'status' => $item->status]]);
+    }
+
+    /** The clinician's decision that the patient may read this test in their app. */
+    public function release(Request $request, string $itemId): JsonResponse
+    {
+        Gate::authorize('lab-results.release');
+        $item = $this->findItem($itemId);
+        $data = $request->validate(['message' => ['nullable', 'string', 'max:500']]);
+        $r = app(LabReleaseService::class)->release($item, $data['message'] ?? null, $request->user());
+
+        return response()->json(['data' => ['id' => $item->id, 'released_at' => $r->released_at]]);
+    }
+
+    public function withdrawRelease(Request $request, string $itemId): JsonResponse
+    {
+        Gate::authorize('lab-results.release');
+        $item = $this->findItem($itemId);
+        app(LabReleaseService::class)->withdraw($item, $request->validate(['reason' => ['required', 'string', 'min:3', 'max:500']])['reason']);
+
+        return response()->json(['data' => ['id' => $item->id, 'released_at' => null]]);
     }
 
     // ---------------------------------------------------------------- critical results and QC
@@ -364,6 +385,7 @@ class LabRequestController extends Controller
 
         return $labRequest->only(['id', 'request_number', 'patient_id', 'facility_id', 'encounter_id', 'external_requester', 'priority', 'status', 'clinical_notes', 'cancel_reason', 'created_at'])
             + ['items' => $items->map(fn ($item) => ['id' => $item->id, 'test_id' => $item->test_id, 'test' => $item->test_name, 'status' => $item->status, 'cancel_reason' => $item->cancel_reason,
+                'released_to_patient_at' => app(LabReleaseService::class)->standing($item)?->released_at,
                 'due_at' => $item->due_at, 'overdue' => $item->due_at !== null && $item->due_at->isPast() && in_array($item->status, ['pending', 'resulted'], true),
                 'results' => ($isLabStaff || $item->status === 'verified') ? $this->lab->currentResults($item)->map(fn ($r) => $this->resultRow($r))->all() : []]),
                 'samples' => LabSample::query()->where('request_id', $labRequest->id)->get()];

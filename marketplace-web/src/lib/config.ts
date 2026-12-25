@@ -15,6 +15,11 @@ export function operator(): { name: string; email: string } {
   return { name: (process.env.OPERATOR_NAME ?? '').trim(), email: (process.env.OPERATOR_CONTACT_EMAIL ?? '').trim() };
 }
 
+/** The cookie that keeps a patient signed in is marked Secure unless explicitly running over plain http on a developer machine. */
+export function cookieSecure(): boolean {
+  return process.env.NODE_ENV === 'production' && process.env.SITE_INSECURE_COOKIES !== '1';
+}
+
 export function trustedProxyHops(): number {
   const n = Number.parseInt(process.env.TRUSTED_PROXY_HOPS ?? '0', 10);
   return Number.isFinite(n) && n > 0 && n <= 5 ? n : 0;

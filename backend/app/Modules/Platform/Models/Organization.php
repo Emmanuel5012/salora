@@ -19,7 +19,17 @@ class Organization extends Model
 
     protected function casts(): array
     {
-        return ['verified_at' => 'datetime'];
+        return ['verified_at' => 'datetime', 'demo_expires_at' => 'datetime'];
+    }
+
+    public function isDemo(): bool
+    {
+        return $this->demo_expires_at !== null;
+    }
+
+    public function demoExpired(): bool
+    {
+        return $this->isDemo() && $this->demo_expires_at->lte(now());
     }
 
     /** Suspended and closed organizations cannot be operated on by their members. */

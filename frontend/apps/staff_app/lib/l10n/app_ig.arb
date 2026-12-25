@@ -21,5 +21,10 @@
   "signOut": "Pụọ",
   "switchOrganization": "Gbanwee òtù",
   "noScreens": "Ọrụ gị enweghị ihuenyo ọ bụla na ngwa a ugbu a. A na-agbakwunye ọzọ.",
-  "useBiometric": "Jiri mkpịsị aka ma ọ bụ ihu"
+  "useBiometric": "Jiri mkpịsị aka ma ọ bụ ihu",
+  "appointmentsHint": "Debe oge, kwado ma nabata onye ọrịa",
+  "queuesHint": "Onye na-eche, onye a kpọrọ na onye a na-elekọta",
+  "sectionCare": "Ndị ọrịa na nlekọta",
+  "sectionMoney": "Ịkwụ ụgwọ",
+  "sectionPhones": "Ekwentị na ọrụ na-enweghị ịntanetị"
 }

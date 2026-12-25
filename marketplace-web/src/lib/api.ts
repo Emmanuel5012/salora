@@ -1,5 +1,6 @@
 import { apiBaseUrl } from './config';
-import type { BookingLookup, BookingReceipt, FacilityCard, FacilityDetail, MedicineHit, Meta, Paged, ServiceHit } from './types';
+import type { RawSuggestions } from './search';
+import type { BookingLookup, BookingReceipt, DoctorPage, FacilityCard, FacilityDetail, MedicineHit, Meta, Paged, ServiceHit } from './types';
 
 /** A refusal or failure from the API, in words a visitor can act on. Never carries a stack trace or the server's raw output. */
 export class ApiError extends Error {
@@ -31,6 +32,8 @@ interface Options {
   body?: unknown;
   /** The visitor's address (already validated), so the API's per-address limits apply to them. */
   clientIp?: string;
+  /** The signed-in patient's token. A call with a token is never cached. */
+  token?: string;
   /** Seconds to cache a GET, or 0 for never. Pages that depend on a search never cache. */
   revalidate?: number;
   timeoutMs?: number;
@@ -52,10 +55,11 @@ export function buildUrl(path: string, query?: Options['query']): string {
   return url.toString();
 }
 
-async function request<T>(method: 'GET' | 'POST', path: string, o: Options = {}): Promise<T> {
+export async function request<T>(method: 'GET' | 'POST' | 'PATCH', path: string, o: Options = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (o.body !== undefined) headers['Content-Type'] = 'application/json';
   if (o.clientIp) headers['X-Forwarded-For'] = o.clientIp;
+  if (o.token) headers.Authorization = `Bearer ${o.token}`;
 
   let res: Response;
   try {
@@ -64,7 +68,7 @@ async function request<T>(method: 'GET' | 'POST', path: string, o: Options = {})
       headers,
       body: o.body === undefined ? undefined : JSON.stringify(o.body),
       signal: AbortSignal.timeout(o.timeoutMs ?? 8000),
-      ...(method === 'GET' && o.revalidate ? { next: { revalidate: o.revalidate } } : { cache: 'no-store' as const }),
+      ...(method === 'GET' && o.revalidate && !o.token ? { next: { revalidate: o.revalidate } } : { cache: 'no-store' as const }),
     });
   } catch {
     throw new ApiError(0, 'unavailable', FRIENDLY.unavailable!);
@@ -100,8 +104,11 @@ export interface FacilityFilters {
   service_category?: string;
   emergency?: boolean;
   verified?: boolean;
+  /** Takes requests or offers set times on this website. */
+  bookable?: boolean;
   insurer?: string;
   page?: number;
+  per_page?: number;
 }
 
 export async function getMeta(): Promise<Meta> {
@@ -109,7 +116,29 @@ export async function getMeta(): Promise<Meta> {
 }
 
 export async function searchFacilities(f: FacilityFilters, clientIp?: string): Promise<Paged<FacilityCard>> {
-  return request<Paged<FacilityCard>>('GET', 'public/facilities', { query: { ...f, per_page: 10 }, clientIp });
+  return request<Paged<FacilityCard>>('GET', 'public/facilities', { query: { per_page: 10, ...f }, clientIp });
+}
+
+/** A few checked listings for the home page. The same for everyone, so it is kept for a few minutes. */
+export async function featuredFacilities(): Promise<FacilityCard[]> {
+  return (await request<Paged<FacilityCard>>('GET', 'public/facilities', { query: { verified: true, per_page: 3 }, revalidate: 300 })).data;
+}
+
+/** Insurers named by the listings, for the filter. Without them the filter is a plain text box. */
+export async function getInsurers(): Promise<string[]> {
+  try {
+    return (await request<{ data: string[] }>('GET', 'public/insurers', { revalidate: 600 })).data;
+  } catch {
+    return [];
+  }
+}
+
+export async function searchDoctors(f: { q?: string; specialty?: string; state?: string; verified?: boolean; page?: number; per_page?: number }, clientIp?: string): Promise<DoctorPage> {
+  return request<DoctorPage>('GET', 'public/doctors', { query: { per_page: 10, ...f }, clientIp });
+}
+
+export async function suggest(q: string, state?: string, clientIp?: string): Promise<RawSuggestions> {
+  return (await request<{ data: RawSuggestions }>('GET', 'public/suggest', { query: { q, state }, clientIp, timeoutMs: 3000 })).data;
 }
 
 export async function getFacility(slug: string): Promise<FacilityDetail | null> {
@@ -121,12 +150,12 @@ export async function getFacility(slug: string): Promise<FacilityDetail | null> 
   }
 }
 
-export async function searchMedicines(f: { q: string; state?: string; in_stock?: boolean; page?: number }, clientIp?: string): Promise<Paged<MedicineHit>> {
-  return request<Paged<MedicineHit>>('GET', 'public/medicines', { query: { ...f, per_page: 10 }, clientIp });
+export async function searchMedicines(f: { q: string; state?: string; in_stock?: boolean; page?: number; per_page?: number }, clientIp?: string): Promise<Paged<MedicineHit>> {
+  return request<Paged<MedicineHit>>('GET', 'public/medicines', { query: { per_page: 10, ...f }, clientIp });
 }
 
-export async function searchServices(f: { q?: string; category?: string; state?: string; page?: number }, clientIp?: string): Promise<Paged<ServiceHit>> {
-  return request<Paged<ServiceHit>>('GET', 'public/services', { query: { ...f, per_page: 10 }, clientIp });
+export async function searchServices(f: { q?: string; category?: string; state?: string; max_price_minor?: number; sort?: string; page?: number; per_page?: number }, clientIp?: string): Promise<Paged<ServiceHit>> {
+  return request<Paged<ServiceHit>>('GET', 'public/services', { query: { per_page: 10, ...f }, clientIp });
 }
 
 export interface BookingInput {

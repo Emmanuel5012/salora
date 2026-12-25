@@ -21,6 +21,9 @@ class User extends Authenticatable
 
     protected $hidden = ['password', 'remember_token'];
 
+    // Roles and permissions are stored under 'web'. Said here because the bearer-token guard also points at users, and the package would otherwise look under that name.
+    protected $guard_name = 'web';
+
     protected static function booted(): void
     {
         static::creating(function (User $user) {

@@ -51,6 +51,26 @@ class AppointmentService
         });
     }
 
+    /** Turns a time held for an online booking into an appointment, once staff know which patient it is for. Allowed after the start time: people are matched at the desk. */
+    public function bookHeldSlot(string $slotId, string $patientId, User $actor, ?string $reason = null): Appointment
+    {
+        return DB::transaction(function () use ($slotId, $patientId, $actor, $reason) {
+            $slot = ScheduleSlot::query()->findOrFail($slotId);
+            $this->assertPatientFree($patientId, $slot->starts_at, $slot->ends_at);
+            $appointment = new Appointment(['facility_id' => $slot->facility_id, 'patient_id' => $patientId, 'provider_membership_id' => $slot->provider_membership_id, 'slot_id' => $slot->id,
+                'type' => 'scheduled', 'status' => 'confirmed', 'starts_at' => $slot->starts_at, 'ends_at' => $slot->ends_at, 'reason' => $reason, 'created_by' => $actor->id]);
+            $appointment->save();
+            $taken = DB::table('schedule_slots')->where('id', $slot->id)->where('organization_id', $this->tenant->requireId())->where('status', 'held')
+                ->update(['status' => 'booked', 'appointment_id' => $appointment->id, 'updated_at' => now()]);
+            if ($taken !== 1) {
+                throw SchedulingException::slotUnavailable();
+            }
+            $this->log($appointment, null, 'confirmed', $actor, 'Booked online');
+
+            return $appointment;
+        });
+    }
+
     /** A patient asks for a time; staff confirm or decline later (request-based flow). */
     public function request(string $facilityId, string $patientId, CarbonImmutable $preferredAt, User $actor, ?string $reason): Appointment
     {
@@ -135,7 +155,8 @@ class AppointmentService
         });
     }
 
-    public function cancel(Appointment $appointment, User $actor, string $reason): Appointment
+    /** $actor is null when the patient cancels from their own account. */
+    public function cancel(Appointment $appointment, ?User $actor, string $reason): Appointment
     {
         return DB::transaction(function () use ($appointment, $actor, $reason) {
             $this->assertTransition($appointment, 'cancelled');
@@ -269,7 +290,7 @@ class AppointmentService
         }
     }
 
-    private function move(Appointment $appointment, string $to, User $actor, ?string $note): void
+    private function move(Appointment $appointment, string $to, ?User $actor, ?string $note): void
     {
         $this->assertTransition($appointment, $to);
         $from = $appointment->status;
@@ -278,10 +299,10 @@ class AppointmentService
         $this->log($appointment, $from, $to, $actor, $note);
     }
 
-    private function log(Appointment $appointment, ?string $from, string $to, User $actor, ?string $note): void
+    private function log(Appointment $appointment, ?string $from, string $to, ?User $actor, ?string $note): void
     {
         AppointmentHistory::query()->create(['appointment_id' => $appointment->id, 'from_status' => $from, 'to_status' => $to,
-            'actor_user_id' => $actor->id, 'note' => $note]);
+            'actor_user_id' => $actor?->id, 'note' => $note]);
     }
 
     private function enqueue(Queue $queue, string $patientId, string $appointmentId, string $priority): QueueEntry

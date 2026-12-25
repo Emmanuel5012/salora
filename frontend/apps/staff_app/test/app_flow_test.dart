@@ -29,6 +29,14 @@ Future<void> signIn(WidgetTester t, Rig rig) async {
 }
 
 void main() {
+  testWidgets('the app stays light when the phone is in dark mode', (t) async {
+    t.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
+    final rig = loggedInRig();
+    await signIn(t, rig);
+    expect(Theme.of(t.element(find.text('Patients'))).brightness, Brightness.light);
+  });
+
   testWidgets('sign in lands on the home screen of the organization and shows the patients tile', (t) async {
     final rig = loggedInRig();
     await signIn(t, rig);

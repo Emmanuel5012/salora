@@ -1,0 +1,205 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:salora_staff/app.dart';
+import 'package:salora_staff/core/theme.dart';
+import 'package:salora_staff/features/appointments/appointment_list_screen.dart';
+import 'package:salora_staff/features/appointments/book_appointment_screen.dart';
+import 'package:salora_staff/features/auth/login_screen.dart';
+import 'package:salora_staff/features/auth/mfa_screen.dart';
+import 'package:salora_staff/features/auth/organization_screen.dart';
+import 'package:salora_staff/features/auth/password_screens.dart';
+import 'package:salora_staff/features/billing/invoice_list_screen.dart';
+import 'package:salora_staff/features/billing/invoice_screen.dart';
+import 'package:salora_staff/features/devices/device_screen.dart';
+import 'package:salora_staff/features/encounters/encounter_list_screen.dart';
+import 'package:salora_staff/features/encounters/encounter_screen.dart';
+import 'package:salora_staff/features/encounters/note_screen.dart';
+import 'package:salora_staff/features/home/home_screen.dart';
+import 'package:salora_staff/features/lab/lab_screens.dart';
+import 'package:salora_staff/features/offline/offline_register_screen.dart';
+import 'package:salora_staff/features/offline/offline_screen.dart';
+import 'package:salora_staff/features/offline/offline_vitals_screen.dart';
+import 'package:salora_staff/features/offline/outbox_screen.dart';
+import 'package:salora_staff/features/patients/patient_app_screen.dart';
+import 'package:salora_staff/features/patients/patient_detail_screen.dart';
+import 'package:salora_staff/features/patients/patient_repository.dart';
+import 'package:salora_staff/features/patients/patient_search_screen.dart';
+import 'package:salora_staff/features/patients/register_patient_screen.dart';
+import 'package:salora_staff/features/pharmacy/dispense_screen.dart';
+import 'package:salora_staff/features/pharmacy/pharmacy_queue_screen.dart';
+import 'package:salora_staff/features/pharmacy/pharmacy_repository.dart';
+import 'package:salora_staff/features/pharmacy/prescription_screen.dart';
+import 'package:salora_staff/features/queues/queue_board_screen.dart';
+import 'package:salora_staff/features/queues/queue_list_screen.dart';
+import 'package:salora_staff/features/queues/queue_repository.dart';
+import 'package:salora_staff/features/records/document_screen.dart';
+import 'package:salora_staff/features/records/records_screens.dart';
+import 'package:salora_staff/features/vitals/vitals_screen.dart';
+import 'package:salora_staff/offline/offline_manager.dart';
+
+import 'helpers.dart';
+import 'offline_helpers.dart';
+
+/// Every screen of the app with invented data in it, for the layout checks.
+const permissions = [
+  'patients.view', 'patients.register', 'patients.update', 'patient-history.view', 'appointments.view', 'appointments.manage', 'queues.manage', 'vitals.record', 'clinical-notes.view', 'clinical-notes.write', 'clinical-notes.sign',
+  'nursing.manage', 'encounters.manage', 'lab-results.view', 'lab-results.release', 'prescriptions.view', 'prescriptions.dispense', 'inventory.view', 'billing.view', 'billing.manage', 'payments.take', 'pharmacy.manage', 'insurance.manage', 'referrals.manage', 'sync.devices.manage',
+];
+
+final patient = PatientSummary(id: 'p1', mrn: 'MRN-0000001', name: 'Oluwadamilola Adeyemi-Okonkwo', dateOfBirth: '1990-05-17', sex: 'female', status: 'active', registeredFacilityId: 'f1');
+final _now = DateTime(2027, 3, 2, 8);
+const _who = {'id': 'p1', 'mrn': 'MRN-0000001', 'name': 'Oluwadamilola Adeyemi-Okonkwo', 'date_of_birth': '1990-05-17', 'sex': 'female'};
+
+Map<String, dynamic> _appt(String id, String status, int hour) => {'id': id, 'patient_id': 'p1', 'facility_id': 'f1', 'type': 'scheduled', 'status': status, 'reason': 'Review of blood pressure', 'starts_at': DateTime(2027, 3, 2, hour).toUtc().toIso8601String(), 'ends_at': DateTime(2027, 3, 2, hour, 30).toUtc().toIso8601String(), 'patient': _who};
+Map<String, dynamic> _entry(int n, String status, String priority) => {'id': 'e$n', 'queue_id': 'q1', 'patient_id': 'p$n', 'ticket_number': n, 'priority': priority, 'status': status, 'patient': _who};
+Map<String, dynamic> _invoice(String status, {int paid = 0}) => {
+      'id': 'inv1', 'facility_id': 'f1', 'patient_id': 'p1', 'number': status == 'draft' ? null : 'INV-0001', 'status': status, 'subtotal_minor': 125000000, 'discount_minor': 5000000, 'discount_reason': 'Staff family', 'total_minor': 120000000, 'paid_minor': paid, 'insurer_minor': 0, 'balance_minor': 120000000 - paid,
+      'payment_status': paid == 0 ? 'unpaid' : 'partial', 'patient': _who,
+      'items': [for (final (i, d) in ['General consultation', 'Chest X-ray, two views'].indexed) {'id': 'l$i', 'description': d, 'quantity': 1, 'unit_price_minor': 62500000, 'line_total_minor': 62500000}],
+      'payments': [if (paid > 0) {'receipt_number': 'RCT-9', 'method': 'bank_transfer', 'amount_minor': paid, 'received_at': '2027-03-02T07:40:00Z', 'reference': 'TRF-112233'}],
+    };
+Map<String, dynamic> _rx(String status) => {
+      'id': 'rx1', 'patient_id': 'p1', 'status': status, 'dispensing_facility_id': 'f1', 'patient': _who,
+      'items': [for (final (id, n) in [('i1', 'Paracetamol 500mg'), ('i2', 'Morphine 10mg'), ('i3', 'Cough syrup')]) {'id': id, 'prescription_id': 'rx1', 'medication_id': null, 'medication_name': n, 'dose': '1 tablet', 'route': 'oral', 'frequency': 'twice daily', 'duration_days': 5, 'quantity': 10, 'instructions': 'After food'}],
+      'item_state': [for (final (id, mapped, controlled) in [('i1', true, false), ('i2', true, true), ('i3', status != 'issued', false)]) {'id': id, 'mapped': mapped, 'is_controlled': controlled, 'dispensed': 0, 'remaining': 10, 'medication': mapped ? {'id': 'm$id', 'generic_name': 'Medicine', 'brand_name': null, 'form': 'tablet', 'strength': '500 mg'} : null}],
+      'warnings': [for (final (type, words) in [('allergy', 'Recorded allergy matches penicillin'), ('interaction', 'Increases drowsiness'), ('unmapped_medication', 'Cough syrup is not linked')]) {'type': type, 'severity': 'major', 'detail': words, 'needs_override': type == 'allergy', 'needs_acknowledgement': true}],
+    };
+final _visit = {
+  'id': 'v1', 'patient_id': 'p1', 'facility_id': 'f1', 'type': 'outpatient', 'status': 'open', 'started_at': '2027-03-02T07:00:00Z', 'ended_at': null, 'disposition': null, 'chief_complaint': 'Cough and fever for three days', 'follow_up_instructions': 'Come back in one week',
+  'diagnoses': [{'description': 'Malaria', 'is_primary': true}], 'vital_signs': [{'recorded_at': '2027-03-02T07:10:00Z', 'pulse_bpm': 80, 'temperature_c': 38.2, 'systolic_mmhg': 120, 'diastolic_mmhg': 80}],
+  'notes': [{'id': 'n1', 'type': 'soap', 'latest_version_no': 2, 'signed': true}, {'id': 'n2', 'type': 'nursing', 'latest_version_no': 1, 'signed': false}], 'prescriptions': [{}], 'referrals': [],
+};
+
+void _answers(FakeServer s) {
+  void list(String path, List<Map<String, dynamic>> rows) => s.routes['GET $path'] = (r) => json({'data': rows, 'next_cursor': null});
+  void one(String path, Map<String, dynamic> row) => s.routes['GET $path'] = (r) => json({'data': row});
+  list('patients', [{..._who, 'status': 'active'}, {..._who, 'id': 'p2', 'name': 'Bola Ade', 'status': 'deceased'}]);
+  one('patients/p1', {..._who, 'status': 'active', 'blood_group': 'O+', 'contacts': [{'kind': 'next_of_kin', 'phone': '08031234567'}], 'identifiers': [{'type': 'nin', 'value': '*******4321'}]});
+  one('patients/p1/medical-history', {'allergies': [{'allergen': 'penicillin', 'severity': 'life_threatening', 'status': 'active'}]});
+  one('patients/p1/app-access', {'connected': false});
+  list('patients/p1/prescriptions', [{'id': 'rx1', 'number': 'RX-0001', 'status': 'dispensed', 'created_at': '2027-03-02T07:00:00Z'}]);
+  s.routes['GET patients/p1/death'] = (r) => json({'error': {'code': 'not_found', 'message': 'None.'}}, 404);
+  list('appointments', [_appt('a1', 'requested', 9), _appt('a2', 'confirmed', 10), _appt('a3', 'checked_in', 11), _appt('a4', 'no_show', 12)]);
+  list('facilities', [{'id': 'f1', 'name': 'Main Hospital, Victoria Island'}, {'id': 'f2', 'name': 'Annex'}]);
+  list('slots', [for (var h = 9; h < 15; h++) {'id': 's$h', 'facility_id': 'f1', 'provider_membership_id': 'm1', 'starts_at': DateTime(2027, 3, 2, h).toUtc().toIso8601String(), 'ends_at': DateTime(2027, 3, 2, h, 30).toUtc().toIso8601String(), 'status': 'open'}]);
+  list('queues', [{'id': 'q1', 'name': 'Outpatient department', 'facility_id': 'f1', 'status': 'open'}, {'id': 'q2', 'name': 'Antenatal', 'facility_id': 'f1', 'status': 'closed'}]);
+  s.routes['GET queues/q1'] = (r) => json({'data': {'id': 'q1', 'name': 'Outpatient department', 'facility_id': 'f1', 'status': 'open'}, 'entries': [_entry(3, 'waiting', 'emergency'), _entry(4, 'waiting', 'urgent'), _entry(1, 'called', 'normal'), _entry(112, 'in_service', 'normal')]});
+  list('invoices', [_invoice('issued', paid: 20000000), _invoice('draft'), {..._invoice('issued'), 'payment_status': 'paid', 'balance_minor': 0}, _invoice('void')]);
+  one('invoices/inv1', _invoice('issued', paid: 20000000));
+  one('invoices/inv2', _invoice('draft'));
+  list('pharmacy/prescriptions', [{'id': 'rx1', 'status': 'issued', 'patient': _who, 'item_count': 3, 'items_count': 3, 'created_at': '2027-03-02T07:00:00Z'}]);
+  one('pharmacy/prescriptions/rx1', _rx('issued'));
+  list('stock-locations', [{'id': 'loc1', 'name': 'Main dispensary, ground floor', 'facility_id': 'f1', 'is_active': true}, {'id': 'loc2', 'name': 'Ward', 'facility_id': 'f1', 'is_active': true}]);
+  list('lab-requests', [for (final (i, st, pr) in [('r1', 'completed', 'routine'), ('r2', 'collected', 'stat'), ('r3', 'cancelled', 'urgent')]) {'id': i, 'status': st, 'priority': pr, 'created_at': '2027-03-02T07:00:00Z'}]);
+  one('lab-requests/r1/report', {'request_id': 'r1', 'status': 'completed', 'complete': true, 'tests': [
+    {'test': 'Full blood count', 'item_id': 'i1', 'results': [{'parameter': 'Haemoglobin', 'value': 9.1, 'unit': 'g/dL', 'flag': 'L', 'reference': '12.0 - 15.5'}, {'parameter': 'White cells', 'value': 6.2, 'unit': '10^9/L', 'flag': 'normal', 'reference': '4.0 - 11.0'}]},
+    {'test': 'Malaria film', 'item_id': 'i2', 'released_at': '2027-03-02T08:00:00Z', 'results': [{'parameter': 'Parasites', 'value': 'Not seen'}]},
+  ]});
+  list('encounters', [_visit, {..._visit, 'id': 'v2', 'type': 'emergency', 'status': 'completed', 'disposition': 'discharged'}, {..._visit, 'id': 'v3', 'status': 'cancelled'}]);
+  one('encounters/v1', _visit);
+  list('patients/p1/vital-signs', []);
+  one('clinical-notes/n1', {'id': 'n1', 'encounter_id': 'v1', 'patient_id': 'p1', 'type': 'soap', 'latest_version_no': 2, 'signed': true, 'content': 'S: cough and fever for three days.\nO: temperature 38.2.\nA: malaria.\nP: treat and review.', 'versions': [for (final v in [1, 2]) {'version_no': v, 'kind': 'draft', 'content': 'S: cough', 'created_at': '2027-03-02T07:30:00Z', 'signed_at': v == 2 ? '2027-03-02T07:40:00Z' : null}], 'amendments': [{'reason': 'Wrong temperature'}]});
+  s.routes['GET clinical-notes/n2'] = (r) => json({'data': {'id': 'n2', 'encounter_id': 'v1', 'patient_id': 'p1', 'type': 'nursing', 'latest_version_no': 1, 'signed': false, 'content': 'Patient comfortable.', 'versions': [], 'amendments': []}});
+  list('referrals', [{'id': 'rf1', 'to_name': 'Teaching Hospital', 'specialty': 'Cardiology', 'status': 'sent', 'urgency': 'urgent', 'created_at': '2027-03-02T07:00:00Z'}]);
+  one('referrals/rf1/letter', {'number': 'REF-0001', 'patient': _who, 'reason': 'Chest pain on exertion, for assessment', 'items': [{'description': 'ECG', 'amount_minor': 500000}]});
+  list('pharmacy/sales', [{'id': 's1', 'sale_number': 'OTC-0001', 'total_minor': 125000, 'status': 'completed', 'payment_method': 'cash', 'returned_minor': 25000, 'created_at': '2027-03-02T07:00:00Z'}]);
+  list('claims', [{'id': 'c1', 'number': 'CLM-0001', 'claimed_minor': 2500000, 'status': 'rejected', 'created_at': '2027-03-02T07:00:00Z'}]);
+  list('pre-authorizations', [{'id': 'pa1', 'number': 'PA-0001', 'status': 'approved', 'created_at': '2027-03-02T07:00:00Z'}]);
+  list('sync/devices', [for (final (i, st) in [('d1', 'requested'), ('d2', 'approved')]) {'id': i, 'name': 'Ward phone', 'platform': 'android', 'status': st, 'requested_at': '2027-03-02T07:00:00Z', 'approved_at': '2027-03-02T07:00:00Z'}]);
+}
+
+/// A signed-in person with every permission, and a phone unlocked for offline work with something waiting on it.
+class Screens {
+  Screens._(this._offline);
+
+  final OfflineRig _offline;
+
+  static Future<Screens> open() async {
+    final o = await signedInOfflineRig(permissions: permissions, now: DateTime.now().toUtc());
+    _answers(o.rig.server);
+    installSyncRoutes(o.deviceServer, snapshotItems: [
+      {'type': 'patient', 'data': {...patientJson('p1', 'Oluwadamilola', 'Adeyemi-Okonkwo'), 'allergies': [{'allergen': 'penicillin', 'severity': 'severe'}]}},
+      {'type': 'patient', 'data': patientJson('p2', 'Bola', 'Ade')},
+      {'type': 'encounter', 'data': encounterJson('e1', 'p1')},
+      {'type': 'queue', 'data': queueJson('q1', 'OPD')},
+      {'type': 'appointment', 'data': appointmentJson('a1', 'p2')},
+    ]);
+    final m = o.manager;
+    await m.init();
+    await m.requestDevice(name: 'Ward phone', facilityId: 'f1');
+    o.deviceStatus = 'approved';
+    await m.checkApproval();
+    await m.setPin('135790');
+    await m.syncNow();
+    await m.recordVital(patientId: 'p1', encounterId: 'e1', values: {'pulse_bpm': 88}, notes: '');
+    await m.registerPatient(firstName: 'Chidi', middleName: '', lastName: 'Eze', dateOfBirth: '2001-07-09', sex: 'male', phone: '');
+    return Screens._(o);
+  }
+
+  OfflineManager get manager => _offline.manager;
+
+  Widget app(Widget home, {double text = 1}) => ChangeNotifierProviderHost(
+        session: _offline.rig.session,
+        child: OfflineScope(
+          manager: manager,
+          child: MaterialApp(debugShowCheckedModeBanner: false, theme: saloraTheme(), builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(text)), child: child!), home: home),
+        ),
+      );
+
+  Map<String, Widget Function()> get all => {
+        'login': () => const LoginScreen(),
+        'mfa': () => const MfaScreen(),
+        'organization': () => const OrganizationScreen(),
+        'forgot': () => const ForgotPasswordScreen(),
+        'reset': () => const ResetPasswordScreen(justSent: true),
+        'home': () => const HomeScreen(),
+        'patients': () => const PatientSearchScreen(),
+        'register': () => const RegisterPatientScreen(),
+        'patient': () => PatientDetailScreen(patient: patient),
+        'patient app': () => PatientAppScreen(patient: patient),
+        'vitals': () => VitalsScreen(patient: patient, facilityId: 'f1'),
+        'appointments': () => AppointmentListScreen(now: () => _now),
+        'book': () => BookAppointmentScreen(now: () => _now, patient: patient),
+        'queues': () => const QueueListScreen(),
+        'queue': () => QueueBoardScreen(queue: QueueInfo(id: 'q1', name: 'Outpatient department', facilityId: 'f1', status: 'open'), autoRefresh: null),
+        'invoices': () => const InvoiceListScreen(),
+        'invoice': () => const InvoiceScreen(invoiceId: 'inv1'),
+        'draft invoice': () => const InvoiceScreen(invoiceId: 'inv2'),
+        'pharmacy': () => const PharmacyQueueScreen(),
+        'prescription': () => const PrescriptionScreen(prescriptionId: 'rx1'),
+        'dispense': () => DispenseScreen(detail: PrescriptionDetail.fromJson(_rx('verified'))),
+        'lab requests': () => LabRequestListScreen(patient: patient),
+        'lab report': () => const LabReportScreen(requestId: 'r1', status: 'completed'),
+        'visits': () => EncounterListScreen(patient: patient),
+        'visit': () => EncounterScreen(patient: patient, encounterId: 'v1'),
+        'signed note': () => const NoteScreen(noteId: 'n1'),
+        'draft note': () => const NoteScreen(noteId: 'n2'),
+        'referrals': () => const ReferralListScreen(),
+        'letter': () => DocumentScreen(title: 'Referral letter', load: (r) => r.referralLetter('rf1')),
+        'patient prescriptions': () => PatientPrescriptionsScreen(patient: patient),
+        'sales': () => const SalesListScreen(),
+        'insurance': () => const InsuranceScreen(),
+        'death': () => DeathRecordScreen(patient: patient, facilityId: 'f1'),
+        'phones': () => const DeviceScreen(),
+        'offline': () => OfflineScreen(manager: manager),
+        'offline vitals': () => OfflineVitalsScreen(manager: manager, patientId: 'p1'),
+        'offline register': () => OfflineRegisterScreen(manager: manager),
+        'outbox': () => OutboxScreen(manager: manager),
+      };
+}
+
+/// Every screen with data in it. Tall enough that everything on it is laid out; anything too wide fails the test.
+Future<void> everyScreen(WidgetTester t, Size size, double text, Future<void> Function(String name) check) async {
+  t.view.physicalSize = size;
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  final screens = (await t.runAsync(Screens.open))!;
+  for (final MapEntry(key: name, value: screen) in screens.all.entries) {
+    await t.pumpWidget(screens.app(KeyedSubtree(key: UniqueKey(), child: screen()), text: text));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull, reason: '"$name" at ${size.width.toInt()} wide, text x$text');
+    expect(find.textContaining('No route in test'), findsNothing, reason: '"$name" must be checked with data in it');
+    await check(name);
+  }
+  await t.pumpWidget(const SizedBox());
+}

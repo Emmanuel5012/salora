@@ -1,4 +1,4 @@
-# Continuous integration: backend (SQLite and MySQL), staff app (Flutter), admin portal and marketplace site (Next.js).
+# Continuous integration: backend (SQLite and MySQL), staff and patient apps (Flutter), admin portal and marketplace site (Next.js).
 # Written but NOT yet executed on GitHub (the repository's remote was only just connected). The first run may need small fixes:
 # check each job's log and correct the workflow, not the tests.
 name: ci
@@ -6,7 +6,9 @@ name: ci
 on:
   push:
     branches: [main, develop, staging]
+    paths-ignore: ['**.md', 'documentation/**']     # documentation-only changes need no test run
   pull_request:
+    paths-ignore: ['**.md', 'documentation/**']
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -25,7 +27,7 @@ jobs:
         with: { php-version: '8.2', extensions: 'mbstring, pdo_sqlite, bcmath, intl, fileinfo, openssl' }
       - run: composer install --no-interaction --prefer-dist --no-progress
       - run: composer audit --no-dev
-      - run: php artisan test
+      - run: php artisan test --parallel     # one process per CPU core (brianium/paratest)
 
   backend-mysql:
     runs-on: ubuntu-latest
@@ -49,11 +51,15 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with: { php-version: '8.2', extensions: 'mbstring, pdo_mysql, bcmath, intl, fileinfo, openssl' }
       - run: composer install --no-interaction --prefer-dist --no-progress
-      - run: php artisan test
+      - run: php artisan test --parallel     # Laravel creates one test database per process (salora_test_test_N); the MySQL user is root
 
-  staff-app:
+  phone-app:
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [staff_app, patient_app]
     runs-on: ubuntu-latest
-    defaults: { run: { working-directory: frontend/apps/staff_app } }
+    defaults: { run: { working-directory: 'frontend/apps/${{ matrix.app }}' } }
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -62,10 +68,16 @@ jobs:
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
 
-  staff-app-android-build:
-    needs: staff-app
+  phone-app-android-build:
+    needs: phone-app
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { app: staff_app, artifact: staff-app-debug-apk }
+          - { app: patient_app, artifact: patient-app-debug-apk }
     runs-on: ubuntu-latest
-    defaults: { run: { working-directory: frontend/apps/staff_app } }
+    defaults: { run: { working-directory: 'frontend/apps/${{ matrix.app }}' } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -73,7 +85,92 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '3.22.3', channel: stable, cache: true }
       - run: flutter pub get
-      - run: flutter build apk --debug     # verifies the Android project compiles; a release build needs signing and the production API address
+      # Debug build (not signed for release). The addresses come from the repository variables SALORA_API and SALORA_SITE (Settings > Variables >
+      # Actions); unset, the apps fall back to the emulator address 10.0.2.2. Only the patient app uses SALORA_SITE.
+      - run: flutter build apk --debug ${SALORA_API:+--dart-define=SALORA_API=$SALORA_API} ${SALORA_SITE:+--dart-define=SALORA_SITE=$SALORA_SITE}
+        env:
+          SALORA_API: ${{ vars.SALORA_API }}
+          SALORA_SITE: ${{ vars.SALORA_SITE }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: frontend/apps/${{ matrix.app }}/build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 14
+
+  backend-image:
+    # Builds the backend container image on every run (validates the Dockerfile). On a push to staging it also publishes the image to
+    # GitHub Container Registry as ghcr.io/<owner>/salora-backend:staging, which Azure App Service pulls. No secrets are in the image.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Lower-case image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/salora-backend" >> "$GITHUB_ENV"
+      - uses: docker/login-action@v3
+        if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: backend
+          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/staging' }}
+          tags: |
+            ${{ env.IMAGE }}:staging
+            ${{ env.IMAGE }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  web-image:
+    # Builds each website's container image on every run, starts it and checks one page answers (validates the Dockerfile and the production build).
+    # On a push to staging it also publishes ghcr.io/<owner>/salora-<app>:staging for Azure App Service to pull. No secrets are in the images.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { app: admin-web, check: /login }
+          - { app: marketplace-web, check: /about }
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/salora-${{ matrix.app }}" >> "$GITHUB_ENV"
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.app }}
+          load: true
+          tags: ${{ env.IMAGE }}:staging
+          cache-from: type=gha,scope=${{ matrix.app }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.app }}
+      - name: Start the image and fetch a page
+        run: |
+          docker run -d --name site -p 8080:8080 -e API_BASE_URL=http://127.0.0.1:1/api/v1 "$IMAGE:staging"
+          for i in $(seq 1 30); do
+            if curl -fsS -o /dev/null "http://127.0.0.1:8080${{ matrix.check }}"; then echo "ok after $i tries"; exit 0; fi
+            sleep 2
+          done
+          docker logs site
+          exit 1
+      - uses: docker/login-action@v3
+        if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish
+        if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
+        run: |
+          docker tag "$IMAGE:staging" "$IMAGE:${{ github.sha }}"
+          docker push "$IMAGE:staging"
+          docker push "$IMAGE:${{ github.sha }}"
 
   web:
     strategy:

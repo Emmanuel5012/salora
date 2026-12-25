@@ -68,6 +68,9 @@ void main() {
     await open(t, await rigWith());
     expect(find.text('New reading'), findsOneWidget);
     expect(find.textContaining('118/76'), findsOneWidget);
+    for (final f in VitalField.all) {
+      expect(find.text(f.unit), findsWidgets, reason: 'The unit of ${f.label} shows before anything is typed.');
+    }
   });
 
   testWidgets('saving sends only what was measured, as numbers, then clears the form and refreshes the list', (t) async {

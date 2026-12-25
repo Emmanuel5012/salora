@@ -37,8 +37,9 @@ export default async function PrivacyPage() {
       )}
 
       <h2>Searching</h2>
-      <p>You can search and read every page without giving any personal information. This site has no accounts. It does not use advertising or analytics, and it sets no cookies of its own.</p>
-      <p>Your internet address is used to limit abuse (for example, someone sending hundreds of requests) and may appear in server logs.</p>
+      <p>You can search without giving any personal information. This site does not use advertising or analytics. It sets one cookie, and only if you sign in: it keeps you signed in for up to 14 days and is removed when you sign out.</p>
+      <p>While you type in the main search box, what you type is sent to this website to suggest matches, before you press Search. If you press the heart on a hospital, clinic or pharmacy, it is saved in your own browser only: this website does not receive or keep your list.</p>
+      <p>Your internet address is used to limit abuse (for example, someone sending hundreds of requests) and may appear in server logs, together with the address of the page you asked for, which includes what you searched for.</p>
 
       <h2>When you send a booking request</h2>
       <ul>
@@ -65,6 +66,30 @@ export default async function PrivacyPage() {
         We ask you to agree before sending, because the facility will use your number to contact you. This site cannot check that a number belongs to the person using it; facility staff confirm by calling.
       </p>
 
+      <h2>If you make an account</h2>
+      <ul>
+        <li>
+          <strong>What we keep:</strong> your name, email, mobile number, date of birth and sex, and your password in a form nobody can read back. Your name, number and date of birth are stored encrypted. You must be 18 or older.
+        </li>
+        <li>
+          <strong>Why:</strong> to let you book a time, and so that a hospital can match you to your own record.
+        </li>
+        <li>
+          <strong>When you book a time:</strong> the hospital you chose receives your name, number, date of birth, sex, and the note you write. Other hospitals do not.
+        </li>
+        <li>
+          <strong>Your medical records:</strong> prescriptions, bills and lab results stay with the hospital. They are shown to you here only after that hospital&rsquo;s staff checked your identity at the desk and connected your account, and a lab result only after a clinician released it. This website does not keep a copy. The hospital&rsquo;s system notes each time you look.
+        </li>
+        <li>
+          <strong>Closing your account</strong> (My details) erases what we keep about you and disconnects every hospital. Hospitals keep their own medical records, as the law requires of them. Details sent with a booking are erased 90 days after it is closed.
+        </li>
+      </ul>
+
+      <h2>Paying online</h2>
+      <p>
+        Some hospitals ask you to pay when you book. You pay on the page of a payment company, not on this website: we never see or keep your card details. We give that company your email address, the amount and your booking reference. The money goes to the hospital, and if a paid booking does not go ahead the hospital returns it to you.
+      </p>
+
       <h2>Checking a request</h2>
       <p>To check a request you give its reference and the number you used. The number is sent in the body of a request, never in a web address, and is not stored by this website.</p>
 
@@ -75,7 +100,7 @@ export default async function PrivacyPage() {
       </ul>
 
       <h2>What this site does not do</h2>
-      <p>It does not give medical advice, take payments, or share your details with advertisers. It does not verify the quality of care; a “verified” mark means the marketplace team checked the listing, not that treatment is guaranteed.</p>
+      <p>It does not give medical advice, keep card details, or share your details with advertisers. It does not verify the quality of care; a “verified” mark means the marketplace team checked the listing, not that treatment is guaranteed.</p>
 
       <p>
         <Link href="/about">How this site works</Link>

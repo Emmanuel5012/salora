@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/parts.dart';
+import '../../core/theme.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
 import 'records_repository.dart';
@@ -40,16 +42,13 @@ class _DocumentScreenState extends State<DocumentScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(widget.title)),
-        body: RefreshIndicator(
+        body: ScreenList(
           onRefresh: _fetch,
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              if (_error != null) ErrorBanner(_error!),
-              if (_doc == null && _error == null) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
-              if (_doc != null) ...renderDocument(context, _doc!, 0),
-            ],
-          ),
+          children: [
+            if (_error != null) ErrorBanner(_error!),
+            if (_doc == null && _error == null) const Placeholders(),
+            if (_doc != null) Panel(children: renderDocument(context, _doc!, 0)),
+          ],
         ),
       );
 }
@@ -66,7 +65,7 @@ String _value(String key, Object? v) {
 List<Widget> renderDocument(BuildContext context, Map<String, dynamic> data, int depth) {
   final out = <Widget>[];
   final scalars = <MapEntry<String, dynamic>>[];
-  final style = Theme.of(context).textTheme;
+  final style = Theme.of(context).textTheme.apply(displayColor: SaloraColors.navy);
   for (final e in data.entries) {
     if (_hidden(e.key) || e.value == null || e.value == '') continue;
     final v = e.value;
@@ -78,7 +77,13 @@ List<Widget> renderDocument(BuildContext context, Map<String, dynamic> data, int
       out.add(Padding(padding: const EdgeInsets.only(top: 12, bottom: 4), child: Text(humanise(e.key), style: depth == 0 ? style.titleMedium : style.titleSmall)));
       for (final item in v) {
         if (item is Map) {
-          out.add(Card(child: Padding(padding: const EdgeInsets.all(8), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: renderDocument(context, Map<String, dynamic>.from(item), depth + 1)))));
+          out.add(Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: SaloraColors.page, borderRadius: BorderRadius.circular(12)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: renderDocument(context, Map<String, dynamic>.from(item), depth + 1)),
+          ));
         } else {
           out.add(Text('• $item'));
         }
@@ -92,7 +97,7 @@ List<Widget> renderDocument(BuildContext context, Map<String, dynamic> data, int
       Padding(
         padding: const EdgeInsets.symmetric(vertical: 2),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(flex: 2, child: Text(humanise(e.key), style: style.bodySmall)),
+          Expanded(flex: 2, child: Text(humanise(e.key), style: style.bodyMedium?.copyWith(color: SaloraColors.muted))),
           Expanded(flex: 3, child: Text(_value(e.key, e.value))),
         ]),
       ),

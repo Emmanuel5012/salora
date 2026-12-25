@@ -21,5 +21,10 @@
   "signOut": "Jáde",
   "switchOrganization": "Yí ẹgbẹ́ padà",
   "noScreens": "Ipò rẹ kò tíì ní ojú-ìwé kankan nínú àpù yìí. A ń fi kún un.",
-  "useBiometric": "Lo ìka ọwọ́ tàbí ojú"
+  "useBiometric": "Lo ìka ọwọ́ tàbí ojú",
+  "appointmentsHint": "Ṣe àdéhùn, fìdí rẹ̀ múlẹ̀, gba aláìsàn wọlé",
+  "queuesHint": "Ẹni tó ń dúró, ẹni tí a pè, ẹni tí a ń tọ́jú",
+  "sectionCare": "Àwọn aláìsàn àti ìtọ́jú",
+  "sectionMoney": "Ìsanwó",
+  "sectionPhones": "Àwọn fóònù àti iṣẹ́ láìsí íńtánẹ́ẹ̀tì"
 }

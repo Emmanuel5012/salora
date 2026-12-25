@@ -228,6 +228,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Use fingerprint or face'**
   String get useBiometric;
+
+  /// No description provided for @appointmentsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Book, confirm and check in'**
+  String get appointmentsHint;
+
+  /// No description provided for @queuesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Who is waiting, called and in service'**
+  String get queuesHint;
+
+  /// No description provided for @sectionCare.
+  ///
+  /// In en, this message translates to:
+  /// **'Patients and care'**
+  String get sectionCare;
+
+  /// No description provided for @sectionMoney.
+  ///
+  /// In en, this message translates to:
+  /// **'Payments'**
+  String get sectionMoney;
+
+  /// No description provided for @sectionPhones.
+  ///
+  /// In en, this message translates to:
+  /// **'Phones and offline work'**
+  String get sectionPhones;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

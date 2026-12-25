@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { StepsLine } from '@/components/steps-line';
+import { requestSteps } from '@/lib/account';
 
 export const metadata: Metadata = { title: 'Request sent', robots: { index: false, follow: false } };
 
@@ -10,6 +12,7 @@ export default async function SentPage({ searchParams }: { searchParams: Promise
   return (
     <div className="narrow">
       <h1>Your request was sent</h1>
+      <StepsLine steps={requestSteps('new')} label="Where your request is" />
       <div className="success" role="status">
         <p style={{ margin: 0 }}>Sent to {to}</p>
         {ref && (

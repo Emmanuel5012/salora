@@ -42,6 +42,9 @@ return [
             'driver' => 'session',
             'provider' => 'users',
         ],
+        // Bearer tokens. Each guard accepts only its own kind of account, so a patient's token is never a staff member and the other way round.
+        'sanctum' => ['driver' => 'sanctum', 'provider' => 'users'],
+        'patient' => ['driver' => 'sanctum', 'provider' => 'patient_accounts'],
     ],
 
     /*
@@ -66,6 +69,7 @@ return [
             'driver' => 'eloquent',
             'model' => env('AUTH_MODEL', User::class),
         ],
+        'patient_accounts' => ['driver' => 'eloquent', 'model' => \App\Modules\PatientPortal\Models\PatientAccount::class],
 
         // 'users' => [
         //     'driver' => 'database',

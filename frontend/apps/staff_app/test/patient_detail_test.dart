@@ -6,7 +6,7 @@ import 'package:salora_staff/features/patients/patient_repository.dart';
 
 import 'helpers.dart';
 
-final _summary = PatientSummary(id: 'p1', mrn: 'MRN-0000001', name: 'Ada Okafor', dateOfBirth: '1990-05-17', sex: 'female', status: 'active');
+final _summary = PatientSummary(id: 'p1', mrn: 'MRN-0000001', name: 'Ada Okafor', dateOfBirth: '1990-05-17', sex: 'female', status: 'active', registeredFacilityId: 'f1');
 
 Rig rigFor(List<String> permissions, {bool historyForbidden = false}) {
   final rig = Rig();
@@ -33,10 +33,20 @@ Future<void> open(WidgetTester t, Rig rig) async {
 void main() {
   testWidgets('shows demographics, masked identifiers and allergies for a role that may read history', (t) async {
     await open(t, rigFor(['patients.view', 'patient-history.view']));
-    expect(find.text('MRN MRN-0000001'), findsOneWidget);
+    expect(find.text('MRN-0000001'), findsOneWidget);
     expect(find.textContaining('Blood group O+'), findsOneWidget);
     expect(find.text('nin: *******4321'), findsOneWidget);
     expect(find.text('penicillin (life threatening)'), findsOneWidget);
+  });
+
+  testWidgets('allergies come before anything that can be pressed, and recording a death comes last', (t) async {
+    t.view.physicalSize = const Size(390, 3000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await open(t, rigFor(['patients.view', 'patient-history.view', 'vitals.record', 'clinical-notes.sign', 'clinical-notes.view', 'lab-results.view', 'patients.update']));
+    double top(String words) => t.getTopLeft(find.text(words)).dy;
+    expect(top('penicillin (life threatening)'), lessThan(top('Record vital signs')));
+    expect(top('Record a death'), greaterThan(top('Identifiers')));
   });
 
   testWidgets('does not even ask for allergies when the role cannot read history', (t) async {

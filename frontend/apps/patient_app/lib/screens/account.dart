@@ -1,0 +1,186 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:salora_core/theme.dart';
+
+import '../app.dart';
+import '../models.dart';
+import '../parts.dart';
+import '../session.dart';
+import '../words.dart';
+import 'connect.dart';
+
+class AccountScreen extends StatelessWidget {
+  const AccountScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final session = context.read<PatientSession>();
+    void open(Widget screen) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+    return Scaffold(
+      appBar: AppBar(title: const Text('Account')),
+      body: LoadView<Account>(
+        load: session.account,
+        builder: (context, a, reload) => [
+          ColorBand(title: '${a.firstName} ${a.lastName}', subtitle: a.email),
+          Fact('Mobile number', a.phone),
+          Fact('Date of birth', fullDate(a.dateOfBirth)),
+          const SizedBox(height: 4),
+          Text('Your name and date of birth cannot be changed here, because hospitals check them against your ID.', style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 12),
+          _Entry(Icons.local_hospital_outlined, SaloraColors.teal, 'Connect a hospital', () => open(const ConnectScreen())),
+          _Entry(Icons.phone_outlined, SaloraColors.blue, 'Change mobile number', () async {
+            await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ChangePhoneScreen(current: a.phone)));
+            await reload();
+          }),
+          _Entry(Icons.lock_outline, SaloraColors.violet, 'Change password', () => open(const ChangePasswordScreen())),
+          _Entry(Icons.privacy_tip_outlined, SaloraColors.green, 'Privacy notice', () => openOutside(Uri.parse('$siteUrl/privacy'))),
+          _Entry(Icons.person_off_outlined, SaloraColors.red, 'Close my account', () => open(const CloseAccountScreen())),
+          const SizedBox(height: 12),
+          OutlinedButton(onPressed: session.signOut, child: const Text('Sign out')),
+        ],
+      ),
+    );
+  }
+}
+
+class _Entry extends StatelessWidget {
+  const _Entry(this.icon, this.tone, this.text, this.onTap);
+
+  final IconData icon;
+  final Color tone;
+  final String text;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Card(margin: const EdgeInsets.only(bottom: 8), clipBehavior: Clip.antiAlias, child: ListTile(leading: ToneIcon(icon, tone), title: Text(text), trailing: const Icon(Icons.chevron_right), onTap: onTap));
+}
+
+/// A small form on its own screen: what it asks, what it does, and what it says when done.
+abstract class _FormState<W extends StatefulWidget> extends State<W> with Busy {
+  final form = GlobalKey<FormState>();
+
+  String get title;
+  String get button;
+  List<Widget> fields();
+  Future<String> send(PatientSession session);
+
+  Future<void> submit() async {
+    if (!form.currentState!.validate()) return;
+    await run(() async {
+      final messenger = ScaffoldMessenger.of(context);
+      final nav = Navigator.of(context);
+      final said = await send(context.read<PatientSession>());
+      messenger.showSnackBar(SnackBar(content: Text(said)));
+      nav.pop();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(title)),
+        body: Form(
+          key: form,
+          child: ListView(padding: const EdgeInsets.all(16), children: [
+            problemBanner(),
+            for (final f in fields()) Padding(padding: const EdgeInsets.only(bottom: 12), child: f),
+            FilledButton(onPressed: busy ? null : submit, child: Text(busy ? 'Please wait…' : button)),
+          ]),
+        ),
+      );
+}
+
+class ChangePhoneScreen extends StatefulWidget {
+  const ChangePhoneScreen({super.key, required this.current});
+
+  final String current;
+
+  @override
+  State<ChangePhoneScreen> createState() => _ChangePhoneState();
+}
+
+class _ChangePhoneState extends _FormState<ChangePhoneScreen> {
+  late final _phone = TextEditingController(text: widget.current);
+
+  @override
+  void dispose() {
+    _phone.dispose();
+    super.dispose();
+  }
+
+  @override
+  String get title => 'Change mobile number';
+  @override
+  String get button => 'Save';
+  @override
+  List<Widget> fields() => [TextFormField(controller: _phone, keyboardType: TextInputType.phone, autofillHints: const [AutofillHints.telephoneNumber], validator: phoneProblem, decoration: const InputDecoration(labelText: 'Mobile number', errorMaxLines: 2))];
+  @override
+  Future<String> send(PatientSession session) async {
+    await session.changePhone(nigerianMobile(_phone.text)!);
+    return 'Mobile number saved.';
+  }
+}
+
+class ChangePasswordScreen extends StatefulWidget {
+  const ChangePasswordScreen({super.key});
+
+  @override
+  State<ChangePasswordScreen> createState() => _ChangePasswordState();
+}
+
+class _ChangePasswordState extends _FormState<ChangePasswordScreen> {
+  final _old = TextEditingController(), _new = TextEditingController();
+
+  @override
+  void dispose() {
+    _old.dispose();
+    _new.dispose();
+    super.dispose();
+  }
+
+  @override
+  String get title => 'Change password';
+  @override
+  String get button => 'Change password';
+  @override
+  List<Widget> fields() => [
+        PasswordField(controller: _old, label: 'Current password', validator: (v) => (v ?? '').isEmpty ? 'Enter your current password.' : null),
+        PasswordField(controller: _new, label: 'New password', helper: 'At least 10 characters, with letters and a number. Other phones and browsers are signed out.', validator: passwordProblem, isNew: true),
+      ];
+  @override
+  Future<String> send(PatientSession session) async {
+    await session.changePassword(_old.text, _new.text);
+    return 'Password changed.';
+  }
+}
+
+class CloseAccountScreen extends StatefulWidget {
+  const CloseAccountScreen({super.key});
+
+  @override
+  State<CloseAccountScreen> createState() => _CloseAccountState();
+}
+
+class _CloseAccountState extends _FormState<CloseAccountScreen> {
+  final _password = TextEditingController();
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  @override
+  String get title => 'Close my account';
+  @override
+  String get button => 'Close my account for good';
+  @override
+  List<Widget> fields() => [
+        const Text('Your account and its details are removed, and hospitals are disconnected from it. This cannot be undone. Cancel any upcoming bookings first. The hospitals keep their own medical records about you, as the law requires.'),
+        PasswordField(controller: _password, label: 'Your password', validator: (v) => (v ?? '').isEmpty ? 'Enter your password.' : null),
+      ];
+  @override
+  Future<String> send(PatientSession session) async {
+    await session.closeAccount(_password.text);
+    return 'Your account is closed.';
+  }
+}

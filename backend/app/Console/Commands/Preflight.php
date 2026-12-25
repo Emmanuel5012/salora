@@ -35,7 +35,10 @@ class Preflight extends Command
         config('cache.default') === 'array' ? $add($prod ? 'FAIL' : 'WARN', 'Cache is "array"', 'Rate limits and locks would not be shared between processes.') : $add('PASS', 'Cache driver is '.config('cache.default'));
         env('TRUSTED_PROXIES') ? $add('PASS', 'TRUSTED_PROXIES is set') : $add('WARN', 'TRUSTED_PROXIES is empty', 'Behind a load balancer every user would share one address for rate limiting.');
         config('cors.allowed_origins') === [] ? $add('WARN', 'No CORS origins allowed', 'Browser apps on other origins will be blocked (correct if you only have mobile apps).') : $add('PASS', 'CORS origins: '.implode(', ', config('cors.allowed_origins')));
-        if (config('salora.finance.gateway')) {
+        if (config('salora.finance.gateway') === 'paystack') {
+            config('salora.finance.paystack_secret') ? $add('PASS', 'Paystack key is set') : $add('FAIL', 'Paystack is enabled but PAYSTACK_SECRET_KEY is empty');
+            filled(config('salora.patient_portal.site_url')) ? $add('PASS', 'Website address is set, so people return to it after paying') : $add('WARN', 'MARKETPLACE_SITE_URL is empty: after paying, people are not sent back to the website');
+        } elseif (config('salora.finance.gateway')) {
             config('salora.finance.webhook_secret') ? $add('PASS', 'Payment webhook secret is set') : $add('FAIL', 'A payment gateway is enabled but FINANCE_WEBHOOK_SECRET is empty');
         } else {
             $add('PASS', 'Online payments are off');

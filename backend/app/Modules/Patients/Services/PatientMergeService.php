@@ -19,7 +19,7 @@ class PatientMergeService
     /** Tables whose rows carry patient_id and move with the merge. */
     public const MOVED_TABLES = [
         'patient_contacts', 'patient_addresses', 'patient_guardians', 'patient_consents', 'patient_allergies',
-        'patient_conditions', 'patient_alerts', 'patient_documents', 'appointments', 'queue_entries', 'appointment_waitlist',
+        'patient_conditions', 'patient_alerts', 'patient_documents', 'appointments', 'queue_entries', 'appointment_waitlist', 'patient_account_links',
     ];
 
     public function __construct(private readonly AuditLogger $audit) {}

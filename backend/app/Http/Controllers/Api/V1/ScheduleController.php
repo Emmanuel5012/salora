@@ -71,7 +71,7 @@ class ScheduleController extends Controller
         Gate::authorize('appointments.view');
         $data = $request->validate([
             'facility_id' => ['nullable', 'string'], 'provider_membership_id' => ['nullable', 'string'],
-            'from' => ['nullable', 'date'], 'to' => ['nullable', 'date'], 'status' => ['nullable', Rule::in(['open', 'booked', 'blocked'])],
+            'from' => ['nullable', 'date'], 'to' => ['nullable', 'date'], 'status' => ['nullable', Rule::in(['open', 'held', 'booked', 'blocked'])],
         ]);
         $query = ScheduleSlot::query()->where('starts_at', '>=', $data['from'] ?? now())->orderBy('starts_at')->limit(200);
         $this->limitToFacilities($query);

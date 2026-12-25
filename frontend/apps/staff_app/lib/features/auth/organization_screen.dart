@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/parts.dart';
 import '../../core/session.dart';
 
 class OrganizationScreen extends StatelessWidget {
@@ -11,17 +12,10 @@ class OrganizationScreen extends StatelessWidget {
     final session = context.watch<Session>();
     return Scaffold(
       appBar: AppBar(title: const Text('Choose organization'), actions: [TextButton(onPressed: session.logout, child: const Text('Sign out'))]),
-      body: ListView(
-        children: [
-          for (final m in session.memberships)
-            ListTile(
-              leading: const Icon(Icons.local_hospital_outlined),
-              title: Text(m.organizationName),
-              subtitle: Text(m.roles.join(', ')),
-              onTap: () => session.selectOrganization(m.organizationId),
-            ),
-        ],
-      ),
+      body: ScreenList(children: [
+        const Padding(padding: EdgeInsets.only(bottom: 16), child: Text('You work at more than one organization. Which one are you working for now?')),
+        for (final m in session.memberships) RowCard(leading: Initials(m.organizationName), title: m.organizationName, text: m.roles.join(', '), onTap: () => session.selectOrganization(m.organizationId)),
+      ]),
     );
   }
 }

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/parts.dart';
+import '../../core/theme.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
 import '../patients/patient_repository.dart';
@@ -9,6 +11,12 @@ import 'encounter_repository.dart';
 import 'encounter_screen.dart';
 
 String encounterTypeLabel(String t) => switch (t) { 'outpatient' => 'Outpatient visit', 'inpatient' => 'Inpatient stay', 'emergency' => 'Emergency visit', 'telemedicine' => 'Telemedicine', _ => t };
+
+Pill visitPill(EncounterSummary e) => switch (e.status) {
+      'open' => const Pill('Open', SaloraColors.tealDeep, icon: Icons.schedule),
+      'completed' => Pill((e.disposition ?? '').isEmpty ? 'Completed' : dispositionLabel(e.disposition), SaloraColors.green, icon: Icons.check),
+      _ => const Pill('Cancelled', SaloraColors.red, icon: Icons.close),
+    };
 
 /// A patient's visits, newest first, and (for people who manage encounters) a way to start one.
 class EncounterListScreen extends StatefulWidget {
@@ -73,30 +81,30 @@ class _EncounterListScreenState extends State<EncounterListScreen> {
   Widget build(BuildContext context) {
     final mayStart = context.watch<Session>().can('encounters.manage');
     final hasOpen = _items?.any((e) => e.isOpen) ?? false;
+    final p = widget.patient;
     return Scaffold(
-      appBar: AppBar(title: Text('Visits · ${widget.patient.name}')),
+      appBar: AppBar(title: const Text('Visits')),
       floatingActionButton: mayStart ? FloatingActionButton.extended(onPressed: _start, icon: const Icon(Icons.add), label: Text(hasOpen ? 'Start another visit' : 'Start a visit')) : null,
-      body: RefreshIndicator(
+      body: ScreenList(
         onRefresh: _load,
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: 88),
-          children: [
-            if (_error != null) Padding(padding: const EdgeInsets.all(12), child: ErrorBanner(_error!)),
-            if (_items == null && _error == null) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
-            if (_items != null && _items!.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('No visits yet.'))),
-            for (final e in _items ?? const <EncounterSummary>[])
-              ListTile(
-                leading: Icon(e.isOpen ? Icons.local_hospital_outlined : Icons.history),
-                title: Text(encounterTypeLabel(e.type)),
-                subtitle: Text('${e.startedAt == null ? '' : stamp(e.startedAt!)} · ${e.isOpen ? 'Open' : e.status == 'completed' ? dispositionLabel(e.disposition) : 'Cancelled'}'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () async {
-                  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => EncounterScreen(patient: widget.patient, encounterId: e.id, repository: widget.repository)));
-                  if (mounted) await _load();
-                },
-              ),
-          ],
-        ),
+        underButton: true,
+        children: [
+          PatientHeader(name: p.name, lines: [[p.mrn, if (p.dateOfBirth.isNotEmpty) 'born ${p.dateOfBirth}'].join(' · ')]),
+          if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ErrorBanner(_error!)),
+          if (_items == null && _error == null) const Placeholders(),
+          if (_items != null && _items!.isEmpty) const Empty(icon: Icons.local_hospital_outlined, title: 'No visits yet.'),
+          for (final e in _items ?? const <EncounterSummary>[])
+            RowCard(
+              leading: ToneIcon(e.type == 'emergency' ? Icons.emergency_outlined : e.type == 'inpatient' ? Icons.bed_outlined : e.type == 'telemedicine' ? Icons.videocam_outlined : Icons.local_hospital_outlined, e.isOpen ? SaloraColors.teal : SaloraColors.muted),
+              title: encounterTypeLabel(e.type),
+              text: e.startedAt == null ? '' : stamp(e.startedAt!),
+              pills: [visitPill(e)],
+              onTap: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => EncounterScreen(patient: widget.patient, encounterId: e.id, repository: widget.repository)));
+                if (mounted) await _load();
+              },
+            ),
+        ],
       ),
     );
   }
@@ -124,11 +132,13 @@ class _StartDialogState extends State<_StartDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
       title: Text('Start a visit for ${widget.name}'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           DropdownButtonFormField<String>(
+            isExpanded: true,
             value: _type,
             decoration: const InputDecoration(labelText: 'Kind of visit'),
             items: [for (final t in const ['outpatient', 'inpatient', 'emergency', 'telemedicine']) DropdownMenuItem(value: t, child: Text(encounterTypeLabel(t)))],

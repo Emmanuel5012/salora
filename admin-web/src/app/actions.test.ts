@@ -161,3 +161,76 @@ describe('booking inbox and organization switcher', () => {
     expect((await actions.decideBooking(null, form({ id: '../x', decision: 'decline' }))).ok).toBe(false);
   });
 });
+
+describe('organizations: suspend, reactivate and extend a demo', () => {
+  const run = async (fields: Record<string, string>, routes: Route[]) => {
+    store.set('salora_admin', 'T1');
+    const calls = api([me, ...routes]);
+    const result = await actions.organizationAction(null, form(fields));
+    return { result, calls: calls.filter((c) => c.method !== 'GET') };
+  };
+
+  it('suspends through the status endpoint and refreshes the list', async () => {
+    const { result, calls } = await run({ id: ID, action: 'suspend' }, [{ method: 'PATCH', path: /platform\/organizations\/[A-Za-z0-9]+\/status$/, body: { data: {} } }]);
+    expect(result.ok).toBe(true);
+    expect(calls[0]).toMatchObject({ method: 'PATCH', url: `/platform/organizations/${ID}/status`, body: { status: 'suspended' } });
+    expect(revalidate).toHaveBeenCalledWith('/platform/organizations');
+  });
+
+  it('reactivates by setting the status to verified', async () => {
+    const { result, calls } = await run({ id: ID, action: 'reactivate' }, [{ method: 'PATCH', path: /status$/, body: { data: {} } }]);
+    expect(result.ok).toBe(true);
+    expect(calls[0]!.body).toEqual({ status: 'verified' });
+  });
+
+  it('extends a demo through its own endpoint', async () => {
+    const { result, calls } = await run({ id: ID, action: 'extend' }, [{ method: 'POST', path: /demo\/extend$/, body: { data: {} } }]);
+    expect(result.ok).toBe(true);
+    expect(calls[0]).toMatchObject({ method: 'POST', url: `/platform/organizations/${ID}/demo/extend` });
+  });
+
+  it('shows the API wording when a reactivation is refused, and rejects odd input', async () => {
+    const refused = await run({ id: ID, action: 'reactivate' }, [{ method: 'PATCH', path: /status$/, status: 422, body: { error: { code: 'demo_expired', message: 'This demo has expired. Extend the demo to reactivate it.' } } }]);
+    expect(refused.result.ok).toBe(false);
+    expect((refused.result as { message: string }).message).toContain('expired');
+    expect((await run({ id: ID, action: 'delete' }, [])).result.ok).toBe(false);
+    expect((await run({ id: '../x', action: 'suspend' }, [])).result.ok).toBe(false);
+  });
+});
+
+describe('bookings with a set time, and money', () => {
+  beforeEach(() => store.set('salora_admin', 'T'));
+  const ok = (method: string, path: RegExp): Route => ({ method, path, body: { data: {} } });
+
+  it('confirms a set time without asking for one, but still needs a time for a plain request', async () => {
+    const calls = api([me, ok('POST', /decision$/)]);
+    expect(await actions.decideBooking(null, form({ id: ID, decision: 'confirm', set_time: '1' }))).toMatchObject({ ok: true });
+    expect(calls.at(-1)!.body).toEqual({ decision: 'confirm' });
+    const before = calls.length;
+    expect(await actions.decideBooking(null, form({ id: ID, decision: 'confirm' }))).toMatchObject({ ok: false });
+    expect(calls.slice(before).some((c) => c.url.endsWith('/decision'))).toBe(false);
+  });
+  it('attaches a patient by number, or registers a new one and says whether duplicates were ruled out', async () => {
+    const calls = api([me, ok('POST', /\/patient$/)]);
+    expect(await actions.attachBooking(null, form({ id: ID }))).toMatchObject({ ok: false });
+    await actions.attachBooking(null, form({ id: ID, mrn: 'MRN-1' }));
+    expect(calls.at(-1)!.body).toEqual({ mrn: 'MRN-1' });
+    await actions.attachBooking(null, form({ id: ID, register_new: '1' }));
+    expect(calls.at(-1)!.body).toEqual({ register_new: true, confirm_not_duplicate: false });
+  });
+  it('turns naira into kobo exactly and refuses nonsense', async () => {
+    const calls = api([me, ok('PATCH', /services/)]);
+    await actions.setOnlinePrice(null, form({ id: ID, service_id: ID, price_naira: '5,000.35' }));
+    expect(calls.at(-1)!.body).toEqual({ online_price_minor: 500035 });
+    await actions.setOnlinePrice(null, form({ id: ID, service_id: ID, price_naira: '' }));
+    expect(calls.at(-1)!.body).toEqual({ online_price_minor: null });
+    expect(await actions.setOnlinePrice(null, form({ id: ID, service_id: ID, price_naira: 'abc' }))).toMatchObject({ ok: false });
+  });
+  it('records a refund and sets or removes the hospital account', async () => {
+    const calls = api([me, ok('POST', /booking-refunds/), ok('PUT', /settlement-account$/)]);
+    await actions.recordBookingRefund(null, form({ id: ID, reference: 'RF-1' }));
+    expect(calls.at(-1)).toMatchObject({ url: `/marketplace/booking-refunds/${ID}`, body: { reference: 'RF-1' } });
+    await actions.setSettlementAccount(null, form({ id: ID, settlement_account: '' }));
+    expect(calls.at(-1)!.body).toEqual({ settlement_account: null });
+  });
+});

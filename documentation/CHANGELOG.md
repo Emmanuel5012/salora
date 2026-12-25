@@ -2,6 +2,48 @@
 
 ## Unreleased
 
+### Staff app redesign
+- **Every screen** now has the same look as the patient app and the website: grouped home tiles, cards, and a status that is always written in words as well as coloured. What people can do, permissions and API calls are unchanged.
+- **Safer to read:** the patient's name, record number and date of birth head the vitals, visit, dispensing and lab-list screens (name and record number on an invoice); allergies come before any button on the patient screen; abnormal lab results are highlighted with their reference range; the unit of every vital sign shows before typing; emergency and urgent tickets are outlined in a queue; recording a death is last and quiet.
+- **Small additions:** tap the date in Appointments to open a calendar; a patient opened from a queue shows their date of birth and sex; the offline vitals screen shows the visit's time in local time.
+- **Shared design parts** for both phone apps are in `frontend/packages/salora_core/lib/parts.dart`.
+- **Tests** open every main screen on a small phone with text at double size, on a tablet, and on a normal phone for contrast, button size and button names.
+- **Not done:** not tried on a real phone. The new Hausa, Igbo and Yoruba words need a speaker's review.
+
+### Patient app redesign
+- **Find** now searches places, doctors, medicines and tests, with kinds of place, "Can be booked here", "Verified" and "Emergency services" as filters. Hospital pages show services with how to prepare, doctors, the week's hours, insurers and directions. The next visit is shown large, and a booking shows how far it has got.
+- **Shared theme** (`frontend/packages/salora_core`) uses the website's colours, so the staff app changes colour too; its screens are otherwise as they were. A test measures the contrast of every tone.
+- **Needs the new API** for doctors; against an older one that search shows an error and the rest works.
+
+### Marketplace website redesign
+- **New look** for every page: teal and blue on a light page, Plus Jakarta Sans, one set of icons, cards, forms and buttons (all in `marketplace-web/src/app/globals.css`). The menu is a drawer on phones, and filters are a sheet on phones and a sidebar on wide screens.
+- **New pages:** one search over everything (`/search`) with suggestions while typing, doctors and a doctor's page, insurers, saved places (kept in the browser only), and pages for ambulance, home care, telemedicine and health packages that show only what facilities list and say what Salora does not do.
+- **Clearer:** listings say "Verified listing" or "Not verified yet"; results show today's hours (verified listings only), services and the lowest consultation price; bookings show how far they have got; the account page starts with the next visit.
+- **API:** `GET /public/doctors`, `/public/insurers` and `/public/suggest`; `bookable` on facilities; `max_price_minor` and `sort` on services; a few more fields on cards. No migration. **Deploy the API before the website.**
+- **Not included, because there is no data or it needs a decision:** ratings and reviews, photos and logos, distance, a map of results, amenities, notifications to patients.
+
+### Patient accounts, online booking and payment, patient app
+- **Patients** can register (18 or over), find a hospital, pick one of its real free times, pay online when the hospital asks for it, and see their appointments, prescriptions, bills and released lab results: on the marketplace website (`/account`) and in a new Flutter app (`frontend/apps/patient_app`).
+- **Records open only at the desk:** the patient shows a 10-minute code, reception checks their ID and types it in (staff app: patient > Patient app). A booking never opens a record.
+- **Hospital side:** online booking is off until a hospital turns it on. Admin portal: Bookings (confirm or decline a set time, then say which patient it is, which makes the appointment), Booking refunds, Online booking (switch, prices, linking doctors to their schedules). Receptionists see set-time bookings only. Staff app: "Release to patient" on a verified lab result (new permission `lab-results.release`: Doctor, Organization Owner).
+- **Platform side:** Marketplace listings page (review; the hospital's own payment account, which only the platform can set).
+- **Payment** goes through Paystack to the hospital's own subaccount. **Tested only against a pretend provider, never the real one.** Refunds are made by the hospital and recorded by hand.
+- **Shared Flutter code** moved to `frontend/packages/salora_core`; the staff app re-exports it.
+- **Behaviour change:** the `sanctum` guard accepts staff accounts only; patients have their own guard. The privacy notice is version `v2`.
+- An independent review before release found ten problems, all fixed with tests where one could be written: a moved booking could free a time someone else held; money arriving after a booking ended could go unnoticed (new hourly job `patient-bookings:find-late-payments`); cancelling a matched, paid booking did not list the money to be returned; bookings now follow their appointment when staff move or cancel it; staff can call off a confirmed booking before it has an appointment.
+- **Security:** `guzzlehttp/guzzle` 7.19.1 and `league/commonmark` 2.11.4 (advisories of 17 and 22 December, which also stopped CI at its `composer audit` step).
+- Migration `2026_02_27`. **Existing databases must re-run the seeder** for `lab-results.release`.
+- **Not done:** a live payment, password reset and phone verification for patients (need an email/SMS provider), notifications, accounts for children, app lock, iOS build.
+
+### Light, colourful look
+- **Behaviour change:** the staff app, admin portal and marketplace site are light for everyone; they no longer follow the device's dark mode.
+- One shared palette (teal, blue, violet, coral, amber): coloured headers, sidebar, home-screen icons and marketplace tiles. Text meets 4.5:1 contrast; input borders are darker (3:1). Staff app colours live in `lib/core/theme.dart`, the websites' at the top of each `globals.css`.
+
+### Demo expiry and organization suspension
+- `organizations.demo_expires_at`; `salora:seed-demo` sets it 72 hours ahead (`DEMO_LIFETIME_HOURS`). Hourly `platform:expire-demos` suspends expired demos (data kept). `POST /platform/organizations/{id}/demo/extend` renews a demo.
+- **Admin portal:** new Organizations page with Suspend, Reactivate and Extend 72 hours.
+- **Security:** Symfony components updated to 7.4.27 (`composer audit --no-dev` clean).
+
 ### Documents, rescheduling, packages, integration, admin portal and staff app
 - **Print layouts** for receipts, prescription slips, referral letters, claim forms and lab reports as safe HTML (`?format=html`); no PDF library.
 - **Self-service rescheduling** of public booking requests; SMS to the requester on staff decisions and to patients on appointment moves (queued; delivery needs a provider).

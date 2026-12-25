@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/parts.dart';
+import '../../core/theme.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
 import 'queue_board_screen.dart';
@@ -41,23 +43,20 @@ class _QueueListScreenState extends State<QueueListScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Queues')),
-      body: RefreshIndicator(
+      body: ScreenList(
         onRefresh: _load,
-        child: ListView(
-          children: [
-            if (_error != null) Padding(padding: const EdgeInsets.all(12), child: ErrorBanner(_error!)),
-            if (_queues == null && _error == null) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
-            if (_queues != null && _queues!.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('No queues at your facilities yet.'))),
-            for (final q in _queues ?? const <QueueInfo>[])
-              ListTile(
-                leading: const Icon(Icons.format_list_numbered),
-                title: Text(q.name),
-                subtitle: Text(q.status == 'open' ? 'Open' : q.status),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => QueueBoardScreen(queue: q, repository: widget.repository))),
-              ),
-          ],
-        ),
+        children: [
+          if (_error != null) ErrorBanner(_error!),
+          if (_queues == null && _error == null) const Placeholders(),
+          if (_queues != null && _queues!.isEmpty) const Empty(icon: Icons.format_list_numbered, title: 'No queues at your facilities yet.'),
+          for (final q in _queues ?? const <QueueInfo>[])
+            RowCard(
+              leading: const ToneIcon(Icons.format_list_numbered, SaloraColors.violet),
+              title: q.name,
+              pills: [q.status == 'open' ? const Pill('Open', SaloraColors.green, icon: Icons.check) : Pill(q.status, SaloraColors.muted)],
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => QueueBoardScreen(queue: q, repository: widget.repository))),
+            ),
+        ],
       ),
     );
   }

@@ -1,0 +1,27 @@
+name: salora_patient
+description: "Salora for patients: find a hospital, book and pay, see your own records"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.4.4 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  flutter_localizations:
+    sdk: flutter
+  http: ^1.6.0
+  provider: ^6.1.6
+  salora_core:
+    path: ../../packages/salora_core
+  url_launcher: ^6.3.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+
+flutter:
+  uses-material-design: true

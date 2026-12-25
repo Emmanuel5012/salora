@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/parts.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
 import 'password_repository.dart';
@@ -52,15 +53,14 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Forgot password')),
-      body: ListView(
-        padding: const EdgeInsets.all(24),
+      body: ScreenList(
         children: [
-          const Text('Enter the email address of your account. If it has one, we send a code to it that lets you choose a new password.'),
+          const Padding(padding: EdgeInsets.only(bottom: 16), child: Text('Enter the email address of your account. If it has one, we send a code to it that lets you choose a new password.')),
+          TextField(controller: _email, keyboardType: TextInputType.emailAddress, autofocus: true, decoration: const InputDecoration(labelText: 'Email', prefixIcon: Icon(Icons.mail_outline))),
           const SizedBox(height: 16),
-          TextField(controller: _email, keyboardType: TextInputType.emailAddress, autofocus: true, decoration: const InputDecoration(labelText: 'Email', border: OutlineInputBorder())),
-          const SizedBox(height: 16),
-          if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: ErrorBanner(_error!)),
+          if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 16), child: ErrorBanner(_error!)),
           FilledButton(onPressed: _busy ? null : _send, child: Text(_busy ? 'Sending…' : 'Send me a code')),
+          const SizedBox(height: 4),
           TextButton(
             onPressed: () async {
               final done = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => ResetPasswordScreen(email: _email.text.trim(), repository: widget.repository)));
@@ -131,28 +131,27 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Choose a new password')),
-      body: ListView(
-        padding: const EdgeInsets.all(24),
+      body: ScreenList(
         children: [
-          if (widget.justSent) const Padding(padding: EdgeInsets.only(bottom: 16), child: Text('If that address has an account, a code was sent to it. It works once and expires in 30 minutes. Check your spam folder if it does not arrive.')),
-          TextField(controller: _email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email', border: OutlineInputBorder())),
-          const SizedBox(height: 12),
-          TextField(controller: _code, autocorrect: false, enableSuggestions: false, textCapitalization: TextCapitalization.characters, decoration: const InputDecoration(labelText: 'Code from the email', hintText: 'XXXXX-XXXXX', border: OutlineInputBorder())),
-          const SizedBox(height: 12),
+          if (widget.justSent) const Notice('If that address has an account, a code was sent to it. It works once and expires in 30 minutes. Check your spam folder if it does not arrive.', icon: Icons.mark_email_read_outlined),
+          TextField(controller: _email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email')),
+          const SizedBox(height: 14),
+          TextField(controller: _code, autocorrect: false, enableSuggestions: false, textCapitalization: TextCapitalization.characters, decoration: const InputDecoration(labelText: 'Code from the email', hintText: 'XXXXX-XXXXX')),
+          const SizedBox(height: 14),
           TextField(
             controller: _password,
             obscureText: _hide,
             decoration: InputDecoration(
               labelText: 'New password',
               helperText: 'At least 12 characters, with capital and small letters and a number',
-              border: const OutlineInputBorder(),
-              suffixIcon: IconButton(tooltip: _hide ? 'Show password' : 'Hide password', icon: Icon(_hide ? Icons.visibility : Icons.visibility_off), onPressed: () => setState(() => _hide = !_hide)),
+              helperMaxLines: 3,
+              suffixIcon: IconButton(tooltip: _hide ? 'Show password' : 'Hide password', icon: Icon(_hide ? Icons.visibility_outlined : Icons.visibility_off_outlined), onPressed: () => setState(() => _hide = !_hide)),
             ),
           ),
-          const SizedBox(height: 12),
-          TextField(controller: _confirm, obscureText: _hide, onSubmitted: (_) => _save(), decoration: const InputDecoration(labelText: 'New password again', border: OutlineInputBorder())),
+          const SizedBox(height: 14),
+          TextField(controller: _confirm, obscureText: _hide, onSubmitted: (_) => _save(), decoration: const InputDecoration(labelText: 'New password again')),
           const SizedBox(height: 16),
-          if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: ErrorBanner(_error!)),
+          if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 16), child: ErrorBanner(_error!)),
           FilledButton(onPressed: _busy ? null : _save, child: Text(_busy ? 'Saving…' : 'Set password')),
         ],
       ),

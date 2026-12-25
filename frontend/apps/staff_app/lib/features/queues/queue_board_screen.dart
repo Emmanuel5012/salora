@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/parts.dart';
+import '../../core/theme.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
 import '../patients/patient_repository.dart';
@@ -98,53 +100,72 @@ class _QueueBoardScreenState extends State<QueueBoardScreen> {
     await _load(quiet: true);
   }
 
-  Color? _priorityColor(BuildContext c, String p) => switch (p) {
-        'emergency' => Theme.of(c).colorScheme.errorContainer,
-        'urgent' => Theme.of(c).colorScheme.tertiaryContainer,
-        _ => null,
-      };
-
   @override
   Widget build(BuildContext context) {
     final session = context.watch<Session>();
     final canManage = session.can('queues.manage');
+    final entries = _entries;
     return Scaffold(
       appBar: AppBar(title: Text(widget.queue.name), actions: [IconButton(tooltip: 'Refresh', icon: const Icon(Icons.refresh), onPressed: _load)]),
       floatingActionButton: canManage && session.can('patients.view') ? FloatingActionButton.extended(onPressed: _walkIn, icon: const Icon(Icons.person_add_alt), label: const Text('Walk-in')) : null,
-      body: RefreshIndicator(
+      body: ScreenList(
         onRefresh: _load,
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: 88),
-          children: [
-            if (_error != null) Padding(padding: const EdgeInsets.all(12), child: ErrorBanner(_error!)),
-            if (_entries == null && _error == null) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
-            if (_entries != null && _entries!.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('Nobody is waiting.'))),
-            for (final e in _entries ?? const <QueueEntryInfo>[])
-              Card(
-                color: _priorityColor(context, e.priority),
-                margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                child: ListTile(
-                  leading: CircleAvatar(child: Text('${e.ticket}')),
-                  title: Text(e.patientName ?? 'Patient ${e.patientId.substring(0, e.patientId.length < 6 ? e.patientId.length : 6)}'),
-                  subtitle: Text([if (e.mrn != null) e.mrn!, _statusLabel(e.status), if (e.priority != 'normal') e.priority.toUpperCase()].join(' · ')),
-                  onTap: session.can('patients.view') && e.patientName != null
-                      ? () => Navigator.of(context).push(MaterialPageRoute<void>(
-                          builder: (_) => PatientDetailScreen(patient: PatientSummary(id: e.patientId, mrn: e.mrn ?? '', name: e.patientName!, dateOfBirth: '', sex: '', status: 'active', registeredFacilityId: widget.queue.facilityId), facilityId: widget.queue.facilityId)))
-                      : null,
-                  trailing: canManage && e.actions.isNotEmpty
-                      ? (_busyEntry == e.id
-                          ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
-                          : Wrap(spacing: 4, children: [for (final (action, label) in e.actions) action == 'leave' ? TextButton(onPressed: () => _act(e, action, label), child: Text(label)) : FilledButton.tonal(onPressed: () => _act(e, action, label), child: Text(label))]))
-                      : null,
+        underButton: true,
+        children: [
+          if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ErrorBanner(_error!)),
+          if (entries == null && _error == null) const Placeholders(),
+          if (entries != null && entries.isEmpty) const Empty(icon: Icons.chair_outlined, title: 'Nobody is waiting.'),
+          if (entries != null && entries.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final (status, words, tone) in const [('waiting', 'waiting', SaloraColors.amber), ('called', 'called', SaloraColors.blue), ('in_service', 'in service', SaloraColors.tealDeep)])
+                  Pill('${entries.where((e) => e.status == status).length} $words', tone),
+              ]),
+            ),
+          for (final e in entries ?? const <QueueEntryInfo>[])
+            RowCard(
+              edge: switch (e.priority) { 'emergency' => SaloraColors.red, 'urgent' => SaloraColors.amber, _ => null },
+              leading: Semantics(
+                label: 'Ticket ${e.ticket}',
+                excludeSemantics: true,
+                child: Container(
+                  constraints: const BoxConstraints(minWidth: 52, minHeight: 52),
+                  padding: const EdgeInsets.all(8),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: SaloraColors.tealSoft, borderRadius: BorderRadius.circular(14)),
+                  child: Text('${e.ticket}', style: Theme.of(context).textTheme.titleLarge?.copyWith(color: SaloraColors.tealDeep, fontWeight: FontWeight.w700)),
                 ),
               ),
-          ],
-        ),
+              title: e.patientName ?? 'Patient ${e.patientId.substring(0, e.patientId.length < 6 ? e.patientId.length : 6)}',
+              text: e.mrn,
+              pills: [
+                if (e.priority != 'normal') Pill(e.priority.toUpperCase(), e.priority == 'emergency' ? SaloraColors.red : SaloraColors.amber, icon: Icons.priority_high),
+                switch (e.status) {
+                  'waiting' => const Pill('Waiting', SaloraColors.amber, icon: Icons.schedule),
+                  'called' => const Pill('Called', SaloraColors.blue, icon: Icons.campaign_outlined),
+                  'in_service' => const Pill('In service', SaloraColors.tealDeep, icon: Icons.medical_services_outlined),
+                  _ => Pill(e.status, SaloraColors.muted),
+                },
+              ],
+              onTap: session.can('patients.view') && e.patientName != null
+                  ? () => Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) => PatientDetailScreen(patient: PatientSummary(id: e.patientId, mrn: e.mrn ?? '', name: e.patientName!, dateOfBirth: '', sex: '', status: 'active', registeredFacilityId: widget.queue.facilityId), facilityId: widget.queue.facilityId)))
+                  : null,
+              actions: !canManage
+                  ? const []
+                  : _busyEntry == e.id
+                      ? const [buttonSpinner]
+                      : [
+                          // "Left" first, so the usual next step is where the thumb is.
+                          for (final (action, label) in e.actions.reversed)
+                            action == 'leave' ? TextButton(onPressed: () => _act(e, action, label), child: Text(label)) : FilledButton.tonal(onPressed: () => _act(e, action, label), child: Text(label)),
+                        ],
+            ),
+        ],
       ),
     );
   }
-
-  String _statusLabel(String s) => switch (s) { 'waiting' => 'Waiting', 'called' => 'Called', 'in_service' => 'In service', _ => s };
 }
 
 class _WalkInDialog extends StatefulWidget {
@@ -169,17 +190,14 @@ class _WalkInDialogState extends State<_WalkInDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
       title: Text('Add ${widget.patient.name}'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           TextField(controller: _reason, maxLength: 500, decoration: const InputDecoration(labelText: 'Reason for visit (optional)')),
           const SizedBox(height: 8),
-          SegmentedButton<String>(
-            segments: const [ButtonSegment(value: 'normal', label: Text('Normal')), ButtonSegment(value: 'urgent', label: Text('Urgent')), ButtonSegment(value: 'emergency', label: Text('Emergency'))],
-            selected: {_priority},
-            onSelectionChanged: (s) => setState(() => _priority = s.first),
-          ),
+          Choices(options: const [('normal', 'Normal'), ('urgent', 'Urgent'), ('emergency', 'Emergency')], value: _priority, onChanged: (v) => setState(() => _priority = v)),
         ],
       ),
       actions: [

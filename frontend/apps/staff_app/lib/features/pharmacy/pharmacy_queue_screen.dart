@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/parts.dart';
+import '../../core/theme.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
 import '../vitals/vitals_screen.dart' show stamp;
@@ -49,42 +51,31 @@ class _PharmacyQueueScreenState extends State<PharmacyQueueScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Pharmacy')),
-      body: Column(
+      body: ScreenList(
+        onRefresh: _load,
         children: [
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: SegmentedButton<String>(
-              segments: const [ButtonSegment(value: 'issued', label: Text('To check')), ButtonSegment(value: 'verified', label: Text('Ready to dispense'))],
-              selected: {_status},
-              onSelectionChanged: (s) {
-                setState(() => _status = s.first);
-                _load();
+          Choices(
+            options: const [('issued', 'To check'), ('verified', 'Ready to dispense')],
+            value: _status,
+            onChanged: (v) {
+              setState(() => _status = v);
+              _load();
+            },
+          ),
+          if (_error != null) ErrorBanner(_error!),
+          if (_items == null && _error == null) const Placeholders(),
+          if (_items != null && _items!.isEmpty) Empty(icon: Icons.local_pharmacy_outlined, title: _status == 'issued' ? 'Nothing is waiting to be checked.' : 'Nothing is ready to dispense.'),
+          for (final r in _items ?? const <PrescriptionRow>[])
+            RowCard(
+              leading: Initials(r.patientName ?? 'Patient', person: true),
+              title: r.patientName ?? 'Patient',
+              text: [if (r.mrn != null) r.mrn!, if (r.createdAt != null) stamp(r.createdAt!)].join(' · '),
+              pills: [Pill('${r.itemCount} item(s)', SaloraColors.green, icon: Icons.medication_outlined)],
+              onTap: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PrescriptionScreen(prescriptionId: r.id, repository: widget.repository)));
+                if (mounted) await _load();
               },
             ),
-          ),
-          Expanded(
-            child: RefreshIndicator(
-              onRefresh: _load,
-              child: ListView(
-                children: [
-                  if (_error != null) Padding(padding: const EdgeInsets.all(12), child: ErrorBanner(_error!)),
-                  if (_items == null && _error == null) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
-                  if (_items != null && _items!.isEmpty) Padding(padding: const EdgeInsets.all(24), child: Center(child: Text(_status == 'issued' ? 'Nothing is waiting to be checked.' : 'Nothing is ready to dispense.'))),
-                  for (final r in _items ?? const <PrescriptionRow>[])
-                    ListTile(
-                      leading: const Icon(Icons.medication_outlined),
-                      title: Text(r.patientName ?? 'Patient'),
-                      subtitle: Text('${r.mrn ?? ''}${r.mrn == null ? '' : ' · '}${r.itemCount} item(s)${r.createdAt == null ? '' : ' · ${stamp(r.createdAt!)}'}'),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () async {
-                        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PrescriptionScreen(prescriptionId: r.id, repository: widget.repository)));
-                        if (mounted) await _load();
-                      },
-                    ),
-                ],
-              ),
-            ),
-          ),
         ],
       ),
     );

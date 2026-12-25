@@ -69,6 +69,12 @@ backend/tests/Feature                    isolation, authz, auth, audit, access g
 `frontend/apps/staff_app` (see its README). Requires Flutter 3.22+ (the installed SDK is 3.22.3 / Dart 3.4.4). `flutter analyze` and `flutter test` run without a device. `/auth/me` now also returns each membership's `permissions` so the app can show only usable screens.
 
 
+## Flutter patient app
+
+`frontend/apps/patient_app` (see its README). `flutter pub get`, `flutter analyze`, `flutter test`. Code used by both phone apps is in `frontend/packages/salora_core`; after changing it, run the tests of both apps. To try booking locally, run `php artisan salora:seed-demo`: the demo hospital has online booking on and four weeks of free times.
+
+**Online payment locally:** leave `FINANCE_GATEWAY` unset and patients pay at the hospital. To try Paystack, use its **test** key in `PAYSTACK_SECRET_KEY`, `FINANCE_GATEWAY=paystack` and `MARKETPLACE_SITE_URL`, then set the hospital's subaccount code in the admin portal under Marketplace listings.
+
 ## Marketplace website
 
 `marketplace-web/` (see its README). `npm install`, `npm run dev`, `npm test`, `npm run typecheck`. Start the API with `php artisan serve` and `php artisan salora:seed-demo` first so there are published listings. `SMOKE_URL=http://localhost:3000 npm run smoke` reads every page of a running site.

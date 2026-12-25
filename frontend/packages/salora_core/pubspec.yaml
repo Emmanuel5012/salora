@@ -1,0 +1,16 @@
+name: salora_core
+description: "What the Salora staff app and patient app share: API client, colours, token storage, money and error display."
+publish_to: 'none'
+version: 1.0.0
+
+environment:
+  sdk: '>=3.4.4 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_secure_storage: ^9.2.4
+  http: ^1.6.0
+
+dev_dependencies:
+  flutter_lints: ^3.0.0

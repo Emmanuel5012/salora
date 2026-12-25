@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { logout, switchOrganization } from '@/app/actions';
-import { can, type Viewer } from '@/lib/auth';
+import { can, seesBookings, type Viewer } from '@/lib/auth';
 
 export interface NavItem { href: string; text: string }
 
@@ -10,7 +10,9 @@ export function navFor(v: Pick<Viewer, 'me' | 'membership'>): { heading: string;
   if (v.membership) {
     const items: NavItem[] = [];
     if (can(v, 'integrations.view')) items.push({ href: '/hospital/connection', text: 'Platform connection' });
-    if (can(v, 'marketplace.manage')) items.push({ href: '/hospital/bookings', text: 'Booking requests' });
+    if (seesBookings(v)) items.push({ href: '/hospital/bookings', text: 'Bookings' });
+    if (can(v, 'refunds.approve')) items.push({ href: '/hospital/refunds', text: 'Booking refunds' });
+    if (can(v, 'marketplace.manage')) items.push({ href: '/hospital/online-booking', text: 'Online booking' });
     if (can(v, 'domains.view') || can(v, 'deployment.view')) items.push({ href: '/hospital/deployment', text: 'Deployment and domains' });
     if (items.length) groups.push({ heading: v.membership.organization_name ?? 'Your hospital', items });
   }
@@ -18,8 +20,10 @@ export function navFor(v: Pick<Viewer, 'me' | 'membership'>): { heading: string;
     groups.push({
       heading: 'Platform',
       items: [
+        { href: '/platform/organizations', text: 'Organizations' },
         { href: '/platform/connections', text: 'Connections' },
         { href: '/platform/profiles', text: 'Provider profiles' },
+        { href: '/platform/listings', text: 'Marketplace listings' },
         { href: '/platform/domains', text: 'Domains' },
         { href: '/platform/deployments', text: 'Deployments' },
         { href: '/platform/packages', text: 'Packages' },

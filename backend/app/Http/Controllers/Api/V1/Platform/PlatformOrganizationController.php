@@ -72,11 +72,31 @@ class PlatformOrganizationController extends Controller
     {
         $data = $request->validate(['status' => ['required', Rule::in(['verified', 'suspended', 'closed'])]]);
         $organization = Organization::query()->findOrFail($id);
+        if ($data['status'] === 'verified' && $organization->demoExpired()) {
+            return response()->json(['error' => ['code' => 'demo_expired', 'message' => 'This demo has expired. Extend the demo to reactivate it.']], 422);
+        }
         $organization->status = $data['status'];
         if ($data['status'] === 'verified') {
             $organization->verified_at = now();
         }
         $organization->save();
+
+        return response()->json(['data' => $organization]);
+    }
+
+    /** Gives a demo organization a fresh period and reactivates it if it was suspended because it expired. */
+    public function extendDemo(string $id): JsonResponse
+    {
+        $organization = Organization::query()->findOrFail($id);
+        if (! $organization->isDemo()) {
+            return response()->json(['error' => ['code' => 'not_a_demo', 'message' => 'Only a demo organization can be extended.']], 422);
+        }
+        $organization->demo_expires_at = now()->addHours((int) config('salora.demo.lifetime_hours', 72));
+        if ($organization->status === 'suspended') {
+            $organization->status = 'verified';
+        }
+        $organization->save();
+        $this->audit->record('platform.organization.demo_extended', ['organization_id' => null, 'entity_type' => 'organization', 'entity_id' => $organization->id]);
 
         return response()->json(['data' => $organization]);
     }

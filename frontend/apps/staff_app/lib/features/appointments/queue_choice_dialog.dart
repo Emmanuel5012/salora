@@ -18,11 +18,13 @@ class _QueueChoiceDialogState extends State<QueueChoiceDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
       title: Text('Check in ${widget.name}'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           DropdownButtonFormField<String>(
+            isExpanded: true,
             value: _queue,
             decoration: const InputDecoration(labelText: 'Queue'),
             items: [for (final q in widget.queues) DropdownMenuItem(value: q.id, child: Text(q.name))],
@@ -30,6 +32,7 @@ class _QueueChoiceDialogState extends State<QueueChoiceDialog> {
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             value: _priority,
             decoration: const InputDecoration(labelText: 'Priority'),
             items: const [DropdownMenuItem(value: 'normal', child: Text('Normal')), DropdownMenuItem(value: 'urgent', child: Text('Urgent')), DropdownMenuItem(value: 'emergency', child: Text('Emergency'))],

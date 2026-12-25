@@ -2,7 +2,9 @@
 
 import { useActionState } from 'react';
 import { checkBookingStatus, type LookupState } from '@/app/booking-status/actions';
+import { requestSteps } from '@/lib/account';
 import { formatDate, formatDateTime } from '@/lib/format';
+import { StepsLine } from './steps-line';
 
 const initial: LookupState = {};
 
@@ -49,7 +51,7 @@ export function LookupForm() {
             </p>
           )}
         </div>
-        <button className="btn" type="submit" disabled={pending}>
+        <button className="btn block" type="submit" disabled={pending}>
           {pending ? 'Checking…' : 'Check'}
         </button>
       </form>
@@ -59,7 +61,8 @@ export function LookupForm() {
           <p className="notice">No request matches that reference and number. Check both, or call the facility. For privacy we cannot say which one is wrong.</p>
         )}
         {r && s && (
-          <div className={s.tone === 'good' ? 'success' : 'panel'} style={{ marginTop: '1rem' }}>
+          <div className="panel" style={{ marginTop: '1rem' }}>
+            <StepsLine steps={requestSteps(r.status)} label="Where your request is" />
             <h2 style={{ marginTop: 0 }}>{s.title}</h2>
             <p>{s.body}</p>
             <dl className="facts">

@@ -28,7 +28,7 @@ const facility: Card = {
   emergency_services: true,
   insurers_accepted: ['DEMO Health Insurance'],
   verified: true,
-  accepts_booking_requests: true,
+  accepts_booking_requests: true, online_booking: false,
 };
 
 beforeEach(() => {

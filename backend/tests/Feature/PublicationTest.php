@@ -394,7 +394,7 @@ class PublicationTest extends TestCase
         $this->assertSame(1, $list->json('meta.total'));
         $keys = array_keys($list->json('data.0'));
         sort($keys);
-        $this->assertSame(['accepts_booking_requests', 'city', 'display_name', 'emergency_services', 'facility_type', 'insurers_accepted', 'lga', 'phone', 'slug', 'state', 'summary', 'verified'], $keys);
+        $this->assertSame(['accepts_booking_requests', 'city', 'consultation_from_minor', 'display_name', 'emergency_services', 'facility_type', 'insurers_accepted', 'lga', 'online_booking', 'opening_hours', 'phone', 'service_count', 'service_names', 'slug', 'state', 'summary', 'verified'], $keys);
         $this->getJson('/api/v1/public/facilities?state=Lagos&type=hospital&verified=1&emergency=1&service_category=laboratory&q=blood&insurer=Example%20Health%20Insurance')->assertOk()->assertJsonPath('meta.total', 1);
         $this->getJson('/api/v1/public/facilities?state=Kano')->assertOk()->assertJsonPath('meta.total', 0);
         $this->getJson('/api/v1/public/facilities?service_category=imaging')->assertOk()->assertJsonPath('meta.total', 0);
@@ -474,5 +474,114 @@ class PublicationTest extends TestCase
         $this->live();
         $this->orgA->forceFill(['status' => 'suspended'])->save();
         $this->getJson('/api/v1/public/facilities/grace-hospital')->assertNotFound();
+    }
+
+    // ---------------------------------------------------------------- finding doctors, and suggestions
+
+    /** @return array<string, mixed> */
+    private function doctor(string $name, string $specialty): array
+    {
+        return ['profile_external_id' => 'GRACE', 'version' => 1, 'full_name' => $name, 'title' => 'Dr', 'specialty' => $specialty, 'languages' => ['English'], 'years_experience' => 12, 'licence_body' => 'MDCN', 'consent_recorded' => true];
+    }
+
+    /** A published local listing with one doctor who agreed to be listed and one who did not. */
+    private function localListingWithDoctors(): string
+    {
+        $org = $this->makeOrg('Local Org', 'professional');
+        $facility = $this->makeFacility($org, 'L1');
+        $manager = $this->member($org, 'Facility Manager', [$facility->id]);
+        $p = $this->actingAsMember($manager, $org)->putJson("/api/v1/facilities/{$facility->id}/marketplace-profile", ['display_name' => 'Alpha Local Clinic', 'facility_type' => 'clinic', 'summary' => 'A small clinic', 'description' => 'Full description.', 'state' => 'Kano', 'lga' => 'Nassarawa', 'city' => 'Kano', 'address_line' => '2 Allen Avenue', 'phone' => '+234 803 000 0000'])->assertSuccessful()->json('data');
+        $this->postJson("/api/v1/marketplace-profiles/{$p['id']}/services", ['name' => 'Blood pressure check', 'category' => 'consultation'])->assertCreated();
+        $this->postJson("/api/v1/marketplace-profiles/{$p['id']}/providers", ['full_name' => 'Ada Obi', 'title' => 'Dr', 'specialty' => 'Cardiology', 'consent_recorded' => true])->assertCreated();
+        \App\Modules\Marketplace\Models\MarketplaceProvider::withoutGlobalScopes()->insert(['id' => (string) \Illuminate\Support\Str::ulid(), 'organization_id' => $org->id, 'profile_id' => $p['id'], 'full_name' => 'No Consent Given', 'specialty' => 'Cardiology', 'consent_recorded' => false, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $this->postJson("/api/v1/marketplace-profiles/{$p['id']}/submit")->assertOk();
+        $this->actingAsMember($this->platformUser('platform_admin'))->postJson("/api/v1/platform/marketplace/profiles/{$p['id']}/review", ['action' => 'approve'])->assertOk();
+        $this->flushHeaders();
+
+        return $org->id;
+    }
+
+    public function test_doctors_from_both_sources_form_one_list_with_only_public_fields(): void
+    {
+        $org = $this->localListingWithDoctors();
+        $this->live('GRACE', true);
+        $this->putAs($this->tokenA, 'provider/items/doctor/D1', $this->doctor('Ngozi Eze', 'Paediatrics'))->assertOk();
+        $this->flushHeaders();
+        $names = fn (array $q = []) => array_map(fn ($r) => $r['doctor']['full_name'], $this->getJson('/api/v1/public/doctors?'.http_build_query($q))->assertOk()->json('data'));
+
+        $all = $this->getJson('/api/v1/public/doctors')->assertOk();
+        $this->assertSame(['Ada Obi', 'Ngozi Eze'], $names(), 'Someone who did not agree is never listed.');
+        $this->assertSame(2, $all->json('meta.total'));
+        $this->assertSame(['Cardiology', 'Paediatrics'], $all->json('meta.specialties'));
+        foreach ($all->json('data') as $row) {
+            $keys = [array_keys($row['doctor']), array_keys($row['facility'])];
+            sort($keys[0]);
+            sort($keys[1]);
+            $this->assertSame([['bio', 'full_name', 'id', 'languages', 'licence_body', 'specialty', 'title', 'years_experience'], ['accepts_booking_requests', 'city', 'display_name', 'online_booking', 'slug', 'state', 'verified']], $keys);
+        }
+        foreach ([$org, $this->orgA->id, $this->ca->id, 'consent', 'organization_id', 'profile_id', 'membership_id'] as $secret) {
+            $this->assertStringNotContainsString($secret, $all->getContent());
+        }
+
+        $this->assertSame(['Ngozi Eze'], $names(['q' => 'dr. ngozi']), 'The title people type is not part of the name.');
+        $this->assertSame(['Ngozi Eze'], $names(['q' => 'PAEDIATRICS']), 'Capital letters do not matter, in the JSON field either.');
+        $this->assertSame(['Ada Obi'], $names(['q' => 'cardio']));
+        $this->assertSame(['Ngozi Eze'], $names(['specialty' => 'paediatrics']));
+        $this->assertSame(['Ada Obi'], $names(['state' => 'Kano']));
+        $this->assertSame(['Ngozi Eze'], $names(['verified' => 1]));
+        $this->assertSame(['Ngozi Eze'], $names(['per_page' => 1, 'page' => 2]));
+        $this->assertSame([], $names(['q' => '%%']), 'LIKE wildcards are escaped.');
+        $this->getJson('/api/v1/public/doctors?state=California')->assertStatus(422);
+
+        $this->ca->forceFill(['status' => 'suspended'])->save();
+        $this->assertSame(['Ada Obi'], $names(), 'Doctors go when their hospital does.');
+    }
+
+    public function test_suggestions_cover_every_kind_and_only_what_is_listed(): void
+    {
+        $this->localListingWithDoctors();
+        $this->live('GRACE', true);
+        $this->putAs($this->tokenA, 'provider/items/doctor/D1', $this->doctor('Ngozi Eze', 'Paediatrics'))->assertOk();
+        $this->putAs($this->tokenA, 'provider/items/lab_test/FBC', $this->item(['name' => 'Full blood count', 'category' => 'laboratory']))->assertOk();
+        $this->flushHeaders();
+        $suggest = fn (string $q, string $more = '') => $this->getJson('/api/v1/public/suggest?q='.urlencode($q).$more)->assertOk()->json('data');
+
+        $this->assertSame([['slug' => 'grace-hospital', 'name' => 'Grace Hospital', 'facility_type' => 'hospital', 'city' => 'Ikeja', 'state' => 'Lagos', 'verified' => true]], $suggest('grace')['facilities']);
+        $this->assertSame(['Blood pressure check', 'Full blood count'], array_column($suggest('blood')['services'], 'name'));
+        $this->assertSame(['Full blood count'], array_column($suggest('blood', '&state=Lagos')['services'], 'name'));
+        $this->assertSame([['name' => 'Ngozi Eze', 'title' => 'Dr', 'specialty' => 'Paediatrics', 'facility' => 'Grace Hospital', 'slug' => 'grace-hospital']], $suggest('dr ngozi')['doctors']);
+        $this->assertSame(['Cardiology'], $suggest('cardio')['specialties']);
+        $this->assertSame([['city' => null, 'state' => 'Kano'], ['city' => 'Kano', 'state' => 'Kano']], $suggest('kano')['locations']);
+        $this->assertSame([], $suggest('no consent')['doctors']);
+        $this->assertSame(['facilities' => [], 'doctors' => [], 'specialties' => [], 'services' => [], 'medicines' => [], 'locations' => []], $suggest('%%'));
+        $this->getJson('/api/v1/public/suggest?q=a')->assertStatus(422);
+
+        $this->assertSame(['Example Health Insurance'], $this->getJson('/api/v1/public/insurers')->assertOk()->json('data'));
+
+        $this->ca->forceFill(['status' => 'revoked'])->save();
+        $this->assertSame([], $suggest('grace')['facilities']);
+        $this->assertSame([], $this->getJson('/api/v1/public/insurers')->json('data'));
+    }
+
+    public function test_only_a_reachable_hospital_counts_as_bookable_online(): void
+    {
+        $this->live('GRACE');
+        $total = fn () => $this->getJson('/api/v1/public/facilities?bookable=1')->assertOk()->json('meta.total');
+        $this->assertSame(1, $total());
+        $this->ca->forceFill(['status' => 'offline'])->save();
+        $this->assertSame(0, $total());
+    }
+
+    public function test_services_can_be_limited_and_ordered_by_their_listed_price(): void
+    {
+        $this->live('GRACE');
+        foreach ([['A', 'Scan A', 900000], ['B', 'Scan B', 200000], ['C', 'Scan C', null]] as [$id, $name, $price]) {
+            $this->putAs($this->tokenA, "provider/items/diagnostic/$id", $this->item(['name' => $name, 'category' => 'imaging', 'price_from_minor' => $price]))->assertOk();
+        }
+        $this->flushHeaders();
+        $names = fn (string $q) => array_map(fn ($r) => $r['service']['name'], $this->getJson('/api/v1/public/services?category=imaging'.$q)->assertOk()->json('data'));
+        $this->assertSame(['Scan A', 'Scan B', 'Scan C'], $names(''));
+        $this->assertSame(['Scan B', 'Scan A', 'Scan C'], $names('&sort=price'), 'Those without a price come last.');
+        $this->assertSame(['Scan B'], $names('&max_price_minor=500000'), 'One without a listed price is not promised to be under the limit.');
     }
 }

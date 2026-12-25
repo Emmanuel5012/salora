@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/parts.dart';
+import '../../core/theme.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
 import '../queues/queue_repository.dart';
@@ -130,6 +132,13 @@ class _AppointmentListScreenState extends State<AppointmentListScreen> {
     }
   }
 
+  Future<void> _pickDay() async {
+    final d = await showDatePicker(context: context, initialDate: _day, firstDate: DateTime(2000), lastDate: _today.add(const Duration(days: 730)));
+    if (d == null || !mounted) return;
+    setState(() => _day = d);
+    _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final session = context.watch<Session>();
@@ -140,65 +149,85 @@ class _AppointmentListScreenState extends State<AppointmentListScreen> {
       floatingActionButton: mayManage ? FloatingActionButton.extended(onPressed: _book, icon: const Icon(Icons.add), label: const Text('Book')) : null,
       body: Column(
         children: [
-          Row(
-            children: [
-              IconButton(tooltip: 'Previous day', icon: const Icon(Icons.chevron_left), onPressed: () => _go(-1)),
-              Expanded(child: Center(child: Text(dayLabel(_day, _today), style: Theme.of(context).textTheme.titleMedium))),
-              IconButton(tooltip: 'Next day', icon: const Icon(Icons.chevron_right), onPressed: () => _go(1)),
-            ],
+          Material(
+            color: Colors.white,
+            shape: const Border(bottom: BorderSide(color: SaloraColors.line)),
+            child: Row(
+              children: [
+                IconButton(tooltip: 'Previous day', icon: const Icon(Icons.chevron_left), onPressed: () => _go(-1)),
+                Expanded(
+                  child: TextButton.icon(
+                    onPressed: _pickDay,
+                    icon: const Icon(Icons.calendar_month_outlined, size: 20),
+                    label: Text(dayLabel(_day, _today), textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                  ),
+                ),
+                IconButton(tooltip: 'Next day', icon: const Icon(Icons.chevron_right), onPressed: () => _go(1)),
+              ],
+            ),
           ),
           Expanded(
-            child: RefreshIndicator(
+            child: ScreenList(
               onRefresh: _load,
-              child: ListView(
-                padding: const EdgeInsets.only(bottom: 88),
-                children: [
-                  if (_notice != null) Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: Card(color: Theme.of(context).colorScheme.primaryContainer, child: Padding(padding: const EdgeInsets.all(12), child: Text(_notice!)))),
-                  if (_error != null) Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: ErrorBanner(_error!)),
-                  if (_items == null && _error == null) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
-                  if (_items != null && _items!.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('No appointments on this day.'))),
-                  for (final a in _items ?? const <AppointmentInfo>[])
-                    ListTile(
-                      leading: Text(_hm(a.startsAt), style: Theme.of(context).textTheme.titleMedium),
-                      title: Text(a.patientName ?? 'Patient'),
-                      subtitle: Text([AppointmentInfo.statusText(a.status), if (a.mrn != null) a.mrn!, if ((a.reason ?? '').isNotEmpty) a.reason!].join(' · ')),
-                      trailing: _busyId == a.id
-                          ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
-                          : _Actions(actions: a.actions(mayManage: mayManage, mayCheckIn: mayCheckIn), disabled: _busyId != null, onAction: (act) => _act(a, act)),
-                    ),
-                ],
-              ),
+              underButton: true,
+              children: [
+                if (_notice != null) Notice(_notice!),
+                if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ErrorBanner(_error!)),
+                if (_items == null && _error == null) const Placeholders(),
+                if (_items != null && _items!.isEmpty) const Empty(icon: Icons.event_available_outlined, title: 'No appointments on this day.'),
+                for (final a in _items ?? const <AppointmentInfo>[])
+                  RowCard(
+                    leading: _Time(_hm(a.startsAt)),
+                    title: a.patientName ?? 'Patient',
+                    text: [if (a.mrn != null) a.mrn!, if ((a.reason ?? '').isNotEmpty) a.reason!].join(' · '),
+                    pills: [_statusPill(a.status)],
+                    actions: _busyId == a.id ? const [buttonSpinner] : _buttons(a.actions(mayManage: mayManage, mayCheckIn: mayCheckIn), a),
+                  ),
+              ],
             ),
           ),
         ],
       ),
     );
   }
+
+  Widget _statusPill(String status) {
+    final (tone, icon) = switch (status) {
+      'requested' => (SaloraColors.amber, Icons.schedule),
+      'confirmed' => (SaloraColors.blue, Icons.event_available),
+      'checked_in' || 'in_progress' => (SaloraColors.tealDeep, Icons.how_to_reg_outlined),
+      'completed' => (SaloraColors.green, Icons.check),
+      'cancelled' || 'no_show' => (SaloraColors.red, Icons.close),
+      _ => (SaloraColors.muted, Icons.info_outline),
+    };
+    return Pill(AppointmentInfo.statusText(status), tone, icon: icon);
+  }
+
+  /// The usual next step as a button; the rest in a menu.
+  List<Widget> _buttons(List<(String, String)> actions, AppointmentInfo a) => [
+        if (actions.length > 1)
+          PopupMenuButton<String>(
+            tooltip: 'More',
+            enabled: _busyId == null,
+            onSelected: (act) => _act(a, act),
+            itemBuilder: (_) => [for (final m in actions.skip(1)) PopupMenuItem(value: m.$1, child: Text(m.$2))],
+          ),
+        if (actions.isNotEmpty) FilledButton.tonal(onPressed: _busyId != null ? null : () => _act(a, actions.first.$1), child: Text(actions.first.$2)),
+      ];
 }
 
-class _Actions extends StatelessWidget {
-  const _Actions({required this.actions, required this.disabled, required this.onAction});
+/// When it starts: the first thing the desk looks for.
+class _Time extends StatelessWidget {
+  const _Time(this.text);
 
-  final List<(String, String)> actions;
-  final bool disabled;
-  final void Function(String action) onAction;
+  final String text;
 
   @override
-  Widget build(BuildContext context) {
-    if (actions.isEmpty) return const SizedBox.shrink();
-    final primary = actions.first;
-    final more = actions.skip(1).toList();
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      FilledButton.tonal(onPressed: disabled ? null : () => onAction(primary.$1), child: Text(primary.$2)),
-      if (more.isNotEmpty)
-        PopupMenuButton<String>(
-          tooltip: 'More',
-          enabled: !disabled,
-          onSelected: onAction,
-          itemBuilder: (_) => [for (final m in more) PopupMenuItem(value: m.$1, child: Text(m.$2))],
-        ),
-    ]);
-  }
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+        decoration: BoxDecoration(color: SaloraColors.tealSoft, borderRadius: BorderRadius.circular(12)),
+        child: Text(text, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: SaloraColors.tealDeep, fontWeight: FontWeight.w700)),
+      );
 }
 
 class _ReasonDialog extends StatefulWidget {
