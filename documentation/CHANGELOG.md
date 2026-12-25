@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Patient app redesign
+- **Find** now searches places, doctors, medicines and tests, with kinds of place, "Can be booked here", "Verified" and "Emergency services" as filters. Hospital pages show services with how to prepare, doctors, the week's hours, insurers and directions. The next visit is shown large, and a booking shows how far it has got.
+- **Shared theme** (`frontend/packages/salora_core`) uses the website's colours, so the staff app changes colour too; its screens are otherwise as they were. A test measures the contrast of every tone.
+- **Needs the new API** for doctors; against an older one that search shows an error and the rest works.
+
+### Marketplace website redesign
+- **New look** for every page: teal and blue on a light page, Plus Jakarta Sans, one set of icons, cards, forms and buttons (all in `marketplace-web/src/app/globals.css`). The menu is a drawer on phones, and filters are a sheet on phones and a sidebar on wide screens.
+- **New pages:** one search over everything (`/search`) with suggestions while typing, doctors and a doctor's page, insurers, saved places (kept in the browser only), and pages for ambulance, home care, telemedicine and health packages that show only what facilities list and say what Salora does not do.
+- **Clearer:** listings say "Verified listing" or "Not verified yet"; results show today's hours (verified listings only), services and the lowest consultation price; bookings show how far they have got; the account page starts with the next visit.
+- **API:** `GET /public/doctors`, `/public/insurers` and `/public/suggest`; `bookable` on facilities; `max_price_minor` and `sort` on services; a few more fields on cards. No migration. **Deploy the API before the website.**
+- **Not included, because there is no data or it needs a decision:** ratings and reviews, photos and logos, distance, a map of results, amenities, notifications to patients.
+
 ### Patient accounts, online booking and payment, patient app
 - **Patients** can register (18 or over), find a hospital, pick one of its real free times, pay online when the hospital asks for it, and see their appointments, prescriptions, bills and released lab results: on the marketplace website (`/account`) and in a new Flutter app (`frontend/apps/patient_app`).
 - **Records open only at the desk:** the patient shows a 10-minute code, reception checks their ID and types it in (staff app: patient > Patient app). A booking never opens a record.

@@ -36,4 +36,12 @@ class MarketplaceThrottleTest extends TestCase
         }
         $this->getJson('/api/v1/public/meta')->assertStatus(429);
     }
+
+    public function test_typing_in_the_search_box_does_not_use_up_real_searches(): void
+    {
+        for ($i = 0; $i < 70; $i++) {
+            $this->getJson('/api/v1/public/suggest?q=ab')->assertOk();
+        }
+        $this->getJson('/api/v1/public/meta')->assertOk();
+    }
 }

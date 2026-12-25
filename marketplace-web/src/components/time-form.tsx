@@ -64,7 +64,7 @@ export function TimeForm({ slug, hospital, dayLabel, slots, services, serviceId,
         </label>
         <FieldError name="consent" error={err.consent} />
       </div>
-      <button className="btn" type="submit" disabled={pending}>
+      <button className="btn block" type="submit" disabled={pending}>
         {pending ? 'Booking…' : 'Book this time'}
       </button>
       <p className="meta" style={{ marginTop: '0.8rem' }}>

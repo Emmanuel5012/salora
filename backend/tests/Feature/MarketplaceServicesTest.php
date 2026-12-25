@@ -140,7 +140,7 @@ class MarketplaceServicesTest extends TestCase
         $this->assertSame('Paracetamol 500 mg', $row['medicine']);
         $this->assertFalse($row['requires_prescription']);
         $this->assertSame(['as_of', 'availability', 'facility', 'medicine', 'requires_prescription'], $this->keys($row));
-        $this->assertSame(['city', 'display_name', 'phone', 'slug', 'state'], $this->keys($row['facility']));
+        $this->assertSame(['city', 'display_name', 'phone', 'slug', 'state', 'verified'], $this->keys($row['facility']));
         $this->assertStringContainsString('call the pharmacy', $res['meta']['notice']);
 
         $body = json_encode($res);
@@ -184,7 +184,7 @@ class MarketplaceServicesTest extends TestCase
         $this->assertSame('Malaria rapid test', $row['service']['name']);
         $this->assertSame('No fasting needed', $row['service']['prep_instructions']);
         $this->assertSame(1, $row['service']['turnaround_hours']);
-        $this->assertSame(['accepts_booking_requests', 'city', 'display_name', 'slug', 'state'], $this->keys($row['facility']));
+        $this->assertSame(['accepts_booking_requests', 'city', 'display_name', 'online_booking', 'slug', 'state', 'verified'], $this->keys($row['facility']));
         $this->assertStringNotContainsString($this->org->id, json_encode($res));
         $this->assertSame(1, $this->getJson('/api/v1/public/services?q=malaria&state=Lagos')->json('meta.total'));
         $this->assertSame(0, $this->getJson('/api/v1/public/services?q=malaria&state=Kano')->json('meta.total'));
@@ -260,5 +260,13 @@ class MarketplaceServicesTest extends TestCase
         sort($k);
 
         return $k;
+    }
+
+    public function test_a_medicine_is_suggested_by_name_without_saying_who_has_it(): void
+    {
+        $this->assertSame([], $this->getJson('/api/v1/public/suggest?q=parace')->assertOk()->json('data.medicines'), 'Not until a pharmacy lists it.');
+        $this->stock($this->para, '500');
+        $this->list()->assertCreated();
+        $this->assertSame(['Paracetamol 500 mg'], $this->getJson('/api/v1/public/suggest?q=parace')->assertOk()->json('data.medicines'));
     }
 }

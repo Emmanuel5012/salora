@@ -104,7 +104,7 @@ class _BookScreenState extends State<BookScreen> with Busy {
             DropdownButtonFormField<Service>(
               value: _service,
               isExpanded: true,
-              decoration: const InputDecoration(labelText: 'What is the visit for?', filled: true, fillColor: Colors.white, border: OutlineInputBorder()),
+              decoration: const InputDecoration(labelText: 'What is the visit for?'),
               items: [
                 for (final s in widget.facility.services)
                   DropdownMenuItem(value: s, child: Text('${s.name} (${s.onlinePrice == null ? 'pay at the hospital' : '${formatNaira(s.onlinePrice!)}, pay online'})', overflow: TextOverflow.ellipsis)),
@@ -116,7 +116,7 @@ class _BookScreenState extends State<BookScreen> with Busy {
               controller: _note,
               maxLength: 300,
               maxLines: 2,
-              decoration: const InputDecoration(labelText: 'Note for the hospital (optional)', helperText: 'Do not write medical details here.', filled: true, fillColor: Colors.white, border: OutlineInputBorder()),
+              decoration: const InputDecoration(labelText: 'Note for the hospital (optional)', helperText: 'Do not write medical details here.'),
             ),
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,

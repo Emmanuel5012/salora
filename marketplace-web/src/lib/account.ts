@@ -65,6 +65,26 @@ export function visitStatus(status: string): { label: string; tone: Tone } {
   return { label, tone: tone as Tone };
 }
 
+export interface Step {
+  label: string;
+  state: 'done' | 'now' | 'todo' | 'stopped';
+}
+
+/** How far a booking has got, in the order a patient lives through it. A booking that will not go ahead says so instead of showing later steps. */
+export function visitSteps(status: string, paysOnline: boolean): Step[] {
+  if (['declined', 'cancelled', 'expired', 'no_show'].includes(status)) return [{ label: 'Booked', state: 'done' }, { label: status === 'no_show' ? 'Missed' : 'Not going ahead', state: 'stopped' }];
+  const labels = ['Booked', ...(paysOnline ? ['Paid'] : []), 'Confirmed', 'Your visit'];
+  const now = status === 'unpaid' ? 1 : ['new', 'requested'].includes(status) ? labels.length - 2 : status === 'completed' ? labels.length : labels.length - 1;
+  return labels.map((label, n) => ({ label, state: n < now ? 'done' : n === now ? 'now' : 'todo' }));
+}
+
+/** The same for a request sent without an account, which the facility answers by phone. */
+export function requestSteps(status: string): Step[] {
+  if (['declined', 'cancelled', 'expired'].includes(status)) return [{ label: 'Sent', state: 'done' }, { label: 'Not going ahead', state: 'stopped' }];
+  const answered = status === 'confirmed';
+  return [{ label: 'Sent', state: 'done' }, { label: 'Facility answers', state: answered ? 'done' : 'now' }, { label: 'Your visit', state: answered ? 'now' : 'todo' }];
+}
+
 export const PAYMENT: Record<PaymentStatus, string> = {
   at_hospital: 'Pay at the hospital',
   unpaid: 'Not paid yet',

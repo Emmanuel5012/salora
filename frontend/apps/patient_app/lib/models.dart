@@ -1,5 +1,7 @@
 // What the API returns to a patient (documentation/API_DOCUMENTATION.md, "Patient accounts"). The website has the same shapes in patient-types.ts.
 
+import 'words.dart';
+
 typedef Json = Map<String, dynamic>;
 
 Json data(Json response) => Json.from(response['data'] as Map);
@@ -31,14 +33,22 @@ class Facility {
         verified = j['verified'] == true,
         emergency = j['emergency_services'] == true,
         onlineBooking = j['online_booking'] == true,
-        hours = [for (final e in (j['opening_hours'] is Map ? j['opening_hours'] as Map : const {}).entries) if (e.value != null) '${sentence('${e.key}')}: ${e.value}'],
+        hours = openingWeek(j['opening_hours']),
+        insurers = List<String>.from(j['insurers_accepted'] as List? ?? const []),
+        serviceNames = List<String>.from(j['service_names'] as List? ?? const []),
+        consultationFrom = j['consultation_from_minor'] as int?,
+        latitude = _number(j['latitude']),
+        longitude = _number(j['longitude']),
         services = listOf(j['services'], Service.fromJson),
         doctors = listOf(j['providers'], Doctor.fromJson);
 
   final String slug, name, type, city, state;
   final String? summary, description, address, phone;
   final bool verified, emergency, onlineBooking;
-  final List<String> hours;
+  final List<({String day, String hours})> hours;
+  final List<String> insurers, serviceNames;
+  final int? consultationFrom;
+  final double? latitude, longitude;
   final List<Service> services;
   final List<Doctor> doctors;
 
@@ -49,10 +59,15 @@ class Service {
   Service.fromJson(Json j)
       : id = j['id'] as String,
         name = j['name'] as String,
+        description = j['description'] as String?,
+        prepare = j['prep_instructions'] as String?,
+        turnaroundHours = j['turnaround_hours'] as int?,
         priceFrom = j['price_from_minor'] as int?,
         onlinePrice = j['online_price_minor'] as int?;
 
   final String id, name;
+  final String? description, prepare;
+  final int? turnaroundHours;
 
   /// [onlinePrice] is the exact amount to pay when booking; without it people pay at the hospital.
   final int? priceFrom, onlinePrice;
@@ -61,11 +76,37 @@ class Service {
 class Doctor {
   Doctor.fromJson(Json j)
       : name = [j['title'], j['full_name']].whereType<String>().join(' '),
-        specialty = j['specialty'] as String?;
+        specialty = j['specialty'] as String?,
+        bio = j['bio'] as String?,
+        languages = List<String>.from(j['languages'] as List? ?? const []),
+        years = j['years_experience'] as int?;
 
   final String name;
-  final String? specialty;
+  final String? specialty, bio;
+  final List<String> languages;
+  final int? years;
 }
+
+/// A doctor, medicine or service found by searching, and the place that lists it.
+class Hit<T> {
+  Hit(this.what, Json j) : at = Facility.fromJson(Json.from(j['facility'] as Map));
+
+  final T what;
+  final Facility at;
+}
+
+class Medicine {
+  Medicine.fromJson(Json j)
+      : name = j['medicine'] as String,
+        needsPrescription = j['requires_prescription'] == true,
+        availability = j['availability'] as String,
+        asOf = j['as_of'] as String;
+
+  final String name, availability, asOf;
+  final bool needsPrescription;
+}
+
+double? _number(Object? v) => v == null ? null : double.tryParse('$v');
 
 class Slot {
   Slot.fromJson(Json j)

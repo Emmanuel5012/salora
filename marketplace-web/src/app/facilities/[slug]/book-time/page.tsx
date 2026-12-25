@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { EmergencyNotice } from '@/components/chrome';
+import { VisitTo } from '@/components/facility';
 import { Problem } from '@/components/problem';
 import { TimeForm } from '@/components/time-form';
 import { byDay } from '@/lib/account';
@@ -42,6 +43,7 @@ export default async function BookTimePage({ params, searchParams }: Props) {
         <Link href="/facilities">Hospitals and clinics</Link> / <Link href={`/facilities/${f.slug}`}>{f.display_name}</Link> / Book a time
       </nav>
       <h1>Book a time at {f.display_name}</h1>
+      <VisitTo f={f} />
       <EmergencyNotice />
     </>
   );

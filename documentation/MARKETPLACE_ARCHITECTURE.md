@@ -19,7 +19,7 @@ A listing is public only when all of these hold: `status = published`, the organ
 
 ## Endpoints
 
-Public (rate limited per IP): `GET /public/meta`, `GET /public/facilities` (filters: `q`, `state`, `lga`, `city`, `type`, `service_category`, `emergency`, `verified`, `insurer`; `page`, `per_page` up to 20), `GET /public/facilities/{slug}`, `POST /public/facilities/{slug}/booking-requests`, `POST /public/booking-requests/lookup` (POST so the phone number never appears in a URL).
+Public (rate limited per IP): `GET /public/meta`, `GET /public/facilities` (filters: `q`, `state`, `lga`, `city`, `type`, `service_category`, `emergency`, `verified`, `insurer`, `bookable`; `page`, `per_page` up to 20), `GET /public/facilities/{slug}`, `GET /public/doctors`, `GET /public/insurers`, `GET /public/suggest`, `POST /public/facilities/{slug}/booking-requests`, `POST /public/booking-requests/lookup` (POST so the phone number never appears in a URL).
 
 Facility (permission `marketplace.manage`, module `marketplace`): edit the profile, add services and doctors, submit or withdraw, list and answer booking requests. Platform (`platform.marketplace.manage`): list and review listings.
 
@@ -48,12 +48,13 @@ Reviews and ratings (need moderation rules), medicine availability, lab-test boo
 
 ## The website (`marketplace-web/`)
 
-A Next.js site that renders the public API on the server. Pages: home, search (hospitals and clinics), a facility listing, the booking request form and its confirmation, medicine search, test and service search, request status, privacy notice and how-it-works. Details, run instructions and limits are in `marketplace-web/README.md`.
+A Next.js site that renders the public API on the server. Pages: home, one search over everything, hospitals and clinics, a facility listing, doctors and a doctor's page, the booking request form and its confirmation, medicine search, test and service search, insurers, saved places, request status, privacy notice and how-it-works. Ambulance, home care, telemedicine and health packages each have a page that shows only services facilities list under that name, and says plainly that Salora does not provide them. Details, run instructions and limits are in `marketplace-web/README.md`.
 
 - **It adds no new data access.** It calls only the public endpoints above. The seed command `salora:seed-demo` now publishes two DEMO listings (a verified hospital with services, a consenting doctor and two medicines whose availability is copied from the stock ledger, and an unverified clinic) so the site can be seen working.
 - **Rate limits and the visitor's address.** The API limits per client address. A website server that calls the API would otherwise be one address for every visitor. The site passes on the visitor's address (from the end of `X-Forwarded-For`, counting only its own trusted proxies: `TRUSTED_PROXY_HOPS`), and the API must list the website server in `TRUSTED_PROXIES`. If this is not configured, all visitors share one allowance (5 booking requests an hour in total) and the site will tell people to wait. Searches are not cached, so each visitor's searches count against their own allowance; listing pages are cached for two minutes.
-- **No tracking.** One cookie, only after a patient signs in; no analytics, no third-party scripts or fonts.
-- **Emergency wording** appears on every search and form page and in the footer (112), and the form says it is not for emergencies and not to include medical details.
+- **Only what is known.** A listing the platform has not checked says "Not verified yet" and its opening hours are not repeated in search results. A doctor's details are the facility's own statement and the page says so. There are no ratings, distances or photos, because no such data exists.
+- **No tracking.** One cookie, only after a patient signs in; saved places stay in the visitor's own browser; no analytics, no third-party scripts or fonts.
+- **Emergency wording** appears in the footer of every page (112), and at the top of the home, hospital, test and booking pages, and the form says it is not for emergencies and not to include medical details.
 
 ## Booking a set time (patient accounts)
 

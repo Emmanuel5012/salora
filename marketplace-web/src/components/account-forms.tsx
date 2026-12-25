@@ -18,7 +18,7 @@ export function SignInForm({ next }: { next: string }) {
       <input type="hidden" name="next" value={next} />
       <Field name="email" label="Email" state={state} {...EMAIL} enterKeyHint="next" />
       <PasswordField name="password" label="Password" state={state} autoComplete="current-password" />
-      <button className="btn" type="submit" disabled={pending}>
+      <button className="btn block" type="submit" disabled={pending}>
         {pending ? 'Signing in…' : 'Sign in'}
       </button>
     </form>
@@ -62,7 +62,7 @@ export function RegisterForm({ next }: { next: string }) {
         </label>
         <FieldError name="consent" error={err.consent} />
       </div>
-      <button className="btn" type="submit" disabled={pending}>
+      <button className="btn block" type="submit" disabled={pending}>
         {pending ? 'Creating your account…' : 'Create account'}
       </button>
     </form>

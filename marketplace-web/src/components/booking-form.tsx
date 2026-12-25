@@ -12,7 +12,7 @@ interface Option {
 
 const initial: BookingState = {};
 
-export function BookingForm({ slug, services, providers, serviceId }: { slug: string; services: Option[]; providers: Option[]; serviceId?: string }) {
+export function BookingForm({ slug, services, providers, serviceId, providerId }: { slug: string; services: Option[]; providers: Option[]; serviceId?: string; providerId?: string }) {
   const [state, action, pending] = useActionState(sendBookingRequest, initial);
   const v = state.values ?? {};
   const err = state.errors ?? {};
@@ -102,7 +102,7 @@ export function BookingForm({ slug, services, providers, serviceId }: { slug: st
           <label htmlFor="provider_id">
             Doctor <span className="hint">Optional</span>
           </label>
-          <select id="provider_id" name="provider_id" defaultValue={v.provider_id ?? ''}>
+          <select id="provider_id" name="provider_id" defaultValue={v.provider_id ?? providerId ?? ''}>
             <option value="">No preference</option>
             {providers.map((p) => (
               <option key={p.id} value={p.id}>
@@ -141,7 +141,7 @@ export function BookingForm({ slug, services, providers, serviceId }: { slug: st
         )}
       </div>
 
-      <button className="btn" type="submit" disabled={pending}>
+      <button className="btn block" type="submit" disabled={pending}>
         {pending ? 'Sending…' : 'Send request'}
       </button>
       <p className="meta" style={{ marginTop: '0.8rem' }}>

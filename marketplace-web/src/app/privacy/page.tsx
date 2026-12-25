@@ -38,7 +38,8 @@ export default async function PrivacyPage() {
 
       <h2>Searching</h2>
       <p>You can search without giving any personal information. This site does not use advertising or analytics. It sets one cookie, and only if you sign in: it keeps you signed in for up to 14 days and is removed when you sign out.</p>
-      <p>Your internet address is used to limit abuse (for example, someone sending hundreds of requests) and may appear in server logs.</p>
+      <p>While you type in the main search box, what you type is sent to this website to suggest matches, before you press Search. If you press the heart on a hospital, clinic or pharmacy, it is saved in your own browser only: this website does not receive or keep your list.</p>
+      <p>Your internet address is used to limit abuse (for example, someone sending hundreds of requests) and may appear in server logs, together with the address of the page you asked for, which includes what you searched for.</p>
 
       <h2>When you send a booking request</h2>
       <ul>

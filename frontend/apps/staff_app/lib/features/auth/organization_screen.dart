@@ -10,7 +10,7 @@ class OrganizationScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final session = context.watch<Session>();
     return Scaffold(
-      appBar: AppBar(title: const Text('Choose organization'), actions: [TextButton(style: TextButton.styleFrom(foregroundColor: Colors.white), onPressed: session.logout, child: const Text('Sign out'))]),
+      appBar: AppBar(title: const Text('Choose organization'), actions: [TextButton(onPressed: session.logout, child: const Text('Sign out'))]),
       body: ListView(
         children: [
           for (final m in session.memberships)

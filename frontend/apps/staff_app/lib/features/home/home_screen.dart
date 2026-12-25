@@ -73,7 +73,7 @@ class HomeScreen extends StatelessWidget {
           if (session.can('billing.view'))
             Card(
               child: ListTile(
-                leading: const ToneIcon(Icons.receipt_long_outlined, SaloraColors.coral),
+                leading: const ToneIcon(Icons.receipt_long_outlined, SaloraColors.violet),
                 title: const Text('Billing'),
                 subtitle: Text(tr(context).billingHint),
                 trailing: const Icon(Icons.chevron_right),

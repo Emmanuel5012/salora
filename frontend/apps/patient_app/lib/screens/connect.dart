@@ -29,7 +29,7 @@ class _ConnectScreenState extends State<ConnectScreen> with Busy {
           const SizedBox(height: 6),
           const Text('3. They check your ID and connect you.'),
           const SizedBox(height: 16),
-          const Card(color: SaloraColors.coralSoft, margin: EdgeInsets.zero, child: Padding(padding: EdgeInsets.all(12), child: Text('Never give this code to someone who calls or messages you. It is only for the hospital\'s desk.'))),
+          const Card(color: SaloraColors.redSoft, margin: EdgeInsets.zero, child: Padding(padding: EdgeInsets.all(12), child: Text('Never give this code to someone who calls or messages you. It is only for the hospital\'s desk.'))),
           const SizedBox(height: 16),
           problemBanner(),
           if (_code != null)

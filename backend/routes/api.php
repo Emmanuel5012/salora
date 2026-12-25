@@ -82,6 +82,9 @@ Route::prefix('v1')->group(function () {
         Route::get('facilities', [PublicMarketplaceController::class, 'index']);
         Route::get('medicines', [PublicMarketplaceController::class, 'medicines']);
         Route::get('services', [PublicMarketplaceController::class, 'services']);
+        Route::get('doctors', [\App\Http\Controllers\Api\V1\PublicDiscoveryController::class, 'doctors']);
+        Route::get('insurers', [\App\Http\Controllers\Api\V1\PublicDiscoveryController::class, 'insurers']);
+        Route::get('suggest', [\App\Http\Controllers\Api\V1\PublicDiscoveryController::class, 'suggest'])->withoutMiddleware('throttle:public')->middleware('throttle:public-suggest');
         Route::get('facilities/{slug}', [PublicMarketplaceController::class, 'show'])->where('slug', '[a-z0-9-]{1,80}');
         Route::post('facilities/{slug}/booking-requests', [PublicMarketplaceController::class, 'requestBooking'])->where('slug', '[a-z0-9-]{1,80}')->middleware('throttle:public-booking');
         Route::post('booking-requests/lookup', [PublicMarketplaceController::class, 'lookup'])->middleware('throttle:public-lookup');

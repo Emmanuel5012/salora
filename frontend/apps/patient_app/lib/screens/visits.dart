@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:salora_core/theme.dart';
 
 import '../models.dart';
 import '../parts.dart';
@@ -24,8 +25,9 @@ class VisitsScreen extends StatelessWidget {
             final past = r.items.where(_past).toList();
             return [
               const Heading('Coming up'),
-              if (next.isEmpty) const Text('Nothing booked. Use Find to book a time at a hospital.'),
-              for (final v in next) _VisitCard(v, reload),
+              if (next.isEmpty) const Empty(icon: Icons.event_outlined, title: 'Nothing booked', text: 'Use Find to book a time at a hospital.'),
+              if (next.isNotEmpty) _VisitCard(next.first, reload, first: true),
+              for (final v in next.skip(1)) _VisitCard(v, reload),
               if (past.isNotEmpty) const Heading('Earlier'),
               for (final v in past) _VisitCard(v, reload),
             ];
@@ -35,15 +37,21 @@ class VisitsScreen extends StatelessWidget {
 }
 
 class _VisitCard extends StatelessWidget {
-  const _VisitCard(this.visit, this.reload);
+  const _VisitCard(this.visit, this.reload, {this.first = false});
 
   final Visit visit;
   final Future<void> Function() reload;
 
+  /// The nearest visit is said large, on a dark card.
+  final bool first;
+
   @override
   Widget build(BuildContext context) {
     final (label, tone) = visitStatus(visit.status);
+    final text = Theme.of(context).textTheme;
+    final what = [visit.hospital, visit.service, visit.doctor].whereType<String>().join(' · ');
     return Panel(
+      color: first ? SaloraColors.navy : null,
       onTap: () async {
         await Navigator.of(context).push(MaterialPageRoute<void>(
             builder: (_) => visit.reference != null
@@ -52,10 +60,23 @@ class _VisitCard extends StatelessWidget {
         await reload();
       },
       children: [
-        Text(whenText(visit.startsAt), style: Theme.of(context).textTheme.titleMedium),
-        Text([visit.hospital, visit.service, visit.doctor].whereType<String>().join(' · ')),
-        const SizedBox(height: 8),
-        Pill(label, tone),
+        if (first) ...[
+          Pill(label, tone),
+          const SizedBox(height: 10),
+          Text(whenText(visit.startsAt), style: text.titleLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 4),
+          Text(what, style: const TextStyle(color: Color(0xFFD6E0EC))),
+          const SizedBox(height: 10),
+          Row(children: [
+            Flexible(child: Text(visit.mustPay ? 'Pay now' : 'See this visit', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700))),
+            const Icon(Icons.chevron_right, color: Colors.white),
+          ]),
+        ] else ...[
+          Text(whenText(visit.startsAt), style: text.titleMedium?.copyWith(color: SaloraColors.navy, fontWeight: FontWeight.w700)),
+          Text(what),
+          const SizedBox(height: 8),
+          Pill(label, tone),
+        ],
       ],
     );
   }
