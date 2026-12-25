@@ -119,8 +119,8 @@ class MarketplaceTest extends TestCase
             }
         }
         // Responses are built from allow-lists: the exact key sets are part of the contract.
-        $this->assertSame(['accepts_booking_requests', 'city', 'display_name', 'emergency_services', 'facility_type', 'insurers_accepted', 'lga', 'phone', 'slug', 'state', 'summary', 'verified'], $this->sortedKeys($list->json('data.0')));
-        $this->assertSame(['accepts_booking_requests', 'address_line', 'city', 'description', 'display_name', 'email', 'emergency_services', 'facility_type', 'insurers_accepted', 'latitude', 'lga', 'longitude', 'opening_hours', 'phone', 'providers', 'services', 'slug', 'state', 'summary', 'verified', 'website'], $this->sortedKeys($show->json('data')));
+        $this->assertSame(['accepts_booking_requests', 'city', 'display_name', 'emergency_services', 'facility_type', 'insurers_accepted', 'lga', 'online_booking', 'phone', 'slug', 'state', 'summary', 'verified'], $this->sortedKeys($list->json('data.0')));
+        $this->assertSame(['accepts_booking_requests', 'address_line', 'city', 'description', 'display_name', 'email', 'emergency_services', 'facility_type', 'insurers_accepted', 'latitude', 'lga', 'longitude', 'online_booking', 'opening_hours', 'phone', 'providers', 'services', 'slug', 'state', 'summary', 'verified', 'website'], $this->sortedKeys($show->json('data')));
     }
 
     private function sortedKeys(array $a): array

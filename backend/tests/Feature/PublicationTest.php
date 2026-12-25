@@ -394,7 +394,7 @@ class PublicationTest extends TestCase
         $this->assertSame(1, $list->json('meta.total'));
         $keys = array_keys($list->json('data.0'));
         sort($keys);
-        $this->assertSame(['accepts_booking_requests', 'city', 'display_name', 'emergency_services', 'facility_type', 'insurers_accepted', 'lga', 'phone', 'slug', 'state', 'summary', 'verified'], $keys);
+        $this->assertSame(['accepts_booking_requests', 'city', 'display_name', 'emergency_services', 'facility_type', 'insurers_accepted', 'lga', 'online_booking', 'phone', 'slug', 'state', 'summary', 'verified'], $keys);
         $this->getJson('/api/v1/public/facilities?state=Lagos&type=hospital&verified=1&emergency=1&service_category=laboratory&q=blood&insurer=Example%20Health%20Insurance')->assertOk()->assertJsonPath('meta.total', 1);
         $this->getJson('/api/v1/public/facilities?state=Kano')->assertOk()->assertJsonPath('meta.total', 0);
         $this->getJson('/api/v1/public/facilities?service_category=imaging')->assertOk()->assertJsonPath('meta.total', 0);

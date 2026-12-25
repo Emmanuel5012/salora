@@ -73,7 +73,8 @@ class PublicProviderDirectory
     public function card(ProviderPublicProfile $p): array
     {
         return ['slug' => $p->public_slug, 'display_name' => $p->display_name, 'facility_type' => $p->facility_type, 'summary' => $p->summary, 'state' => $p->state, 'lga' => $p->lga, 'city' => $p->city,
-            'phone' => $p->phone, 'emergency_services' => $p->emergency_services, 'insurers_accepted' => $p->insurers_accepted ?? [], 'verified' => $p->verified, 'accepts_booking_requests' => $this->acceptsRequests($p)];
+            'phone' => $p->phone, 'emergency_services' => $p->emergency_services, 'insurers_accepted' => $p->insurers_accepted ?? [], 'verified' => $p->verified, 'accepts_booking_requests' => $this->acceptsRequests($p),
+            'online_booking' => false];   // set-time booking needs the hospital's own schedule, which an externally hosted hospital keeps to itself
     }
 
     /** @return array<string, mixed> */

@@ -64,7 +64,9 @@ class AuditLogger
         $prevHash = $last?->hash ?? str_repeat('0', 64);
 
         $request = request();
-        $actor = $options['actor_user_id'] ?? auth()->id();
+        // actor_user_id points at staff users. A signed-in patient has a number from another table, so it is recorded as a patient, never as that user.
+        $who = auth()->user();
+        $actor = $options['actor_user_id'] ?? ($who instanceof \App\Models\User ? $who->id : null);
 
         $row = [
             'id' => (string) Str::ulid(),
@@ -73,7 +75,7 @@ class AuditLogger
             'organization_id' => $organizationId,
             'facility_id' => $options['facility_id'] ?? null,
             'actor_user_id' => $actor,
-            'actor_type' => $actor ? 'user' : 'system',
+            'actor_type' => $actor ? 'user' : ($who instanceof \App\Modules\PatientPortal\Models\PatientAccount ? 'patient' : 'system'),
             'action' => $action,
             'entity_type' => $options['entity_type'] ?? null,
             'entity_id' => $options['entity_id'] ?? null,

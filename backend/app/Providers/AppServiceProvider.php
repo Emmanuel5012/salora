@@ -30,8 +30,11 @@ class AppServiceProvider extends ServiceProvider
             $this->loadMigrationsFrom($path);
         }
 
+        // An online booking follows its appointment, whichever screen or job changes it.
+        \App\Modules\Scheduling\Models\Appointment::updated(fn ($appointment) => app(\App\Modules\PatientPortal\Services\SlotBookingService::class)->followAppointment($appointment));
+
         if ($this->app->runningInConsole()) {
-            $this->commands([VerifyAuditChains::class, CreatePlatformAdmin::class, ImportDiagnoses::class, \App\Modules\Marketplace\Console\MaintainBookingRequests::class, \App\Modules\Marketplace\Console\RefreshMedicineAvailability::class, \App\Console\Commands\Preflight::class, \App\Console\Commands\SeedDemo::class, \App\Modules\Sync\Console\PruneChanges::class, \App\Modules\Platform\Console\DomainUpkeep::class, \App\Modules\Platform\Console\TenantExport::class, \App\Modules\Platform\Console\BillSubscriptions::class, \App\Modules\Platform\Console\ExpireDemos::class, \App\Modules\Platform\Console\TenantImport::class, \App\Modules\Integration\Console\IntegrationUpkeep::class, \App\Modules\Integration\Console\ConnectorRun::class, \App\Modules\Integration\Console\ConnectorPublish::class, \App\Modules\Integration\Console\ConnectorDecide::class, \App\Modules\Operations\Console\AccrueBedDays::class, \App\Modules\Communication\Console\DispatchMessages::class]);
+            $this->commands([VerifyAuditChains::class, CreatePlatformAdmin::class, ImportDiagnoses::class, \App\Modules\Marketplace\Console\MaintainBookingRequests::class, \App\Modules\Marketplace\Console\RefreshMedicineAvailability::class, \App\Console\Commands\Preflight::class, \App\Console\Commands\SeedDemo::class, \App\Modules\Sync\Console\PruneChanges::class, \App\Modules\Platform\Console\DomainUpkeep::class, \App\Modules\Platform\Console\TenantExport::class, \App\Modules\Platform\Console\BillSubscriptions::class, \App\Modules\Platform\Console\ExpireDemos::class, \App\Modules\Platform\Console\TenantImport::class, \App\Modules\Integration\Console\IntegrationUpkeep::class, \App\Modules\Integration\Console\ConnectorRun::class, \App\Modules\Integration\Console\ConnectorPublish::class, \App\Modules\Integration\Console\ConnectorDecide::class, \App\Modules\Operations\Console\AccrueBedDays::class, \App\Modules\Communication\Console\DispatchMessages::class, \App\Modules\PatientPortal\Console\ExpireBookings::class, \App\Modules\PatientPortal\Console\FindLatePayments::class]);
         }
 
         RateLimiter::for('auth', fn (Request $request) => [
@@ -44,6 +47,8 @@ class AppServiceProvider extends ServiceProvider
             Limit::perHour(20)->by('pwf-ip|'.$request->ip()),
         ]);
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(240)->by('api|'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
+        RateLimiter::for('patient-api', fn (Request $request) => Limit::perMinute(120)->by('patient|'.($request->user('patient')?->getAuthIdentifier() ?? $request->ip())));
+        RateLimiter::for('patient-register', fn (Request $request) => [Limit::perHour((int) config('salora.patient_portal.registrations_per_hour', 10))->by('patient-reg|'.$request->ip())]);
         RateLimiter::for('public', fn (Request $request) => Limit::perMinute(60)->by('public|'.$request->ip()));
         RateLimiter::for('public-booking', fn (Request $request) => [Limit::perHour((int) config('salora.marketplace.booking_rate_per_hour', 5))->by('booking|'.$request->ip()), Limit::perMinute((int) config('salora.marketplace.booking_rate_per_minute', 2))->by('booking-min|'.$request->ip())]);
         RateLimiter::for('public-lookup', fn (Request $request) => Limit::perMinute((int) config('salora.marketplace.lookup_rate_per_minute', 10))->by('lookup|'.$request->ip()));

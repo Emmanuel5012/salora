@@ -50,6 +50,7 @@ return Application::configure(basePath: dirname(__DIR__))
         }
         $middleware->alias([
             'tenant' => ResolveTenant::class,
+            'patient' => \App\Http\Middleware\EnsurePatientAccount::class,
             'platform' => RequirePlatformPermission::class,
             'module' => EnsureModuleEnabled::class,
             'sync.device' => \App\Http\Middleware\EnsureSyncDevice::class,

@@ -59,6 +59,9 @@ use App\Http\Controllers\Api\V1\Platform\PlatformDeploymentController;
 use App\Http\Controllers\Api\V1\Platform\PlatformDomainController;
 use App\Http\Controllers\Api\V1\Platform\PlatformIntegrationController;
 use App\Http\Controllers\Api\V1\IntegrationAdminController;
+use App\Http\Controllers\Api\V1\PatientAppAccessController;
+use App\Http\Controllers\Api\V1\Patient\PatientAuthController;
+use App\Http\Controllers\Api\V1\Patient\PatientPortalController;
 use App\Support\Deployment\Roles;
 use Illuminate\Support\Facades\Route;
 
@@ -84,6 +87,30 @@ Route::prefix('v1')->group(function () {
         Route::post('booking-requests/lookup', [PublicMarketplaceController::class, 'lookup'])->middleware('throttle:public-lookup');
         Route::post('booking-requests/cancel', [PublicMarketplaceController::class, 'cancel'])->middleware('throttle:public-lookup');
         Route::post('booking-requests/reschedule', [PublicMarketplaceController::class, 'reschedule'])->middleware('throttle:public-lookup');
+    });
+
+    // ---- Patient accounts (the website after signing in, and the patient app). Their own guard: a staff token is refused here and a patient token is refused everywhere else. ----
+    if (Roles::central()) Route::prefix('patient')->group(function () {
+        Route::post('register', [PatientAuthController::class, 'register'])->middleware('throttle:patient-register');
+        Route::post('login', [PatientAuthController::class, 'login'])->middleware('throttle:auth');
+        Route::middleware(['auth:patient', 'patient', 'throttle:patient-api'])->group(function () {
+            Route::post('logout', [PatientAuthController::class, 'logout']);
+            Route::get('me', [PatientAuthController::class, 'me']);
+            Route::patch('me', [PatientAuthController::class, 'update']);
+            Route::post('password', [PatientAuthController::class, 'password'])->middleware('throttle:auth');
+            Route::post('close-account', [PatientAuthController::class, 'close'])->middleware('throttle:auth');
+            Route::post('connect-code', [PatientPortalController::class, 'connectCode'])->middleware('throttle:10,1');
+            Route::get('facilities/{slug}/slots', [PatientPortalController::class, 'slots'])->where('slug', '[a-z0-9-]{1,80}');
+            Route::post('facilities/{slug}/bookings', [PatientPortalController::class, 'book'])->where('slug', '[a-z0-9-]{1,80}')->middleware('throttle:10,1');
+            Route::get('bookings/{reference}', [PatientPortalController::class, 'booking']);
+            Route::post('bookings/{reference}/cancel', [PatientPortalController::class, 'cancel']);
+            Route::post('bookings/{reference}/pay', [PatientPortalController::class, 'pay'])->middleware('throttle:20,1');
+            Route::post('bookings/{reference}/check-payment', [PatientPortalController::class, 'checkPayment'])->middleware('throttle:20,1');
+            Route::get('appointments', [PatientPortalController::class, 'appointments']);
+            Route::get('prescriptions', [PatientPortalController::class, 'prescriptions']);
+            Route::get('bills', [PatientPortalController::class, 'bills']);
+            Route::get('lab-results', [PatientPortalController::class, 'labResults']);
+        });
     });
 
     Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:auth');
@@ -131,6 +158,7 @@ Route::prefix('v1')->group(function () {
                 Route::post('subscription-invoices/{id}/void', [PlatformOrganizationController::class, 'invoiceVoid'])->middleware('platform:platform.subscriptions.manage');
                 Route::get('marketplace/profiles', [PlatformMarketplaceController::class, 'index'])->middleware('platform:platform.marketplace.manage');
                 Route::post('marketplace/profiles/{id}/review', [PlatformMarketplaceController::class, 'review'])->middleware('platform:platform.marketplace.manage');
+                Route::put('marketplace/profiles/{id}/settlement-account', [PlatformMarketplaceController::class, 'settlement'])->middleware('platform:platform.marketplace.manage');
                 Route::get('domains', [PlatformDomainController::class, 'index'])->middleware('platform:platform.domains.view');
                 Route::post('domains/{id}/suspend', [PlatformDomainController::class, 'suspend'])->middleware('platform:platform.domains.manage');
                 Route::post('domains/{id}/reinstate', [PlatformDomainController::class, 'reinstate'])->middleware('platform:platform.domains.manage');
@@ -385,6 +413,8 @@ Route::prefix('v1')->group(function () {
                     Route::get('lab-samples/{id}/events', [LabRequestController::class, 'sampleEvents']);
                     Route::post('lab-request-items/{id}/results', [LabRequestController::class, 'enterResults']);
                     Route::post('lab-request-items/{id}/verify', [LabRequestController::class, 'verify']);
+                    Route::post('lab-request-items/{id}/release', [LabRequestController::class, 'release']);
+                    Route::delete('lab-request-items/{id}/release', [LabRequestController::class, 'withdrawRelease']);
                     Route::post('lab-results/{id}/correct', [LabRequestController::class, 'correct']);
                     Route::get('critical-results', [LabRequestController::class, 'criticalResults']);
                     Route::post('critical-results/{id}/acknowledge', [LabRequestController::class, 'acknowledge']);
@@ -681,6 +711,7 @@ Route::prefix('v1')->group(function () {
                     Route::put('facilities/{facilityId}/marketplace-profile', [MarketplaceController::class, 'upsert']);
                     Route::post('marketplace-profiles/{id}/submit', [MarketplaceController::class, 'submit']);
                     Route::post('marketplace-profiles/{id}/unpublish', [MarketplaceController::class, 'unpublish']);
+                    Route::put('marketplace-profiles/{id}/online-booking', [MarketplaceController::class, 'onlineBooking']);
                     Route::post('marketplace-profiles/{id}/services', [MarketplaceController::class, 'addService']);
                     Route::patch('marketplace-profiles/{id}/services/{serviceId}', [MarketplaceController::class, 'updateService']);
                     Route::post('marketplace-profiles/{id}/providers', [MarketplaceController::class, 'addProvider']);
@@ -691,6 +722,13 @@ Route::prefix('v1')->group(function () {
                     Route::delete('marketplace-profiles/{id}/medicines/{medicineId}', [MarketplaceController::class, 'removeMedicine']);
                     Route::get('marketplace/booking-requests', [MarketplaceController::class, 'requests']);
                     Route::post('marketplace/booking-requests/{id}/decision', [MarketplaceController::class, 'decide']);
+                    Route::get('marketplace/booking-requests/{id}/patient-matches', [MarketplaceController::class, 'patientMatches']);
+                    Route::post('marketplace/booking-requests/{id}/patient', [MarketplaceController::class, 'attach']);
+                    Route::get('marketplace/booking-refunds', [MarketplaceController::class, 'refundsDue']);
+                    Route::post('marketplace/booking-refunds/{paymentId}', [MarketplaceController::class, 'recordRefund']);
+                    Route::get('patients/{id}/app-access', [PatientAppAccessController::class, 'show']);
+                    Route::post('patients/{id}/app-access', [PatientAppAccessController::class, 'connect'])->middleware('throttle:20,1');
+                    Route::delete('patients/{id}/app-access', [PatientAppAccessController::class, 'disconnect']);
                 });
 
                 Route::get('audit-logs', [AuditLogController::class, 'index']);

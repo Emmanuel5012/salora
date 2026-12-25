@@ -9,11 +9,11 @@ class MarketplaceProfile extends TenantRecord
 {
     use Auditable;
 
-    protected $fillable = ['facility_id','display_name','facility_type','summary','description','state','lga','city','address_line','latitude','longitude','phone','email','website','opening_hours','emergency_services','insurers_accepted','accepts_booking_requests'];
+    protected $fillable = ['facility_id','display_name','facility_type','summary','description','state','lga','city','address_line','latitude','longitude','phone','email','website','opening_hours','emergency_services','insurers_accepted','accepts_booking_requests','online_booking'];
 
     protected function casts(): array
     {
-        return ['opening_hours'=>'array','insurers_accepted'=>'array','emergency_services'=>'boolean','verified'=>'boolean','accepts_booking_requests'=>'boolean','published_at'=>'datetime','verified_at'=>'datetime','latitude'=>'float','longitude'=>'float'];
+        return ['opening_hours'=>'array','insurers_accepted'=>'array','emergency_services'=>'boolean','verified'=>'boolean','accepts_booking_requests'=>'boolean','online_booking'=>'boolean','published_at'=>'datetime','verified_at'=>'datetime','latitude'=>'float','longitude'=>'float'];
     }
 
     /** Profiles the public may see: published, and the organization is active and still holds the marketplace module. */

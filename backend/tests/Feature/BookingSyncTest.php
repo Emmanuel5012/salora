@@ -121,7 +121,7 @@ class BookingSyncTest extends TestCase
         $this->assertSame('CONSULT', $e['data']['service']['external_id']);
         $this->assertSame('D1', $e['data']['doctor']['external_id']);
         $this->assertSame('Follow-up visit', $e['data']['note']);
-        $this->assertSame('v1', $e['data']['consent']['notice_version']);
+        $this->assertSame('v2', $e['data']['consent']['notice_version']);
         $this->assertSame(['booking_id', 'consent', 'doctor', 'expires_at', 'note', 'preferred_date', 'preferred_window', 'reference', 'requester', 'service'], $this->keys($e['data']), 'The hospital gets what it needs to answer, nothing more.');
         $this->assertSame(1, BookingRequestHistory::query()->where('request_kind', 'provider')->count());
     }

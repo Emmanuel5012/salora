@@ -9,10 +9,10 @@ class MarketplaceService extends TenantRecord
 {
     use Auditable;
 
-    protected $fillable = ['profile_id','name','category','description','price_from_minor','prep_instructions','turnaround_hours','is_active'];
+    protected $fillable = ['profile_id','name','category','description','price_from_minor','prep_instructions','turnaround_hours','is_active','online_price_minor'];
 
     protected function casts(): array
     {
-        return ['is_active'=>'boolean','price_from_minor'=>'integer'];
+        return ['is_active'=>'boolean','price_from_minor'=>'integer','online_price_minor'=>'integer'];
     }
 }

@@ -29,7 +29,7 @@ $all = [
     'diagnoses.view', 'diagnoses.modify',
     'vitals.record', 'prescriptions.write', 'prescriptions.view', 'nursing.manage', 'encounters.manage', 'referrals.manage',
     // Lab / radiology (Phase 4)
-    'lab-requests.create', 'lab-results.view', 'lab-results.enter', 'lab-results.verify',
+    'lab-requests.create', 'lab-results.view', 'lab-results.enter', 'lab-results.verify', 'lab-results.release',
     'lab-tests.manage', 'lab-samples.collect', 'lab-samples.manage', 'lab-qc.manage', 'critical-results.acknowledge',
     'radiology.manage', 'radiology.report', 'imaging-services.manage', 'imaging-requests.create', 'imaging-results.view',
     // Pharmacy / inventory (Phase 5)
@@ -60,7 +60,7 @@ return [
         'Hospital Administrator' => array_values(array_diff($all, ['clinical-notes.write', 'clinical-notes.sign', 'diagnoses.modify', 'prescriptions.write', 'patient-history.manage', 'encounters.manage', 'referrals.manage', 'vitals.record', 'nursing.manage',
             // Administrators run the hospital; they do not read clinical content.
             'clinical-notes.view', 'patient-history.view', 'diagnoses.view', 'prescriptions.view', 'lab-results.view',
-            'lab-requests.create', 'lab-results.enter', 'lab-results.verify', 'lab-samples.collect', 'lab-samples.manage', 'lab-qc.manage',
+            'lab-requests.create', 'lab-results.enter', 'lab-results.verify', 'lab-results.release', 'lab-samples.collect', 'lab-samples.manage', 'lab-qc.manage',
             'prescriptions.dispense', 'pharmacy.manage', 'inventory.adjust', 'procurement.manage',
             'critical-results.acknowledge', 'imaging-requests.create', 'imaging-results.view', 'radiology.manage', 'radiology.report',
             // Triage, surgical consent and the safety checklist are clinical acts.
@@ -71,7 +71,7 @@ return [
             'audit.view', 'audit.review_break_glass', 'reports.view', 'facilities.access_all', 'patients.reverse_death']),
         'Department Head' => array_merge($clinicalRead, ['facilities.view', 'departments.view', 'users.view', 'reports.view', 'appointments.manage']),
         'Doctor' => array_merge($clinicalRead, ['mortuary.manage', 'clinical-notes.write', 'clinical-notes.sign', 'diagnoses.modify', 'vitals.record',
-            'prescriptions.write', 'encounters.manage', 'referrals.manage', 'lab-requests.create', 'critical-results.acknowledge', 'imaging-requests.create', 'imaging-results.view', 'patient-history.manage', 'queues.manage', 'break_glass.use', 'facilities.view', 'departments.view',
+            'prescriptions.write', 'encounters.manage', 'referrals.manage', 'lab-requests.create', 'lab-results.release', 'critical-results.acknowledge', 'imaging-requests.create', 'imaging-results.view', 'patient-history.manage', 'queues.manage', 'break_glass.use', 'facilities.view', 'departments.view',
             'admissions.manage', 'emergency.manage', 'theatre.manage', 'sync.conflicts.resolve']),
         'Nurse' => ['mortuary.manage', 'patients.view', 'prescriptions.view', 'lab-samples.collect', 'critical-results.acknowledge', 'encounters.manage', 'patient-history.view', 'patient-history.manage', 'queues.manage', 'clinical-notes.view', 'vitals.record', 'nursing.manage', 'appointments.view',
             'lab-results.view', 'break_glass.use', 'facilities.view', 'departments.view', 'admissions.manage', 'emergency.manage', 'theatre.manage', 'sync.conflicts.resolve'],
@@ -238,7 +238,7 @@ return [
         'states' => ['Abia', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bayelsa', 'Benue', 'Borno', 'Cross River', 'Delta', 'Ebonyi', 'Edo', 'Ekiti', 'Enugu', 'FCT', 'Gombe', 'Imo', 'Jigawa', 'Kaduna', 'Kano', 'Katsina', 'Kebbi', 'Kogi', 'Kwara', 'Lagos', 'Nasarawa', 'Niger', 'Ogun', 'Ondo', 'Osun', 'Oyo', 'Plateau', 'Rivers', 'Sokoto', 'Taraba', 'Yobe', 'Zamfara'],
         'facility_types' => ['hospital', 'clinic', 'pharmacy', 'laboratory', 'diagnostic', 'dental', 'other'],
         'service_categories' => ['consultation', 'diagnostics', 'laboratory', 'imaging', 'pharmacy', 'dental', 'maternity', 'surgery', 'emergency', 'other'],
-        'notice_version' => 'v1',
+        'notice_version' => 'v2',
         // At most this many booking requests per phone number per facility per day.
         'max_requests_per_phone_per_day' => 3,
         // ... and this many in total per facility per day, so a flood cannot bury real requests.
@@ -272,7 +272,20 @@ return [
         // Online payments are OFF unless an operator enables a gateway. No provider adapter ships; 'generic' is a signed-webhook reference.
         'gateway' => env('FINANCE_GATEWAY'),
         'webhook_secret' => env('FINANCE_WEBHOOK_SECRET'),
-        'gateways' => ['generic' => \App\Modules\Finance\Gateways\SignedWebhookGateway::class],
+        'gateways' => ['generic' => \App\Modules\Finance\Gateways\SignedWebhookGateway::class, 'paystack' => \App\Modules\Finance\Gateways\PaystackGateway::class],
+        'paystack_secret' => env('PAYSTACK_SECRET_KEY'),
+    ],
+
+    // Patient accounts: the marketplace website after signing in, and the patient app.
+    'patient_portal' => [
+        'token_days' => 14,                 // how long a phone or browser stays signed in
+        'minimum_age' => 18,
+        'connect_code_minutes' => 10,       // the code a patient shows at the desk
+        'max_open_bookings' => 5,           // bookings one account may have waiting or coming up
+        'payment_window_minutes' => 30,     // an unpaid time is given back after this
+        'min_lead_minutes' => 60,           // the soonest time that can be picked online
+        'max_days_ahead' => 60,
+        'site_url' => env('MARKETPLACE_SITE_URL'),   // where the payment provider sends people back to
     ],
 
     'auth' => [

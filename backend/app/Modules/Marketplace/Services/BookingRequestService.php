@@ -117,6 +117,9 @@ class BookingRequestService
                 if ($r->status === 'confirmed' && $r->confirmed_for !== null && $r->confirmed_for->isPast()) {
                     throw new MarketplaceException('already_passed', 'That appointment time has passed. Please make a new request.', 409);
                 }
+                if ($r->slot_id) {
+                    throw new MarketplaceException('use_account', 'This booking holds a set time. Sign in to cancel it and pick another.', 409);
+                }
                 $max = (int) config('salora.marketplace.max_visitor_reschedules', 2);
                 if ((int) $r->reschedule_count >= $max) {
                     throw new MarketplaceException('reschedule_limit', 'This request has already been changed '.$max.' times. Please call the facility.', 422);
@@ -157,11 +160,22 @@ class BookingRequestService
     {
         return DB::transaction(function () use ($id, $confirm, $confirmedFor, $note, $actor) {
             $r = BookingRequest::query()->whereKey($id)->lockForUpdate()->firstOrFail();
-            if ($r->status !== 'new') {
+            if ($r->status === 'unpaid') {
+                throw new MarketplaceException('not_paid', 'The patient has not paid for this booking yet.', 409);
+            }
+            // A confirmed set time can still be called off until it has an appointment; after that the appointment is what staff cancel.
+            $callOff = ! $confirm && $r->slot_id && $r->status === 'confirmed' && ! $r->appointment_id;
+            if ($r->status !== 'new' && ! $callOff) {
                 throw new MarketplaceException('already_decided', 'This request was already answered.', 409);
             }
             if ($confirm && MarketplaceProfile::query()->whereKey($r->profile_id)->value('status') !== 'published') {
                 throw new MarketplaceException('listing_not_active', 'This listing is not published, so requests cannot be confirmed.', 409);
+            }
+            if ($r->slot_id) {
+                $confirmedFor = $r->slot_starts_at->toIso8601String();          // the patient picked one of the hospital's own open times: that is the time
+                if ($confirm && $r->slot_starts_at->isPast()) {
+                    throw new MarketplaceException('already_passed', 'That time has passed.', 409);
+                }
             }
             if ($confirm && ! $confirmedFor) {
                 throw new MarketplaceException('time_required', 'Give the date and time you are offering.', 422);
@@ -172,6 +186,9 @@ class BookingRequestService
             $r->decided_by = $actor->id;
             $r->decided_at = now();
             $r->save();
+            if ($r->slot_id && ! $confirm) {
+                app(\App\Modules\PatientPortal\Services\SlotBookingService::class)->close($r, 'declined', 'declined_by_hospital');
+            }
             $this->audit->record('booking_request.'.($confirm ? 'confirmed' : 'declined'), ['entity_type' => 'booking_request', 'entity_id' => $r->id, 'facility_id' => null]);
             // The requester is told by SMS. The text carries the reference and the time, never the reason for the visit; a declined request says only that it was.
             Notifier::safely(function () use ($r, $confirm) {
@@ -188,7 +205,7 @@ class BookingRequestService
     /** Scheduled: unanswered requests lapse. @return int rows changed */
     public function expireStale(): int
     {
-        return DB::table('booking_requests')->where('status', 'new')->where('created_at', '<', now()->subDays((int) config('salora.marketplace.request_ttl_days', 14)))
+        return DB::table('booking_requests')->whereNull('slot_id')->where('status', 'new')->where('created_at', '<', now()->subDays((int) config('salora.marketplace.request_ttl_days', 14)))
             ->update(['status' => 'expired', 'updated_at' => now()]);
     }
 

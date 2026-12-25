@@ -66,6 +66,34 @@ class DepositService
         }
     }
 
+    /**
+     * Money a patient paid online with a booking. It is already in the books as money held (posted when it arrived, before anyone knew which patient record it was for),
+     * so this only creates the deposit it can be spent from. The caller holds the payment row lock inside a transaction.
+     */
+    public function adoptOnlinePayment(string $patientId, string $facilityId, int $amount, string $reference, string $paymentId, User $actor): string
+    {
+        $id = (string) Str::ulid();
+        $number = 'DEP-'.str_pad((string) $this->numbers->next($this->tenant->requireId(), 'deposit'), 6, '0', STR_PAD_LEFT);
+        DB::table('patient_deposits')->insert(['id' => $id, 'organization_id' => $this->tenant->requireId(), 'patient_id' => $patientId, 'facility_id' => $facilityId, 'number' => $number, 'amount_minor' => $amount,
+            'method' => 'online', 'reference' => $reference, 'idempotency_key' => "booking:{$paymentId}", 'received_by' => $actor->id, 'received_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        $this->audit->record('deposit.received', ['entity_type' => 'patient_deposit', 'entity_id' => $id, 'facility_id' => $facilityId, 'changes' => ['amount_minor' => $amount, 'method' => 'online', 'number' => $number]]);
+
+        return $id;
+    }
+
+    /**
+     * The visit an online payment was for is cancelled: empties the untouched deposit, because the money is now on the list of booking payments to return. Nothing is
+     * posted here (the money is still held); returning it posts it. @return bool false when part of it was already used or handed back
+     */
+    public function takeBackOnlinePayment(string $depositId): bool
+    {
+        $taken = DB::table('patient_deposits')->where('organization_id', $this->tenant->requireId())->where('id', $depositId)->where('method', 'online')->where('applied_minor', 0)->where('refunded_minor', 0)
+            ->update(['refunded_minor' => DB::raw('amount_minor'), 'updated_at' => now()]);
+        $taken && $this->audit->record('deposit.moved_to_booking_refund', ['entity_type' => 'patient_deposit', 'entity_id' => $depositId]);
+
+        return $taken === 1;
+    }
+
     public function apply(string $depositId, string $invoiceId, int $amount, User $actor): array
     {
         return DB::transaction(function () use ($depositId, $invoiceId, $amount, $actor) {

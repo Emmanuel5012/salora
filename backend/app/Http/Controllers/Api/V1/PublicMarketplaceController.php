@@ -151,10 +151,12 @@ class PublicMarketplaceController extends Controller
         $services = ServiceListing::withoutGlobalScopes()->where('profile_id', $p->id)->where('is_active', true)->orderBy('name')->get();
         $providers = MarketplaceProvider::withoutGlobalScopes()->where('profile_id', $p->id)->where('is_active', true)->where('consent_recorded', true)->orderBy('full_name')->get();
 
+        $payable = $p->online_booking && app(\App\Modules\PatientPortal\Services\BookingPaymentService::class)->available($p);
+
         return response()->json(['data' => $this->card($p) + [
             'description' => $p->description, 'address_line' => $p->address_line, 'email' => $p->email, 'website' => $p->website, 'opening_hours' => $p->opening_hours,
             'latitude' => $p->latitude, 'longitude' => $p->longitude,
-            'services' => $services->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'category' => $s->category, 'description' => $s->description, 'price_from_minor' => $s->price_from_minor, 'currency' => 'NGN', 'prep_instructions' => $s->prep_instructions, 'turnaround_hours' => $s->turnaround_hours]),
+            'services' => $services->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'category' => $s->category, 'description' => $s->description, 'price_from_minor' => $s->price_from_minor, 'online_price_minor' => $payable ? $s->online_price_minor : null, 'currency' => 'NGN', 'prep_instructions' => $s->prep_instructions, 'turnaround_hours' => $s->turnaround_hours]),
             'providers' => $providers->map(fn ($d) => ['id' => $d->id, 'full_name' => $d->full_name, 'title' => $d->title, 'specialty' => $d->specialty, 'bio' => $d->bio, 'languages' => $d->languages, 'years_experience' => $d->years_experience, 'licence_body' => $d->licence_body]),
         ]]);
     }
@@ -230,6 +232,6 @@ class PublicMarketplaceController extends Controller
     private function card(MarketplaceProfile $p): array
     {
         return ['slug' => $p->slug, 'display_name' => $p->display_name, 'facility_type' => $p->facility_type, 'summary' => $p->summary, 'state' => $p->state, 'lga' => $p->lga, 'city' => $p->city,
-            'phone' => $p->phone, 'emergency_services' => $p->emergency_services, 'insurers_accepted' => $p->insurers_accepted ?? [], 'verified' => $p->verified, 'accepts_booking_requests' => $p->accepts_booking_requests];
+            'phone' => $p->phone, 'emergency_services' => $p->emergency_services, 'insurers_accepted' => $p->insurers_accepted ?? [], 'verified' => $p->verified, 'accepts_booking_requests' => $p->accepts_booking_requests, 'online_booking' => $p->online_booking];
     }
 }

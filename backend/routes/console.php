@@ -8,6 +8,8 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Illuminate\Support\Facades\Schedule::command('marketplace:maintain-requests')->dailyAt('02:30');
+Illuminate\Support\Facades\Schedule::command('patient-bookings:expire')->everyFiveMinutes()->withoutOverlapping();
+Illuminate\Support\Facades\Schedule::command('patient-bookings:find-late-payments')->hourlyAt(20)->withoutOverlapping();
 Illuminate\Support\Facades\Schedule::command('marketplace:refresh-availability')->hourly();
 Illuminate\Support\Facades\Schedule::command('sync:prune')->dailyAt('03:00');
 Illuminate\Support\Facades\Schedule::command('platform:expire-demos')->hourly()->withoutOverlapping();

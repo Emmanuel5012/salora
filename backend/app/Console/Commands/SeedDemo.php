@@ -13,6 +13,7 @@ use App\Modules\Inventory\Models\StockLocation;
 use App\Modules\Inventory\Services\InventoryService;
 use App\Modules\Operations\Models\Bed;
 use App\Modules\Marketplace\Models\MarketplaceMedicine;
+use App\Modules\Marketplace\Models\MarketplaceProfile;
 use App\Modules\Marketplace\Models\MarketplaceProvider;
 use App\Modules\Marketplace\Models\MarketplaceService as ServiceListing;
 use App\Modules\Marketplace\Services\MarketplaceService as MarketplaceListingService;
@@ -23,7 +24,10 @@ use App\Modules\Operations\Models\Ward;
 use App\Modules\Patients\Services\PatientService;
 use App\Modules\Platform\Models\Organization;
 use App\Modules\Platform\Services\OrganizationProvisioner;
+use App\Modules\Scheduling\Models\DoctorSchedule;
+use App\Modules\Scheduling\Services\SlotGenerator;
 use App\Support\Tenancy\TenantContext;
+use Carbon\CarbonImmutable;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -40,7 +44,7 @@ class SeedDemo extends Command
 
     protected $description = 'Create a labelled DEMO organization with sample staff, patients, beds, prices, a stocked dispensary and published marketplace listings.';
 
-    public const ROLES = ['Organization Owner', 'Hospital Administrator', 'Doctor', 'Nurse', 'Pharmacist', 'Cashier', 'Accountant', 'Human Resources Officer'];
+    public const ROLES = ['Organization Owner', 'Hospital Administrator', 'Doctor', 'Nurse', 'Pharmacist', 'Cashier', 'Accountant', 'Human Resources Officer', 'Receptionist', 'Laboratory Scientist'];
 
     public function handle(TenantContext $tenant, OrganizationProvisioner $provisioner, PatientService $patients): int
     {
@@ -82,6 +86,7 @@ class SeedDemo extends Command
             }
             $this->seedPharmacy($facility, $users['Organization Owner']);
             $this->seedMarketplace($facility, $users['Organization Owner']);
+            $this->seedOnlineBooking($facility, $users['Doctor']);
             foreach ([['Adaeze', 'Demopatient', 'female', '1988-03-14'], ['Tunde', 'Samplecase', 'male', '1975-11-02'], ['Hauwa', 'Fictional', 'female', '2015-07-21']] as [$first, $last, $sex, $dob]) {
                 $patients->register(['first_name' => $first, 'last_name' => $last, 'date_of_birth' => $dob, 'sex' => $sex, 'registered_facility_id' => $facility->id], $users['Organization Owner'], true);
             }
@@ -134,6 +139,19 @@ class SeedDemo extends Command
         ServiceListing::query()->create(['profile_id' => $clinic->id, 'name' => 'DEMO Clinic consultation', 'category' => 'consultation', 'description' => 'A general consultation.', 'price_from_minor' => 300000, 'is_active' => true]);
         $market->submit($clinic->id);
         $market->review($clinic->id, 'approve', null, false, $owner);
+    }
+
+    /** The demo doctor sees people every morning for the next four weeks, and patients may pick from those times. Nothing is payable online: no payment provider is connected. */
+    private function seedOnlineBooking(Facility $facility, User $doctor): void
+    {
+        $membership = OrganizationMembership::query()->where('user_id', $doctor->id)->value('id');
+        foreach (range(0, 6) as $weekday) {
+            $schedule = DoctorSchedule::query()->create(['facility_id' => $facility->id, 'provider_membership_id' => $membership, 'weekday' => $weekday, 'start_time' => '09:00', 'end_time' => '13:00', 'slot_minutes' => 30, 'valid_from' => now()->format('Y-m-d')]);
+            app(SlotGenerator::class)->generate($schedule->refresh(), CarbonImmutable::today(), CarbonImmutable::today()->addDays(27));
+        }
+        $listing = MarketplaceProfile::query()->where('facility_id', $facility->id)->firstOrFail();
+        $listing->update(['online_booking' => true]);
+        MarketplaceProvider::query()->where('profile_id', $listing->id)->update(['membership_id' => $membership]);
     }
 
     /** A dispensary with three labelled medicines and stock, one of them controlled, so dispensing (and its witness rule) can be tried. */
