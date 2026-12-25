@@ -21,8 +21,14 @@ class SignInPrompt extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: Text(title)),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        const ColorBand(title: 'Your health in one place', subtitle: 'Book a time at a hospital, and see your prescriptions, bills and lab results.'),
-        const SizedBox(height: 16),
+        const ColorBand(title: 'Your health in one place', subtitle: 'One free account for every hospital on Salora.'),
+        const SizedBox(height: 12),
+        const Panel(children: [
+          IconLine(Icons.event_available, 'Book a real time at a hospital, and see when it is confirmed'),
+          IconLine(Icons.medication_outlined, 'See your prescriptions and bills'),
+          IconLine(Icons.science_outlined, 'See lab results once your clinician has released them'),
+        ]),
+        const SizedBox(height: 4),
         if (notice != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ErrorBanner(notice)),
         FilledButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute<bool>(builder: (_) => const SignInScreen())), child: const Text('Sign in')),
         const SizedBox(height: 8),
@@ -76,7 +82,7 @@ class _SignInScreenState extends State<SignInScreen> with Busy {
             child: ListView(padding: const EdgeInsets.all(16), children: [
               if (widget.why != null) Padding(padding: const EdgeInsets.only(bottom: 16), child: Text(widget.why!)),
               problemBanner(),
-              TextFormField(controller: _email, keyboardType: TextInputType.emailAddress, autocorrect: false, autofillHints: const [AutofillHints.username], textInputAction: TextInputAction.next, validator: emailProblem, decoration: const InputDecoration(labelText: 'Email address', border: OutlineInputBorder(), errorMaxLines: 2)),
+              TextFormField(controller: _email, keyboardType: TextInputType.emailAddress, autocorrect: false, autofillHints: const [AutofillHints.username], textInputAction: TextInputAction.next, validator: emailProblem, decoration: const InputDecoration(labelText: 'Email address', errorMaxLines: 2)),
               const SizedBox(height: 12),
               PasswordField(controller: _password, label: 'Password', validator: (v) => (v ?? '').isEmpty ? 'Enter your password.' : null, onDone: _submit),
               const SizedBox(height: 16),

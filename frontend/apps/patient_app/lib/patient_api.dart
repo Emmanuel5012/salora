@@ -2,16 +2,27 @@ import 'package:salora_core/api_client.dart';
 
 import 'models.dart';
 
+typedef Found<T> = ({List<T> items, int total});
+
 /// Every request the screens make, apart from signing in and account settings (see PatientSession).
 class PatientApi {
   PatientApi(this._api);
 
   final ApiClient _api;
 
-  Future<({List<Facility> items, int total})> search({String text = '', String? state, int page = 1}) async {
-    final r = await _api.get('public/facilities', query: {if (text.trim().isNotEmpty) 'q': text.trim(), if (state != null) 'state': state, 'page': '$page', 'per_page': '20'});
-    return (items: listOf(r['data'], Facility.fromJson), total: (r['meta'] as Map?)?['total'] as int? ?? 0);
+  Future<Found<T>> _find<T>(String path, T Function(Json) make, {String text = '', String? state, int page = 1, Map<String, String> more = const {}}) async {
+    final r = await _api.get('public/$path', query: {if (text.trim().isNotEmpty) 'q': text.trim(), if (state != null) 'state': state, ...more, 'page': '$page', 'per_page': '20'});
+    return (items: listOf(r['data'], make), total: (r['meta'] as Map?)?['total'] as int? ?? 0);
   }
+
+  /// [only]: any of bookable, verified, emergency.
+  Future<Found<Facility>> search({String text = '', String? state, String? type, Set<String> only = const {}, int page = 1}) =>
+      _find('facilities', Facility.fromJson, text: text, state: state, page: page, more: {if (type != null) 'type': type, for (final o in only) o: '1'});
+  Future<Found<Hit<Doctor>>> doctors({String text = '', String? state, int page = 1}) =>
+      _find('doctors', (j) => Hit(Doctor.fromJson(Json.from(j['doctor'] as Map)), j), text: text, state: state, page: page);
+  Future<Found<Hit<Medicine>>> medicines({required String text, String? state, int page = 1}) => _find('medicines', (j) => Hit(Medicine.fromJson(j), j), text: text, state: state, page: page);
+  Future<Found<Hit<Service>>> services({String text = '', String? state, String? category, int page = 1}) =>
+      _find('services', (j) => Hit(Service.fromJson(Json.from(j['service'] as Map)), j), text: text, state: state, page: page, more: {if (category != null) 'category': category});
 
   Future<List<String>> states() async => List<String>.from(data(await _api.get('public/meta'))['states'] as List);
   Future<Facility> facility(String slug) async => Facility.fromJson(data(await _api.get('public/facilities/$slug')));

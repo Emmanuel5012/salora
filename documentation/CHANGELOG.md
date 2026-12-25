@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Patient app redesign
+- **Find** now searches places, doctors, medicines and tests, with kinds of place, "Can be booked here", "Verified" and "Emergency services" as filters. Hospital pages show services with how to prepare, doctors, the week's hours, insurers and directions. The next visit is shown large, and a booking shows how far it has got.
+- **Shared theme** (`frontend/packages/salora_core`) uses the website's colours, so the staff app changes colour too; its screens are otherwise as they were. A test measures the contrast of every tone.
+- **Needs the new API** for doctors; against an older one that search shows an error and the rest works.
+
 ### Marketplace website redesign
 - **New look** for every page: teal and blue on a light page, Plus Jakarta Sans, one set of icons, cards, forms and buttons (all in `marketplace-web/src/app/globals.css`). The menu is a drawer on phones, and filters are a sheet on phones and a sidebar on wide screens.
 - **New pages:** one search over everything (`/search`) with suggestions while typing, doctors and a doctor's page, insurers, saved places (kept in the browser only), and pages for ambulance, home care, telemedicine and health packages that show only what facilities list and say what Salora does not do.

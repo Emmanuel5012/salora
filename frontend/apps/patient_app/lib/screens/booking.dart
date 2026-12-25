@@ -107,6 +107,7 @@ class VisitPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final (label, tone) = visitStatus(visit.status);
     return Panel(children: [
+      StepsLine(visitSteps(visit.status, paysOnline: visit.paymentStatus != null && visit.paymentStatus != 'at_hospital')),
       Pill(label, tone),
       Fact('When', whenText(visit.startsAt)),
       Fact('Where', [visit.hospital, if (visit.address.isNotEmpty) visit.address].join('\n')),

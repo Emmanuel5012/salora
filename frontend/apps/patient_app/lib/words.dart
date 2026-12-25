@@ -34,12 +34,64 @@ Map<DateTime, List<Slot>> byDay(List<Slot> slots) {
       'checked_in' => ('You have arrived', SaloraColors.green),
       'in_progress' => ('In progress', SaloraColors.green),
       'completed' => ('Completed', SaloraColors.blue),
-      'declined' => ('The hospital could not take this booking', SaloraColors.coral),
-      'cancelled' => ('Cancelled', SaloraColors.coral),
-      'expired' => ('Closed: not completed in time', SaloraColors.coral),
-      'no_show' => ('Missed', SaloraColors.coral),
+      'declined' => ('The hospital could not take this booking', SaloraColors.red),
+      'cancelled' => ('Cancelled', SaloraColors.red),
+      'expired' => ('Closed: not completed in time', SaloraColors.red),
+      'no_show' => ('Missed', SaloraColors.red),
       _ => (sentence(status), SaloraColors.blue),
     };
+
+enum StepIs { done, now, todo, stopped }
+
+typedef BookingStep = ({String label, StepIs state});
+
+extension StepWords on BookingStep {
+  String get said => switch (state) { StepIs.done => 'done', StepIs.now => 'now', StepIs.todo => 'still to come', StepIs.stopped => 'stopped' };
+}
+
+/// How far a booking has got (the website's visitSteps). One that will not go ahead says so instead of showing later steps.
+List<BookingStep> visitSteps(String status, {required bool paysOnline}) {
+  if (const {'declined', 'cancelled', 'expired', 'no_show'}.contains(status)) return [(label: 'Booked', state: StepIs.done), (label: status == 'no_show' ? 'Missed' : 'Not going ahead', state: StepIs.stopped)];
+  final labels = ['Booked', if (paysOnline) 'Paid', 'Confirmed', 'Your visit'];
+  final now = switch (status) { 'unpaid' => 1, 'new' || 'requested' => labels.length - 2, 'completed' => labels.length, _ => labels.length - 1 };
+  return [for (final (n, l) in labels.indexed) (label: l, state: n < now ? StepIs.done : n == now ? StepIs.now : StepIs.todo)];
+}
+
+String typeLabel(String t) => const {'diagnostic': 'Diagnostic centre', 'dental': 'Dental clinic', 'other': 'Health facility'}[t] ?? sentence(t);
+
+/// The words the website uses. It is always what the pharmacy last reported, never a promise.
+(String, Color) stock(String availability) => switch (availability) {
+      'in_stock' => ('Reported in stock', SaloraColors.green),
+      'low' => ('Reported low', SaloraColors.amber),
+      _ => ('Reported out of stock', SaloraColors.red),
+    };
+
+String howLongAgo(String iso, [DateTime? now]) {
+  final m = (now ?? DateTime.now()).toUtc().difference(DateTime.parse(iso).toUtc()).inMinutes;
+  if (m < 2) return 'just now';
+  if (m < 60) return '$m minutes ago';
+  final h = (m / 60).round();
+  return h < 48 ? '$h ${h == 1 ? 'hour' : 'hours'} ago' : '${(h / 24).round()} days ago';
+}
+
+String? turnaround(int? hours) {
+  if (hours == null || hours <= 0) return null;
+  final (n, unit) = hours < 24 ? (hours, 'hour') : ((hours / 24).round(), 'day');
+  return 'Results in about $n $unit${n == 1 ? '' : 's'}';
+}
+
+/// What a listing says about today, in Nigeria, or null when it says nothing.
+String? hoursToday(List<({String day, String hours})> week, [DateTime? now]) => week.where((d) => isToday(d.day, now)).firstOrNull?.hours;
+
+bool isToday(String day, [DateTime? now]) => day == _days[(now ?? DateTime.now()).toUtc().add(const Duration(hours: 1)).weekday - 1];
+
+/// "mon": "08:00-17:00" -> Monday, in the order of the week.
+List<({String day, String hours})> openingWeek(Object? raw) => [
+      if (raw is Map)
+        for (final d in _days)
+          for (final e in raw.entries)
+            if (e.value != null && '${e.key}'.length >= 3 && d.toLowerCase().startsWith('${e.key}'.toLowerCase())) (day: d, hours: '${e.value}'),
+    ];
 
 String paymentText(String? status) => switch (status) {
       'unpaid' => 'Not paid yet',

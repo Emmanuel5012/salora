@@ -34,7 +34,7 @@ class AccountScreen extends StatelessWidget {
           }),
           _Entry(Icons.lock_outline, SaloraColors.violet, 'Change password', () => open(const ChangePasswordScreen())),
           _Entry(Icons.privacy_tip_outlined, SaloraColors.green, 'Privacy notice', () => openOutside(Uri.parse('$siteUrl/privacy'))),
-          _Entry(Icons.person_off_outlined, SaloraColors.coral, 'Close my account', () => open(const CloseAccountScreen())),
+          _Entry(Icons.person_off_outlined, SaloraColors.red, 'Close my account', () => open(const CloseAccountScreen())),
           const SizedBox(height: 12),
           OutlinedButton(onPressed: session.signOut, child: const Text('Sign out')),
         ],
@@ -112,7 +112,7 @@ class _ChangePhoneState extends _FormState<ChangePhoneScreen> {
   @override
   String get button => 'Save';
   @override
-  List<Widget> fields() => [TextFormField(controller: _phone, keyboardType: TextInputType.phone, autofillHints: const [AutofillHints.telephoneNumber], validator: phoneProblem, decoration: const InputDecoration(labelText: 'Mobile number', border: OutlineInputBorder(), errorMaxLines: 2))];
+  List<Widget> fields() => [TextFormField(controller: _phone, keyboardType: TextInputType.phone, autofillHints: const [AutofillHints.telephoneNumber], validator: phoneProblem, decoration: const InputDecoration(labelText: 'Mobile number', errorMaxLines: 2))];
   @override
   Future<String> send(PatientSession session) async {
     await session.changePhone(nigerianMobile(_phone.text)!);

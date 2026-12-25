@@ -64,7 +64,7 @@ class _RegisterScreenState extends State<RegisterScreen> with Busy {
           textCapitalization: keyboard == null ? TextCapitalization.words : TextCapitalization.none,
           textInputAction: TextInputAction.next,
           autofillHints: hint == null ? null : [hint],
-          decoration: InputDecoration(labelText: label, helperText: helper, helperMaxLines: 2, errorMaxLines: 2, border: const OutlineInputBorder()),
+          decoration: InputDecoration(labelText: label, helperText: helper, helperMaxLines: 2, errorMaxLines: 2),
         ),
       );
 
@@ -82,7 +82,7 @@ class _RegisterScreenState extends State<RegisterScreen> with Busy {
                 _box(_last, 'Last name', nameProblem, hint: AutofillHints.familyName),
                 _box(_email, 'Email address', emailProblem, hint: AutofillHints.username, keyboard: TextInputType.emailAddress),
                 _box(_phone, 'Mobile number', phoneProblem, hint: AutofillHints.telephoneNumber, keyboard: TextInputType.phone, helper: 'The hospital may call you about a booking.'),
-                TextFormField(controller: _born, readOnly: true, onTap: _pickDate, validator: (_) => _date == null ? 'Enter your date of birth.' : null, decoration: const InputDecoration(labelText: 'Date of birth', suffixIcon: Icon(Icons.edit_calendar_outlined), border: OutlineInputBorder())),
+                TextFormField(controller: _born, readOnly: true, onTap: _pickDate, validator: (_) => _date == null ? 'Enter your date of birth.' : null, decoration: const InputDecoration(labelText: 'Date of birth', suffixIcon: Icon(Icons.edit_calendar_outlined))),
                 const SizedBox(height: 12),
                 SegmentedButton<String>(segments: const [ButtonSegment(value: 'female', label: Text('Female')), ButtonSegment(value: 'male', label: Text('Male'))], selected: {if (_sex != null) _sex!}, emptySelectionAllowed: true, onSelectionChanged: (s) => setState(() => _sex = s.firstOrNull)),
                 const SizedBox(height: 12),
