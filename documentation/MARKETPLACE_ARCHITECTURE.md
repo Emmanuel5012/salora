@@ -32,7 +32,7 @@ Facility (permission `marketplace.manage`, module `marketplace`): edit the profi
 
 ## Not built (decisions needed or vendors required)
 
-Reviews and ratings (need moderation rules), online payments and deposits, live slot availability, medicine availability, lab-test booking and teleconsultation (Phase 9), notifications to the facility or requester (needs an SMS/email provider), photos and logo upload, geographic distance search, multi-language content, SEO pages (belongs in the Next.js site).
+Reviews and ratings (need moderation rules), medicine availability, lab-test booking and teleconsultation (Phase 9), notifications to the facility or requester (needs an SMS/email provider), photos and logo upload, geographic distance search, multi-language content, SEO pages (belongs in the Next.js site).
 
 ## Phase 9: services built, and what was deliberately not
 
@@ -52,5 +52,14 @@ A Next.js site that renders the public API on the server. Pages: home, search (h
 
 - **It adds no new data access.** It calls only the public endpoints above. The seed command `salora:seed-demo` now publishes two DEMO listings (a verified hospital with services, a consenting doctor and two medicines whose availability is copied from the stock ledger, and an unverified clinic) so the site can be seen working.
 - **Rate limits and the visitor's address.** The API limits per client address. A website server that calls the API would otherwise be one address for every visitor. The site passes on the visitor's address (from the end of `X-Forwarded-For`, counting only its own trusted proxies: `TRUSTED_PROXY_HOPS`), and the API must list the website server in `TRUSTED_PROXIES`. If this is not configured, all visitors share one allowance (5 booking requests an hour in total) and the site will tell people to wait. Searches are not cached, so each visitor's searches count against their own allowance; listing pages are cached for two minutes.
-- **No tracking.** No cookies, no analytics, no third-party scripts or fonts.
+- **No tracking.** One cookie, only after a patient signs in; no analytics, no third-party scripts or fonts.
 - **Emergency wording** appears on every search and form page and in the footer (112), and the form says it is not for emergencies and not to include medical details.
+
+## Booking a set time (patient accounts)
+
+1. The hospital turns on online booking. Free times come from its own schedules; nothing is copied to the marketplace.
+2. A signed-in patient picks a time, which is held at once so nobody else can take it. If the service has an online price and the platform has set the hospital's payment account, the patient has 30 minutes to pay; otherwise the booking goes straight to the hospital.
+3. Reception or the listing manager confirms or declines. A declined, cancelled or expired booking gives the time back and marks anything paid as owed to the patient.
+4. Reception says which patient it is (suggested records, a patient number, or a new record). That creates the appointment.
+
+Requests without an account (`booking-requests`) still work as before. Hospitals hosted elsewhere do not offer set times. Endpoints: API_DOCUMENTATION.md, "Patient accounts, online booking and records".

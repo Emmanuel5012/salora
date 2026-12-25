@@ -53,6 +53,8 @@ Web App > **Settings > Environment variables > App settings**. Add (values in an
 | `TRUSTED_PROXIES` | `*` |
 | `LOG_CHANNEL` | `stderr` |
 | `MAIL_MAILER` | `log` (nothing is delivered until a provider is chosen) |
+| `MARKETPLACE_SITE_URL` | `https://<marketplace-site>.azurewebsites.net` once that site is hosted (where the payment page sends people back) |
+| `FINANCE_GATEWAY`, `PAYSTACK_SECRET_KEY` | only to try online payment: `paystack` and the Paystack **test** key. Leave out and patients pay at the hospital |
 
 Apply, then **Settings > Configuration > Health check**: path `/api/v1/health`. Also turn **Always on** ON.
 
@@ -70,7 +72,7 @@ The last command prompts for a password; do not script it. Afterwards run `chown
 
 ## 9. Phone app
 1. GitHub repo > Settings > Secrets and variables > Actions > **Variables** > New: `SALORA_API` = `https://<your-app-name>.azurewebsites.net/api/v1`.
-2. Re-run the latest `ci` workflow (or push a commit). Job `staff-app-android-build` attaches `staff-app-debug-apk`.
+2. Re-run the latest `ci` workflow (or push a commit). Job `phone-app-android-build` attaches `staff-app-debug-apk` and `patient-app-debug-apk`. For the patient app also set the variable `SALORA_SITE` to the address of the marketplace website (its privacy notice).
 3. On the phone: open the run in the browser, download the artifact (a zip; unzip it), open `app-debug.apk`, allow installs from that source. Debug build, for testing only; artifacts expire after 14 days.
 
 ## Demo organization

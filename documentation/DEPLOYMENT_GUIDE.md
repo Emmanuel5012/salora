@@ -43,7 +43,7 @@ Create customer organizations through the platform API (`POST /api/v1/platform/o
 
 ## 4. Scheduler and workers
 
-Run the scheduler every minute (`* * * * * php artisan schedule:run`). It runs `marketplace:maintain-requests` (daily 02:30: expiry and erasure of personal data) and `marketplace:refresh-availability` (hourly). Also schedule `audit:verify` (daily) and alert on a non-zero exit. No queued jobs exist yet; a worker is not required today.
+Run the scheduler every minute (`* * * * * php artisan schedule:run`). It runs `patient-bookings:expire` (every 5 minutes: gives back unpaid times), `patient-bookings:find-late-payments` (hourly), `marketplace:maintain-requests` (daily 02:30: expiry and erasure of personal data) and `marketplace:refresh-availability` (hourly). Also schedule `audit:verify` (daily) and alert on a non-zero exit. No queued jobs exist yet; a worker is not required today.
 
 ## 5. Web server
 

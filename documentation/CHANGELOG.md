@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Patient accounts, online booking and payment, patient app
+- **Patients** can register (18 or over), find a hospital, pick one of its real free times, pay online when the hospital asks for it, and see their appointments, prescriptions, bills and released lab results: on the marketplace website (`/account`) and in a new Flutter app (`frontend/apps/patient_app`).
+- **Records open only at the desk:** the patient shows a 10-minute code, reception checks their ID and types it in (staff app: patient > Patient app). A booking never opens a record.
+- **Hospital side:** online booking is off until a hospital turns it on. Admin portal: Bookings (confirm or decline a set time, then say which patient it is, which makes the appointment), Booking refunds, Online booking (switch, prices, linking doctors to their schedules). Receptionists see set-time bookings only. Staff app: "Release to patient" on a verified lab result (new permission `lab-results.release`: Doctor, Organization Owner).
+- **Platform side:** Marketplace listings page (review; the hospital's own payment account, which only the platform can set).
+- **Payment** goes through Paystack to the hospital's own subaccount. **Tested only against a pretend provider, never the real one.** Refunds are made by the hospital and recorded by hand.
+- **Shared Flutter code** moved to `frontend/packages/salora_core`; the staff app re-exports it.
+- **Behaviour change:** the `sanctum` guard accepts staff accounts only; patients have their own guard. The privacy notice is version `v2`.
+- An independent review before release found ten problems, all fixed with tests where one could be written: a moved booking could free a time someone else held; money arriving after a booking ended could go unnoticed (new hourly job `patient-bookings:find-late-payments`); cancelling a matched, paid booking did not list the money to be returned; bookings now follow their appointment when staff move or cancel it; staff can call off a confirmed booking before it has an appointment.
+- **Security:** `guzzlehttp/guzzle` 7.19.1 and `league/commonmark` 2.11.4 (advisories of 17 and 22 December, which also stopped CI at its `composer audit` step).
+- Migration `2026_02_27`. **Existing databases must re-run the seeder** for `lab-results.release`.
+- **Not done:** a live payment, password reset and phone verification for patients (need an email/SMS provider), notifications, accounts for children, app lock, iOS build.
+
 ### Light, colourful look
 - **Behaviour change:** the staff app, admin portal and marketplace site are light for everyone; they no longer follow the device's dark mode.
 - One shared palette (teal, blue, violet, coral, amber): coloured headers, sidebar, home-screen icons and marketplace tiles. Text meets 4.5:1 contrast; input borders are darker (3:1). Staff app colours live in `lib/core/theme.dart`, the websites' at the top of each `globals.css`.

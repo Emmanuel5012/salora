@@ -1,4 +1,4 @@
-# Continuous integration: backend (SQLite and MySQL), staff app (Flutter), admin portal and marketplace site (Next.js).
+# Continuous integration: backend (SQLite and MySQL), staff and patient apps (Flutter), admin portal and marketplace site (Next.js).
 # Written but NOT yet executed on GitHub (the repository's remote was only just connected). The first run may need small fixes:
 # check each job's log and correct the workflow, not the tests.
 name: ci
@@ -53,9 +53,13 @@ jobs:
       - run: composer install --no-interaction --prefer-dist --no-progress
       - run: php artisan test --parallel     # Laravel creates one test database per process (salora_test_test_N); the MySQL user is root
 
-  staff-app:
+  phone-app:
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [staff_app, patient_app]
     runs-on: ubuntu-latest
-    defaults: { run: { working-directory: frontend/apps/staff_app } }
+    defaults: { run: { working-directory: 'frontend/apps/${{ matrix.app }}' } }
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -64,10 +68,16 @@ jobs:
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
 
-  staff-app-android-build:
-    needs: staff-app
+  phone-app-android-build:
+    needs: phone-app
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { app: staff_app, artifact: staff-app-debug-apk }
+          - { app: patient_app, artifact: patient-app-debug-apk }
     runs-on: ubuntu-latest
-    defaults: { run: { working-directory: frontend/apps/staff_app } }
+    defaults: { run: { working-directory: 'frontend/apps/${{ matrix.app }}' } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -75,15 +85,16 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '3.22.3', channel: stable, cache: true }
       - run: flutter pub get
-      # Debug build (not signed for release). The API address comes from the repository variable SALORA_API (Settings > Variables > Actions);
-      # unset, the app falls back to the emulator address 10.0.2.2.
-      - run: flutter build apk --debug ${SALORA_API:+--dart-define=SALORA_API=$SALORA_API}
+      # Debug build (not signed for release). The addresses come from the repository variables SALORA_API and SALORA_SITE (Settings > Variables >
+      # Actions); unset, the apps fall back to the emulator address 10.0.2.2. Only the patient app uses SALORA_SITE.
+      - run: flutter build apk --debug ${SALORA_API:+--dart-define=SALORA_API=$SALORA_API} ${SALORA_SITE:+--dart-define=SALORA_SITE=$SALORA_SITE}
         env:
           SALORA_API: ${{ vars.SALORA_API }}
+          SALORA_SITE: ${{ vars.SALORA_SITE }}
       - uses: actions/upload-artifact@v4
         with:
-          name: staff-app-debug-apk
-          path: frontend/apps/staff_app/build/app/outputs/flutter-apk/app-debug.apk
+          name: ${{ matrix.artifact }}
+          path: frontend/apps/${{ matrix.app }}/build/app/outputs/flutter-apk/app-debug.apk
           retention-days: 14
 
   backend-image:

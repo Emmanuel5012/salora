@@ -381,3 +381,26 @@ Refusals: `package_limit` (403, a count is used up) and `not_in_package` (403 on
 | `GET /organization/invoices` | `subscriptions.view` | The organization's own package invoices. |
 | (package limits) | | New entitlement keys `max_facilities` and `max_users` (default packages: marketplace 1/5, Standard 1/25, Professional 5/200, Enterprise unlimited), enforced on `POST /facilities`, reactivating a facility and `POST /users` with `403 package_limit`. Closed facilities and non-active members do not count. A platform override per organization works as for the other keys. **Existing organizations on Standard with more than one facility cannot add another until upgraded or given an override.** |
 | `tenant:export --encrypt` / `tenant:import` | command line | The finished export is encrypted file by file (AES-256-GCM, PBKDF2-SHA256 key from a passphrase of 16+ characters read from the environment variable named by `--passphrase-env`, default `TENANT_EXPORT_PASSPHRASE`, or asked for). `tenant:import` detects an encrypted export, decrypts to a private temporary folder, imports and overwrites that folder. A wrong passphrase, a changed, truncated or swapped file is refused. The passphrase is not stored: losing it loses the export. |
+
+## Patient accounts, online booking and records
+
+Patients have their own accounts and their own token (`auth:patient`). A staff token is refused on `/patient/*` and a patient token is refused everywhere else. Client shapes: `marketplace-web/src/lib/patient-types.ts`.
+
+| Endpoint | Who | Notes |
+|---|---|---|
+| `POST /patient/register`, `/patient/login` | public | Register: `first_name, last_name, email, phone, date_of_birth, sex, password, consent, device_name`. 18 or over. Returns `{token, expires_at, account}`; the token lasts 14 days. Registration is limited to 10 per hour per address. |
+| `GET/PATCH /patient/me`, `POST /patient/logout`, `/password`, `/close-account` | patient | Only the phone number can be changed. A password change signs out other devices. Closing is refused while bookings are open. |
+| `GET /patient/facilities/{slug}/slots` | patient | Free times from the hospital's schedules (60 minutes to 60 days ahead). A doctor is named only if listed with consent and linked to the schedule. |
+| `POST /patient/facilities/{slug}/bookings` | patient | `{slot_id, service_id, note?, consent}`. Holds the time. At most 5 open bookings. |
+| `GET /patient/bookings/{ref}`, `POST .../cancel`, `.../pay`, `.../check-payment` | patient | `pay` returns `checkout_url`. The result always comes from the provider's server, never from the browser. |
+| `GET /patient/appointments`, `/prescriptions`, `/bills`, `/lab-results` | patient | `{data, meta: {hospitals, limit}}`. Only from connected hospitals (own bookings are always shown). |
+| `POST /patient/connect-code` | patient | One code at a time, 10 minutes, used once. |
+| `GET/POST/DELETE /patients/{id}/app-access` | `patients.view` / `patients.update` | `{code, identity_checked, details_confirmed?}`. 409 `details_differ` when the name or date of birth does not match. |
+| `GET /marketplace/booking-requests`, `POST .../{id}/decision` | `marketplace.manage`; `appointments.manage` for set times only | A set time needs no `confirmed_for`. `decline` also calls off a confirmed set time that has no appointment yet; after that, cancel the appointment and the booking follows. |
+| `GET /marketplace/booking-requests/{id}/patient-matches`, `POST .../{id}/patient` | `appointments.manage` with `patients.view` or `patients.register` | `{mrn}`, `{patient_id}` or `{register_new, confirm_not_duplicate}`. Makes the appointment. |
+| `GET /marketplace/booking-refunds`, `POST .../{paymentId}` | `refunds.approve` | Money to return, and recording that it was returned. An untouched deposit made from an online payment moves here when the visit is cancelled; if part was used on a bill, staff return the rest from the deposit. |
+| `PUT /marketplace-profiles/{id}/online-booking` | `marketplace.manage` | `{online_booking}`. |
+| `PUT /platform/marketplace/profiles/{id}/settlement-account` | `platform.marketplace.manage` | The hospital's own account at the payment provider. Audited. |
+| `POST/DELETE /lab-request-items/{id}/release` | `lab-results.release` | Lets the patient see one verified result, or takes it back (`reason`). A corrected result is hidden until it is released again. |
+
+Booking statuses: `unpaid` (30 minutes to pay) → `new` → `confirmed` or `declined`; also `cancelled`, `expired`. `outside_range` on a lab value is `true`, `false`, or `null` when there is no usual range. Payment: `unpaid`, `paid`, `refund_due`, `refunded`, `checking`.

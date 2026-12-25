@@ -24,6 +24,14 @@ This describes what the software does and what it does not. It is not a legal op
 
 The public API reads only marketplace tables through explicit allow-lists, so it cannot expose clinical or patient data. Listings are opt-in and reviewed by the platform; doctors are listed only with recorded consent and licence numbers are never published. Booking requests create no patient record; personal details are encrypted, expire after 14 days if unanswered, and are erased 90 days after closing (`marketplace:maintain-requests`). The booking form carries a consent statement (notice version `v1`) and warns against entering medical details or using it in an emergency. See MARKETPLACE_ARCHITECTURE.md.
 
+## 2b. Patient accounts
+
+- Patient accounts sit outside every hospital and use their own guard and token ability. Name, phone and date of birth are encrypted.
+- **A record opens only after a hospital's staff connect the account**, using a short-lived, single-use code from the patient's phone after checking ID. A different name or date of birth needs a second, recorded confirmation. Booking, paying and being registered as a patient do not open anything.
+- A lab result is visible only while its current verification has been released by a clinician. A correction hides it again.
+- Payment details are typed on the payment provider's page, never on Salora. A booking counts as paid only after the server has asked the provider, and the amount, currency and reference match. Only the platform can set the account that receives the money.
+- **Gaps:** email addresses and phone numbers of patients are not verified, there is no password reset and no two-step sign-in for patients (all need an email/SMS provider), and the phone app has no PIN of its own.
+
 ## 3. What the software does NOT do (known gaps)
 
 - **No SMS/OTP or CAPTCHA** on public booking requests (needs vendor accounts); anyone can type another person's number into the form. Mitigations are rate limits, caps and staff call-backs.

@@ -238,3 +238,11 @@ These are written as proposals in `DEPLOYMENT_ARCHITECTURE.md` section 14 and be
 - **ACCEPTED ADR-079 Certificates: a provider contract with a managed ACME on-demand mode for shared SaaS and a manual mode (monitoring only) for hospitals that manage their own.** Accepted by the owner on 2026-12-13 (an ACME edge with on-demand TLS, not a CDN product, not manual-only). No provider is claimed to work until a staging domain proves it.
 - **ACCEPTED ADR-080 Administration screens for hospital and platform administrators live in a new Next.js administration portal (`admin-web`), backed by new admin API endpoints; the mobile staff app shows only a read-only connection status.** Accepted by the owner on 2026-12-13. The portal is built in delivery phase 6; the admin API ships with each phase.
 - **ACCEPTED 2026-12-13: start with delivery phase 1 (foundations).** By starting phase 1 the owner has put ADR-074 (roles) and ADR-075 (host is a hint; two proofs before a domain routes) into effect for that phase; the remaining proposed decisions stay proposed until their phases.
+
+### Patient portal decisions (2026-12-25)
+
+- **ADR-081 Patients register themselves; the hospital confirms each booking** (owner's decision). One account works at every hospital, so accounts are global and use a separate guard from staff.
+- **ADR-082 An account sees a medical record only after a hospital's front desk connects it with a short-lived code.** Matching by name, phone or date of birth alone would let anyone who knows those details read someone's record.
+- **ADR-083 Lab results are shown after a clinician releases each one** (owner's decision). The release belongs to one verification, so a corrected result is hidden until it is released again.
+- **ADR-084 Online payments go to each hospital's own subaccount at the payment provider, set only by the platform.** Salora holds no patient money. The hospital refunds; Salora records it.
+- **ADR-085 Both phone apps share `frontend/packages/salora_core`** instead of copies of the API client, theme and token storage.
