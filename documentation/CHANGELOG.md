@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Security update: date library
+- **Security:** `nesbot/carbon` 3.17.0 (two advisories published on 26 December about slow parsing of very long dates, which also stopped CI at its `composer audit` step).
+
 ### Phone apps: clearer names and simpler downloads
 - The patient app is now called "Salora Patient" on the phone, next to "Salora Staff".
 - CI offers `salora-staff.apk` and `salora-patient.apk` directly. Before, both downloads were zips holding a file with the same name, `app-debug.apk`.
