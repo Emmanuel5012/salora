@@ -27,7 +27,7 @@ class PatientApp extends StatelessWidget {
   Widget build(BuildContext context) => MultiProvider(
         providers: [ChangeNotifierProvider<PatientSession>.value(value: session), Provider<PatientApi>(create: (_) => PatientApi(session.api))],
         child: MaterialApp(
-          title: 'Salora',
+          title: 'Salora Patient',
           debugShowCheckedModeBanner: false,
           theme: saloraTheme(),
           // British English writes dates day first, as in Nigeria (Flutter has no Nigerian English).

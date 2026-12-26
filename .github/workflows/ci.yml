@@ -74,8 +74,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { app: staff_app, artifact: staff-app-debug-apk }
-          - { app: patient_app, artifact: patient-app-debug-apk }
+          - { app: staff_app, file: salora-staff.apk }
+          - { app: patient_app, file: salora-patient.apk }
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: 'frontend/apps/${{ matrix.app }}' } }
     steps:
@@ -91,10 +91,13 @@ jobs:
         env:
           SALORA_API: ${{ vars.SALORA_API }}
           SALORA_SITE: ${{ vars.SALORA_SITE }}
-      - uses: actions/upload-artifact@v4
+      # Each app has its own file name, and is offered as the APK itself instead of a zip, so a phone can open the download directly.
+      - run: cp build/app/outputs/flutter-apk/app-debug.apk "$RUNNER_TEMP/${{ matrix.file }}"
+      - uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.artifact }}
-          path: frontend/apps/${{ matrix.app }}/build/app/outputs/flutter-apk/app-debug.apk
+          path: ${{ runner.temp }}/${{ matrix.file }}
+          archive: false
+          if-no-files-found: error
           retention-days: 14
 
   backend-image:
