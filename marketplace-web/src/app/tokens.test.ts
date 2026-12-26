@@ -62,6 +62,8 @@ describe('design tokens', () => {
       const text = read(sheet);
       const known = new Set([...`${css}${text}`.matchAll(/--([a-z0-9-]+):/g)].map((m) => m[1]));
       known.add('font-jakarta'); // set by next/font
+      // The portal's tables carry their column headings in --h1, --h2 and so on, for the cards on a phone: set by the Table component, not by a stylesheet.
+      if (sheet.includes('admin-web') && read('../admin-web/src/components/ui.tsx').includes('`--h${i + 1}`')) for (let n = 1; n <= 9; n++) known.add(`h${n}`);
       expect([...text.matchAll(/var\(--([a-z0-9-]+)/g)].map((m) => m[1]).filter((name) => !known.has(name)), sheet).toEqual([]);
     }
   });
