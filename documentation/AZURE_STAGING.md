@@ -72,8 +72,8 @@ The last command prompts for a password; do not script it. Afterwards run `chown
 
 ## 9. Phone app
 1. GitHub repo > Settings > Secrets and variables > Actions > **Variables** > New: `SALORA_API` = `https://<your-app-name>.azurewebsites.net/api/v1`.
-2. Re-run the latest `ci` workflow (or push a commit). Job `phone-app-android-build` attaches `staff-app-debug-apk` and `patient-app-debug-apk`. For the patient app also set the variable `SALORA_SITE` to the address of the marketplace website (its privacy notice).
-3. On the phone: open the run in the browser, download the artifact (a zip; unzip it), open `app-debug.apk`, allow installs from that source. Debug build, for testing only; artifacts expire after 14 days.
+2. Re-run the latest `ci` workflow (or push a commit). Job `phone-app-android-build` attaches `salora-staff.apk` and `salora-patient.apk`. For the patient app also set the variable `SALORA_SITE` to the address of the marketplace website (its privacy notice).
+3. On the phone: sign in to GitHub in the browser, open the run, download the APK under Artifacts, open it, allow installs from that source. If the phone refuses to install it over an earlier copy, uninstall that copy first (each run signs with a new test key); send any vitals saved offline before that. Debug build, for testing only; artifacts expire after 14 days.
 
 ## Demo organization
 In the SSH console: `php artisan salora:seed-demo --allow-production` (once; it prints one generated password, shown once). The demo is suspended automatically 72 hours later by the hourly scheduler (it runs inside the container); data is kept. A platform operator extends it from the admin portal (Organizations > Extend 72 hours), or reactivates or suspends any organization there.

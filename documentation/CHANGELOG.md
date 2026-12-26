@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Phone apps: clearer names and simpler downloads
+- The patient app is now called "Salora Patient" on the phone, next to "Salora Staff".
+- CI offers `salora-staff.apk` and `salora-patient.apk` directly. Before, both downloads were zips holding a file with the same name, `app-debug.apk`.
+
 ### Websites: development error about eval()
 - The admin portal and the marketplace no longer show "eval() is not supported in this environment" when run with `next dev`. The security rule allows `unsafe-eval` there only, because React's development tools need it. Built sites send the same rule as before; a test in each site checks it.
 

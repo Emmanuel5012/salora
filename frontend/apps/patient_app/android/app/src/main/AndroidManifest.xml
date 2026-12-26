@@ -3,7 +3,7 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Nothing this app stores (the sign-in token) goes into cloud backups or phone-to-phone transfers. -->
     <application
-        android:label="Salora"
+        android:label="Salora Patient"
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
