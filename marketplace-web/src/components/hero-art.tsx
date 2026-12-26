@@ -1,4 +1,5 @@
-import { iconPath, type IconName } from './icon';
+import { Icon, type IconName } from './icon';
+import { Photo } from './photo';
 
 // Nigeria's border as [longitude, latitude], from Natural Earth's 1:110m map (public domain).
 const BORDER: [number, number][] = [
@@ -29,49 +30,50 @@ const DOTS = (() => {
   return d;
 })();
 
-const CITIES: [name: string, lon: number, lat: number, labelOnLeft?: boolean][] = [['Kano', 8.52, 12.0], ['Abuja', 7.49, 9.06], ['Lagos', 3.38, 6.52], ['Port Harcourt', 7.01, 4.82], ['Maiduguri', 13.15, 11.85, true]];
-const TILES: { icon: IconName; x: number; y: number; ink: string }[] = [
-  { icon: 'hospital', x: 84, y: 74, ink: '#4a48cc' },
-  { icon: 'doctor', x: 296, y: 116, ink: '#1d6772' },
-  { icon: 'flask', x: 300, y: 236, ink: '#8a4a08' },
-  { icon: 'pill', x: 92, y: 206, ink: '#6a45c9' },
-];
+const KINDS: IconName[] = ['hospital', 'doctor', 'flask', 'pill'];
 
-/** The home page's own drawing: a map of Nigeria with its large cities and the kinds of care to look for. Decorative, so hidden from screen readers. */
+/** The top of the home page: a consultation, in front of a map of Nigeria, and the kinds of care to look for. Decorative. */
 export function HeroArt() {
   return (
-    <svg className="hero-art" viewBox="20 0 480 390" fill="none" aria-hidden="true" focusable="false">
+    <div className="hero-art" aria-hidden="true">
+      <NigeriaMap />
+      <div className="frame">
+        <Photo name="consultation" sizes="(min-width: 80rem) 34rem, 44vw" hero />
+      </div>
+      <ul>
+        {KINDS.map((name) => (
+          <li key={name}>
+            <Icon name={name} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function NigeriaMap() {
+  return (
+    <svg className="map" viewBox="20 0 480 390" fill="none" focusable="false">
       <path d={DOTS} stroke="#fff" strokeOpacity=".34" strokeWidth="7" strokeLinecap="round" />
-      <path d="M49 296C90 214 146 190 205 199S242 122 244 87M205 199c26 52 6 110-18 161M205 199c80-10 150-50 215-106" stroke="#fff" strokeOpacity=".55" strokeWidth="2" strokeDasharray="2 7" strokeLinecap="round" />
-      {CITIES.map(([name, lon, lat, left]) => {
-        const [x, y] = at(lon, lat);
-        return (
-          <g key={name}>
-            <circle cx={x} cy={y} r="13" fill="#fff" fillOpacity=".25" />
-            <circle cx={x} cy={y} r="6.500" fill="#f8b26a" stroke="#fff" strokeWidth="2.500" />
-            <text x={left ? x - 18 : x + 18} y={y + 5} textAnchor={left ? 'end' : 'start'} fill="#fff" fontSize="15" fontWeight="700">
-              {name}
-            </text>
-          </g>
-        );
-      })}
-      {TILES.map((t) => (
-        <g key={t.icon}>
-          <rect x={t.x} y={t.y + 5} width="58" height="58" rx="18" fill="#171527" fillOpacity=".18" />
-          <rect x={t.x} y={t.y} width="58" height="58" rx="18" fill="#fff" />
-          <svg x={t.x + 14} y={t.y + 14} width="30" height="30" viewBox="0 0 24 24" stroke={t.ink} strokeWidth="1.800" strokeLinecap="round" strokeLinejoin="round">
-            <path d={iconPath(t.icon)} />
-          </svg>
-        </g>
-      ))}
     </svg>
   );
 }
 
-/** Beside "How booking works": a day, a time and an answer. It shows no real place, price or person. */
+/** Beside "How booking works": two people at a phone, and what they might see on it. It shows no real place or price. */
 export function BookingArt() {
   return (
-    <svg className="booking-art" viewBox="0 0 420 330" fill="none" aria-hidden="true" focusable="false">
+    <div className="booking-art" aria-hidden="true">
+      <div className="frame">
+        <Photo name="phone" sizes="(min-width: 56rem) 30rem, 1px" />
+      </div>
+      <BookingCard />
+    </div>
+  );
+}
+
+function BookingCard() {
+  return (
+    <svg viewBox="0 0 420 330" fill="none" focusable="false">
       <rect x="38" y="30" width="300" height="252" rx="26" fill="#2d2c72" fillOpacity=".08" />
       <rect x="30" y="20" width="300" height="252" rx="26" fill="#fff" />
       <rect x="54" y="46" width="112" height="13" rx="6.500" fill="#2d2c72" />

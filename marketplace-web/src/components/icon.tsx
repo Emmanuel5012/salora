@@ -31,14 +31,13 @@ const PATHS = {
   right: 'M5 12h14M13 6l6 6-6 6',
   sliders: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4M9 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4',
   check: 'm5 12.500 4.500 4.500L19 7.500',
+  play: 'M8 5v14l11-7Z',
+  pause: 'M9 5v14M15 5v14',
   info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 11v5M12 8h.010',
   alert: 'M12 4 2.500 20h19ZM12 10v4.500M12 17.200h.010',
 } as const;
 
 export type IconName = keyof typeof PATHS;
-
-/** For drawings that place an icon inside a larger picture. */
-export const iconPath = (name: IconName): string => PATHS[name];
 
 export function Icon({ name, className }: { name: IconName; className?: string }) {
   return (

@@ -76,7 +76,25 @@ Weights: 400 for text, 600 for labels and navigation, 700 for buttons and small 
 - **Space:** 4, 8, 12, 16, 24, 32, 48, 64 (`s-1` to `s-16`).
 - **Corners:** 10 for fields (`r-s`), 16 for cards (`r-m`), 24 for large panels (`r-l`), fully round for buttons and chips (`r-full`).
 - **Depth:** `shadow-1` for a resting card, `shadow-2` when it is hovered, `shadow-3` for menus, drawers and dialogs.
-- **Movement:** 160 ms, and none for people who ask their device for less movement.
+
+## Movement
+
+| Token | Time | Use |
+|---|---|---|
+| `quick` | 160 ms | Hover, press, focus, small menus |
+| `steady` | 280 ms | Drawers, sheets, a page arriving |
+| `calm` | 560 ms | The top of the home page, once, when it opens |
+
+On the marketplace: pages fade when the address changes, and a photo on a home page tile grows into the heading of the page it opens; sections of the home page and the first four search results settle in; menus, the filter sheet and the short message slide in and out.
+
+Rules:
+
+1. Movement shows where something came from or that a press was noticed. Nothing moves only to be noticed.
+2. **A patient's records never move:** test results, medicines, bills, allergies, names, visit times, and messages about a mistake. The page they are on may fade in once (280 ms); after that they stay where they are. A form's answer on the same page does not fade.
+3. Nothing waits for a script or an animation to become visible.
+4. For people who ask their device for less movement, nothing moves and nothing is missing. All movement is inside `@media (prefers-reduced-motion: no-preference)`; a test checks it.
+5. No counting-up numbers unless the number is real and useful. The public site has none.
+6. CSS and the browser's own page transitions only. No animation library.
 
 ## Screen widths
 
@@ -117,6 +135,9 @@ Only in the marketplace:
 | Date tile | `DateTile` | Day and month beside a visit. Decorative: the full date is always written in words too |
 | Booking summary | `.summary` in `time-form.tsx` | What has been chosen so far, with the button. All its lines are there from the start, so the button does not move under a finger |
 | Sign-in page | `AuthFrame` | The form, and beside it what an account is for |
+| Photo | `Photo` | One of the site's own pictures, by name, in the size the screen needs. Decorative: the words beside it say what it stands for. In a page heading, pass `photo` to `PageHead` |
+| Film | `Clip` | A short silent film over its still picture, with a pause button |
+| Page change | `PageMotion` | Around every page, once, in the layout |
 
 A drop-down list in a form that can come back with mistakes needs `key={the value sent back}`, or it silently returns to its first choice.
 
@@ -128,4 +149,9 @@ Use one of these before making a new one. A new component goes in this table.
 - **Hospital staff** (staff app): compact, the patient's identity and allergies first, lists and tables, very little decoration. On a computer the staff app is the hospital workspace.
 - **Administrators** (portal): tables, filters and clear states.
 
-Pictures: drawings made for Salora. Stock photos are never shown as if they were a real doctor, patient or hospital.
+## Pictures
+
+- Photos and drawings show a kind of care. They are never shown as if they were a real doctor, patient or hospital on Salora, so none is used on a listing, a profile or a record. A place without its own picture has its first letters.
+- One look: daylight, plain backgrounds, people at work or talking, mostly Nigerian or African, 3:2, corners from the `r-` tokens. Where words sit on the same panel, the photo fades into the panel's colour and the words stay off it.
+- On a phone, page headings and the top of the home page have no photo: the search comes first and nothing extra is downloaded.
+- Sources, licences and how to add one: [DESIGN_ASSETS_AND_ATTRIBUTION.md](DESIGN_ASSETS_AND_ATTRIBUTION.md).

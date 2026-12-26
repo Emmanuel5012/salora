@@ -1,5 +1,5 @@
 /* The Salora website. Colours, sizes and shadows come from tokens.css. In this order: base, header and footer, controls, shared pieces, then page
-   by page. */
+   by page, and movement last. */
 
 @import './tokens.css';
 
@@ -68,10 +68,6 @@ main { padding-block: 1.75rem 4rem; min-height: 60vh; }
   @supports selector(:popover-open) {
     .menu[popover] { position: fixed; inset: 0 0 0 auto; width: min(22rem, 88vw); height: 100dvh; max-height: none; margin: 0; padding: 1rem 1rem 2rem; border: 0; background: var(--surface); box-shadow: var(--shadow-3); overflow-y: auto; overscroll-behavior: contain; }
     .menu[popover]::backdrop { background: var(--veil); }
-    @media (prefers-reduced-motion: no-preference) {
-      .menu[popover]:popover-open { animation: slide-left 220ms ease-out; }
-      .menu[popover]:popover-open::backdrop { animation: fade 220ms ease-out; }
-    }
   }
   .menu .group-list[popover] { display: block; position: static; width: auto; height: auto; border: 0; margin: 0; padding: 0; background: none; color: inherit; overflow: visible; }
 }
@@ -95,16 +91,10 @@ main { padding-block: 1.75rem 4rem; min-height: 60vh; }
     .menu .group-list[popover] { position-anchor: --more; position-area: block-end span-inline-start; inset: auto; margin-block-start: 0.5rem; }
   }
   .menu .group-list:popover-open { display: grid; grid-template-columns: 1fr 1fr; gap: 0.15rem; }
-  @media (prefers-reduced-motion: no-preference) { .menu .group-list:popover-open { animation: rise 160ms ease-out; } }
   .menu > li > .account-link { margin: 0 0 0 0.35rem; padding-inline: 1.1rem; font-size: 0.95rem; }
   .menu > li > .account-link > .icon { display: block; }
   .menu > li > .account-link[aria-current] { background: var(--brand-strong); box-shadow: none; border-radius: var(--r-full); }
 }
-
-@keyframes slide-left { from { translate: 100% 0; } }
-@keyframes slide-up { from { translate: 0 100%; } }
-@keyframes rise { from { opacity: 0; translate: 0 -0.4rem; } }
-@keyframes fade { from { opacity: 0; } }
 
 /* ------------------------------------------------------------------ footer */
 
@@ -193,6 +183,14 @@ legend { font-weight: 650; color: var(--ink); padding: 0; margin-bottom: 0.4rem;
 
 /* ------------------------------------------------------------------ shared pieces */
 
+/* The site's own pictures. The frame gives the shape and the corners, and its tint shows while a picture loads or if it cannot. */
+.photo { display: block; width: 100%; height: 100%; }
+.photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.frame { display: block; overflow: clip; border-radius: var(--r-l); background: var(--brand-line); }
+.clip { position: relative; overflow: clip; aspect-ratio: 16 / 9; border-radius: var(--r-l); background: var(--brand-line); }
+.clip video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.clip .icon-button { position: absolute; right: 0.9rem; bottom: 0.9rem; border-color: transparent; color: var(--ink); box-shadow: var(--shadow-2); }
+
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-l); padding: clamp(1.1rem, 3vw, 1.6rem); box-shadow: var(--shadow-1); }
 .panel > h2:first-child, .panel > h3:first-child { margin-top: 0; }
 .panel h2 { font-size: 1.2rem; }
@@ -263,6 +261,17 @@ a.chip[aria-current]:hover { background: var(--brand-strong); color: #fff; }
 @media (min-width: 40rem) { .page-head .words { padding-right: 4.5rem; } }
 .page-art { position: absolute; top: clamp(1.1rem, 2.5vw, 1.75rem); right: clamp(1.1rem, 2.5vw, 2.25rem); display: grid; place-items: center; width: 3.5rem; height: 3.5rem; border-radius: var(--r-m); background: var(--surface); color: var(--brand); }
 .page-art .icon { width: 1.75rem; height: 1.75rem; }
+/* With a picture: it fills the right of the panel and melts into it on the side of the words. Phones keep the plain panel. */
+.pictured > .photo { display: none; }
+@media (min-width: 48rem) {
+  .pictured { display: flow-root; min-height: 13rem; }
+  .pictured > .photo { display: block; position: absolute; inset: 0 0 0 auto; width: 52%; overflow: clip; border-radius: 0 2rem 2rem 0; mask-image: linear-gradient(to right, transparent, rgb(0 0 0 / 35%) 18%, #000 46%); }
+  .pictured .words { position: relative; width: 52%; padding-right: 0; }
+  .pictured .searchbar { position: relative; margin-top: 2rem; }
+  .pictured .page-art { display: none; }
+  .pictured:not(:has(.searchbar)) { display: grid; align-items: center; }
+}
+@media (min-width: 64rem) { .pictured { min-height: 15rem; } .pictured .searchbar { margin-top: 3.25rem; } .pictured > .photo { width: 48%; } }
 .prose h2 { margin-top: 2rem; }
 .prose ul { padding-left: 1.2rem; }
 .prose li { margin-bottom: 0.35rem; }
@@ -330,12 +339,25 @@ html[data-busy] .results { opacity: 0.45; transition: opacity 200ms ease-out 150
 /* ------------------------------------------------------------------ home */
 
 main:has(> .home) { padding-top: 0.25rem; }
-.hero { display: flow-root; width: min(100% - 1.25rem, 86rem); margin-inline: auto; border-radius: 2rem; background: var(--brand) var(--band); color: #fff; padding-top: clamp(2rem, 4.5vw, 3.5rem); }
+.hero { display: flow-root; overflow-x: clip; width: min(100% - 1.25rem, 86rem); margin-inline: auto; border-radius: 2rem; background: var(--brand) var(--band); color: #fff; padding-top: clamp(2rem, 4.5vw, 3.5rem); }
 .hero h1 { color: #fff; font-size: clamp(2rem, 1.2rem + 3.2vw, 3.5rem); line-height: 1.08; letter-spacing: -0.035em; margin-bottom: 0.9rem; }
 .hero .lead { color: #efeefe; font-size: clamp(1.05rem, 1rem + 0.35vw, 1.25rem); max-width: 33rem; margin-bottom: 1.75rem; }
 .hero-top { display: grid; align-items: center; }
 .hero-art { display: none; }
-@media (min-width: 48rem) { .hero-top { grid-template-columns: 1.15fr 1fr; gap: 1.5rem; } .hero-art { display: block; width: 100%; height: auto; margin-bottom: 1.5rem; } }
+@media (min-width: 48rem) {
+  .hero-top { grid-template-columns: 1.1fr 1fr; gap: 2rem; }
+  .hero-art { display: block; position: relative; margin-bottom: 1.75rem; padding: 2.5rem 0 0 1.5rem; }
+  .hero-art .map { position: absolute; top: -2.25rem; right: -3rem; width: 100%; height: auto; }
+  .hero-art .frame { position: relative; aspect-ratio: 3 / 2; border: 5px solid rgb(255 255 255 / 28%); border-radius: 2rem; background: rgb(255 255 255 / 22%); box-shadow: var(--shadow-3); }
+  .hero-art .photo { overflow: clip; border-radius: 1.7rem; }
+  .hero-art ul { position: absolute; left: 0; bottom: -1.25rem; display: grid; grid-auto-flow: column; gap: 0.6rem; list-style: none; margin: 0; padding: 0.6rem; border-radius: var(--r-l); background: rgb(255 255 255 / 78%); backdrop-filter: blur(10px); box-shadow: var(--shadow-2); }
+  .hero-art li { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: var(--r-m); background: var(--surface); color: var(--brand-strong); }
+  .hero-art li:nth-child(2) { color: var(--info-text); }
+  .hero-art li:nth-child(3) { color: var(--warn-text); }
+  .hero-art li:nth-child(4) { color: var(--accent-text); }
+  .hero-art li .icon { width: 1.4rem; height: 1.4rem; }
+}
+@media (min-width: 64rem) { .hero-art ul { bottom: 1.5rem; grid-auto-flow: row; } }
 /* The search card hangs over the edge of the panel, so it reads as the next thing to do. */
 .hero .searchbar { margin-bottom: -2.5rem; }
 .hero + .wrap { padding-top: 4rem; }
@@ -349,12 +371,13 @@ main:has(> .home) { padding-top: 0.25rem; }
 .tile.violet { --tint: #ece4fb; --ink: var(--accent-text); }
 .tile.amber { --tint: var(--warn-soft); --ink: var(--warn-text); }
 .tile:hover { box-shadow: var(--shadow-2); }
-.tile > .icon { width: 3.25rem; height: 3.25rem; padding: 0.75rem; margin-bottom: 1rem; border-radius: var(--r-m); background: var(--surface); color: var(--ink); }
+.tile .frame { aspect-ratio: 3 / 2; margin: -0.5rem -0.5rem 0; border-radius: 1.1rem; background: var(--surface); }
+.tile > .icon { position: relative; width: 3rem; height: 3rem; padding: 0.7rem; margin: -1.5rem 0 0.6rem; border-radius: var(--r-m); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-1); }
 .tile strong { color: var(--ink); font-size: 1.05rem; font-weight: 750; line-height: 1.25; }
 .tile .what { display: none; font-size: 0.93rem; line-height: 1.5; margin-top: 0.3rem; }
 .tile .go { position: absolute; top: 1rem; right: 1rem; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: var(--r-full); background: var(--surface); color: var(--ink); transition: background-color var(--quick), color var(--quick); }
 .tile:hover .go { background: var(--ink); color: #fff; }
-@media (min-width: 40rem) { .tiles { gap: 1rem; margin-bottom: 1rem; } .tile { padding: 1.35rem; } .tile > .icon { margin-bottom: 1.6rem; } .tile strong { font-size: 1.2rem; } .tile .what { display: block; } }
+@media (min-width: 40rem) { .tiles { gap: 1rem; margin-bottom: 1rem; } .tile { padding: 1.35rem; } .tile .frame { margin: -0.75rem -0.75rem 0; } .tile > .icon { margin-bottom: 0.8rem; } .tile strong { font-size: 1.2rem; } .tile .what { display: block; } }
 @media (min-width: 64rem) { .tiles { grid-template-columns: repeat(4, 1fr); } }
 
 .rows { display: grid; list-style: none; margin: 0; padding: 0.5rem; }
@@ -375,11 +398,16 @@ main:has(> .home) { padding-top: 0.25rem; }
 .service-card span.go { display: inline-flex; align-items: center; gap: 0.3rem; font-weight: 700; font-size: 0.93rem; color: var(--brand-strong); }
 @media (min-width: 40rem) { .services { grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: 1rem; } }
 
+.at-home { display: grid; gap: 1.5rem; align-items: center; margin-top: 3rem; }
+.at-home h2 { margin-top: 0; }
+.at-home .clip { border-radius: 2rem; }
+@media (min-width: 56rem) { .at-home { grid-template-columns: 1.25fr 1fr; gap: 3rem; } }
+
 .how { display: grid; gap: 1.5rem; align-items: center; margin-top: 3rem; padding: clamp(1.4rem, 4vw, 3rem); border-radius: 2rem; background: var(--brand-soft); }
 .how h2 { margin-top: 0; }
 .how .actions { margin-top: 1.75rem; }
 .booking-art { display: none; }
-@media (min-width: 56rem) { .how { grid-template-columns: 1.15fr 1fr; gap: 3rem; } .booking-art { display: block; width: 100%; height: auto; } }
+@media (min-width: 56rem) { .how { grid-template-columns: 1.15fr 1fr; gap: 3rem; } .booking-art { display: block; position: relative; padding-bottom: 5rem; } .booking-art .frame { aspect-ratio: 5 / 4; margin-left: 12%; border-radius: 2rem; } .booking-art svg { position: absolute; left: -4%; bottom: 0; width: 66%; height: auto; filter: drop-shadow(0 12px 24px rgb(45 44 114 / 16%)); } }
 .steps { list-style: none; margin: 1.25rem 0 0; padding: 0; counter-reset: step; }
 .steps li { counter-increment: step; position: relative; display: grid; grid-template-columns: auto 1fr; gap: 0 1rem; padding-bottom: 1.4rem; }
 .steps li:last-child { padding-bottom: 0; }
@@ -432,7 +460,6 @@ details.states summary, details.quiet summary { cursor: pointer; font-weight: 70
     .filters[popover] { position: fixed; inset: auto 0 0; width: 100%; max-width: none; max-height: 88dvh; margin: 0; padding: 1.25rem 1rem 1rem; border: 0; border-radius: var(--r-l) var(--r-l) 0 0; background: var(--surface); color: inherit; box-shadow: var(--shadow-3); overflow-y: auto; overscroll-behavior: contain; }
     .filters[popover]::backdrop { background: var(--veil); }
     .filters[popover] > .actions { position: sticky; bottom: -1rem; margin: 0 -1rem -1rem; padding: 0.8rem 1rem 1rem; background: var(--surface); border-top: 1px solid var(--line); }
-    @media (prefers-reduced-motion: no-preference) { .filters[popover]:popover-open { animation: slide-up 220ms ease-out; } }
   }
 }
 
@@ -592,6 +619,8 @@ details.states summary, details.quiet summary { cursor: pointer; font-weight: 70
 .auth { display: grid; gap: 2rem; align-items: start; max-width: 66rem; }
 .auth > * { min-width: 0; }
 .auth > section { padding: clamp(1.4rem, 4vw, 2.5rem); border-radius: 2rem; background: var(--brand) var(--band); color: #f1f0ff; }
+.auth > section > .photo { display: none; }
+@media (min-width: 56rem) { .auth > section > .photo { display: block; overflow: clip; aspect-ratio: 16 / 9; height: auto; margin-bottom: 1.75rem; border-radius: 1.25rem; background: rgb(255 255 255 / 18%); } }
 .auth > section :is(h2, h3) { color: #fff; margin-top: 0; }
 .auth > section h3 { font-size: 1.05rem; margin-bottom: 0.15rem; }
 .auth > section ul { list-style: none; margin: 1.25rem 0 0; padding: 0; display: grid; gap: 1.25rem; }
@@ -607,7 +636,6 @@ details.states summary, details.quiet summary { cursor: pointer; font-weight: 70
 .next-visit h2 { margin: 0.4rem 0 0.25rem; }
 .next-visit :focus-visible { outline-color: #fff; }
 
-@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: 1ms !important; } }
 @media (forced-colors: active) { .menu a[aria-current], .chip[aria-current], .tabs a[aria-current] { outline: 2px solid; } }
 @media print { .site-header, .site-footer, .actions, .mobile-bar, .section-nav { display: none; } body { background: #fff; color: #000; } }
 
@@ -621,3 +649,109 @@ h1:has(+ .panel), h1:has(+ .empty), h1:has(+ .next-visit), h1:has(+ .cols), h1:h
 /* Short pages: the footer still sits at the bottom of the window. */
 body { display: flex; flex-direction: column; min-height: 100dvh; }
 body > main { flex: 1 0 auto; width: 100%; }
+
+/* ------------------------------------------------------------------ movement */
+
+/* Three speeds, from tokens.css: --quick for an answer to a touch, --steady for something that opens, --calm for something that arrives. Only
+   opacity and position move, so nothing shifts the page. All of it is for people who have not asked for less movement; everything ends in the
+   state it would have had without it. Records, results, prices and messages about a mistake never move (documentation/DESIGN_SYSTEM.md). */
+
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: 1ms !important; } ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+
+  /* -- one page to the next. The header stays where it is. */
+  @view-transition { navigation: auto; }
+  .site-header { view-transition-name: site-header; }
+  ::view-transition { pointer-events: none; }
+  ::view-transition-group(site-header) { animation: none; z-index: 100; }
+  ::view-transition-old(site-header) { display: none; }
+  ::view-transition-new(site-header) { animation: none; }
+  ::view-transition-old(root) { animation: leave 120ms ease-in both; }
+  ::view-transition-new(root) { animation: arrive var(--steady) both; }
+  ::view-transition-group(.page) { animation: none; }
+  ::view-transition-old(.page) { inline-size: auto; animation: leave 120ms ease-in both; }
+  ::view-transition-new(.page) { inline-size: auto; animation: arrive var(--steady) both; }
+  ::view-transition-group(.travel) { animation-duration: 420ms; animation-timing-function: cubic-bezier(0.2, 0, 0, 1); z-index: 1; }
+
+  /* -- answers to a touch */
+  .btn, .icon-button, .chip { transition: background-color var(--quick), border-color var(--quick), color var(--quick), box-shadow var(--quick), scale var(--quick); }
+  .btn:active, .icon-button:active, a.chip:active { scale: 0.97; }
+  .btn[disabled]:active, .btn[aria-disabled='true']:active { scale: none; }
+  .link-button .icon, .service-card .go .icon { transition: translate var(--quick); }
+  .link-button:hover .icon, .service-card:hover .go .icon { translate: 0.2rem 0; }
+  .menu a, .tabs a, .radios label, .times label, .rows a { transition: background-color var(--quick), border-color var(--quick), color var(--quick); }
+  .tile { transition: box-shadow var(--steady), translate var(--steady); }
+  .tile:hover { translate: 0 -0.25rem; }
+  .card, .service-card { transition: box-shadow var(--steady), border-color var(--steady), translate var(--steady); }
+  .card.result:has(.card-link:hover), .service-card:hover { translate: 0 -0.125rem; }
+  .tile .photo img { transition: scale var(--calm); }
+  .tile:hover .photo img { scale: 1.05; }
+  .searchbar { transition: box-shadow var(--steady); }
+  .searchbar:focus-within { box-shadow: 0 0 0 4px rgb(203 200 246 / 70%), var(--shadow-3); }
+  .save[aria-pressed='true'] .icon { animation: pop var(--steady); }
+  .steps-line .now .dot, .success > .icon { animation: pop var(--steady) backwards; }
+
+  /* -- things that open and close. Browsers that cannot hold an element while it leaves close it at once. */
+  .suggestions, .toast:not(:empty) { animation: open var(--steady); }
+  @media (max-width: 79.99rem) {
+    .menu[popover] { translate: 100% 0; transition: translate var(--steady), overlay var(--steady), display var(--steady); transition-behavior: allow-discrete; }
+    .menu[popover]:popover-open { translate: 0 0; }
+    @starting-style { .menu[popover]:popover-open { translate: 100% 0; } }
+  }
+  @media (min-width: 80rem) {
+    .menu .group-list[popover] { opacity: 0; translate: 0 -0.5rem; transition: opacity var(--quick), translate var(--quick), overlay var(--quick), display var(--quick); transition-behavior: allow-discrete; }
+    .menu .group-list[popover]:popover-open { opacity: 1; translate: 0 0; }
+    @starting-style { .menu .group-list[popover]:popover-open { opacity: 0; translate: 0 -0.5rem; } }
+  }
+  @media (max-width: 63.99rem) {
+    .filters[popover] { translate: 0 100%; transition: translate var(--steady), overlay var(--steady), display var(--steady); transition-behavior: allow-discrete; }
+    .filters[popover]:popover-open { translate: 0 0; }
+    @starting-style { .filters[popover]:popover-open { translate: 0 100%; } }
+  }
+  .menu[popover]::backdrop, .filters[popover]::backdrop { opacity: 0; transition: opacity var(--steady), overlay var(--steady), display var(--steady); transition-behavior: allow-discrete; }
+  .menu[popover]:popover-open::backdrop, .filters[popover]:popover-open::backdrop { opacity: 1; }
+  @starting-style { .menu[popover]:popover-open::backdrop, .filters[popover]:popover-open::backdrop { opacity: 0; } }
+
+  /* -- the top of the home page, once, as it opens. The words start readable, so nobody waits for them. */
+  .hero :is(h1, .lead), .hero .searchbar { animation: settle var(--calm) backwards; }
+  .hero .lead { animation-delay: 70ms; }
+  .hero .searchbar { animation-delay: 140ms; }
+  .hero-art .frame { animation: settle var(--calm) 60ms backwards; }
+  .hero-art li { animation: pop var(--steady) backwards; }
+  .hero-art li:nth-child(1) { animation-delay: 380ms; }
+  .hero-art li:nth-child(2) { animation-delay: 450ms; }
+  .hero-art li:nth-child(3) { animation-delay: 520ms; }
+  .hero-art li:nth-child(4) { animation-delay: 590ms; }
+
+  /* -- the first results of a search follow each other in */
+  .results > .cards > li { animation: settle var(--steady) backwards; }
+  .results > .cards > li:nth-child(2) { animation-delay: 40ms; }
+  .results > .cards > li:nth-child(3) { animation-delay: 80ms; }
+  .results > .cards > li:nth-child(4) { animation-delay: 120ms; }
+  .results > .cards > li:nth-child(n + 5) { animation: none; }
+
+  /* -- on the way down the home page. Tied to the scrolling itself, so a browser without it simply shows everything. */
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    .home :is(.tiles > li, .rows, .section-head, .at-home > *, .how, .trust, .statelist) { animation: rise-in linear both; animation-timeline: view(); animation-range: entry 0px entry calc(4rem + var(--after, 0rem)); }
+    .home .tiles > li:nth-child(even) { --after: 3rem; }
+    .home .at-home > :last-child { --after: 4rem; }
+    @media (min-width: 64rem) { .home .tiles > li:nth-child(2) { --after: 2rem; } .home .tiles > li:nth-child(3) { --after: 4rem; } .home .tiles > li:nth-child(4) { --after: 6rem; } }
+    .hero-art { view-timeline: --hero; }
+    .hero-art .photo img { animation: drift linear both; animation-timeline: --hero; animation-range: exit 0% exit 100%; }
+    .hero-art .map { animation: sink linear both; animation-timeline: --hero; animation-range: exit 0% exit 100%; }
+    .booking-art { view-timeline: --booking; }
+    .booking-art svg { animation: lift linear both; animation-timeline: --booking; animation-range: cover 0% cover 100%; }
+  }
+}
+
+@keyframes leave { to { opacity: 0; } }
+@keyframes arrive { from { opacity: 0; } }
+@keyframes open { from { opacity: 0; translate: 0 0.5rem; } }
+@keyframes settle { from { opacity: 0.25; translate: 0 1rem; } }
+@keyframes rise-in { from { opacity: 0; translate: 0 2rem; } }
+@keyframes pop { from { opacity: 0; scale: 0.6; } }
+@keyframes drift { to { translate: 0 6%; scale: 1.08; } }
+@keyframes sink { to { translate: 0 2.5rem; } }
+@keyframes lift { from { translate: 0 1.5rem; } to { translate: 0 -1.5rem; } }

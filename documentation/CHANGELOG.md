@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Marketplace website: photos, one short film and movement
+- **Photos:** fourteen, on the home page, the headings of the search and care pages, and the sign-in page. They are free stock pictures kept in the project, each with its source and licence in `documentation/DESIGN_ASSETS_AND_ATTRIBUTION.md`. None is on a listing, profile or record, and "How this site works" tells visitors that they do not show places or people on Salora.
+- **Film:** five silent seconds in a new home page section, "Care that comes to you", with a pause button. It is fetched only when in view, and does not start by itself for people who ask for less movement, save data or are on a slow line.
+- **Movement:** pages fade into each other, a tile's photo grows into the next page's heading, home page sections and the first search results settle in, and menus and the filter sheet slide. A patient's records and mistake messages do not move. People who ask for less movement get none, and nothing depends on a script to be visible.
+- **Size:** each photo is under 60 KB, only the size a screen needs is fetched, and phones skip the ones they do not show. Pictures may be kept by the browser for a month.
+- **Hosting:** the marketplace image now includes the `public` folder.
+
 ### Design overhaul, stage 2: the marketplace website
 - **Home page:** one large panel with a drawn map of Nigeria, the search hanging over its edge, popular searches, four main kinds of care as tiles and the other eight as a list, verified listings, how booking works.
 - **Header and menu:** an "Emergency 112" button on every page; the More menu has two columns.

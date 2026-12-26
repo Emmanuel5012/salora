@@ -3,6 +3,7 @@ import { Plus_Jakarta_Sans } from 'next/font/google';
 import type { ReactNode } from 'react';
 import { SiteFooter, SiteHeader } from '@/components/chrome';
 import { PageFeedback } from '@/components/page-feedback';
+import { PageMotion } from '@/components/page-motion';
 import { siteUrl } from '@/lib/config';
 import './globals.css';
 
@@ -21,14 +22,14 @@ export const viewport: Viewport = { width: 'device-width', initialScale: 1, them
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en-NG" className={jakarta.variable}>
+    <html lang="en-NG" className={jakarta.variable} data-scroll-behavior="smooth">
       <body>
         <a className="skip" href="#content">
           Skip to the content
         </a>
         <SiteHeader />
         <main id="content" tabIndex={-1}>
-          {children}
+          <PageMotion>{children}</PageMotion>
         </main>
         <SiteFooter />
         <PageFeedback />

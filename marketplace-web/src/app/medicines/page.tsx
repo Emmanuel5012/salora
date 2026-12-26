@@ -42,7 +42,7 @@ export default async function MedicinesPage({ searchParams }: { searchParams: Pr
 
   return (
     <div className="wrap">
-      <PageHead title="Medicines and pharmacies" icon="pill" below={<MainSearch label="Medicine name" value={q} placeholder="Paracetamol" required minLength={2} states={meta?.states} state={values.state} count={values.in_stock ? 1 : 0} />}>
+      <PageHead title="Medicines and pharmacies" icon="pill" photo="pharmacy" below={<MainSearch label="Medicine name" value={q} placeholder="Paracetamol" required minLength={2} states={meta?.states} state={values.state} count={values.in_stock ? 1 : 0} />}>
         Find which pharmacies report having a medicine.
       </PageHead>
       <p className="notice" role="note">

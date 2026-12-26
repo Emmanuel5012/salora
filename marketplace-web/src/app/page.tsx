@@ -1,20 +1,23 @@
 import Link from 'next/link';
 import { EmergencyNotice } from '@/components/chrome';
 import { FacilityCard } from '@/components/facility';
+import { Clip } from '@/components/clip';
 import { BookingArt, HeroArt } from '@/components/hero-art';
 import { Icon, type IconName } from '@/components/icon';
+import { Photo } from '@/components/photo';
 import { SearchBox } from '@/components/search-box';
 import { featuredFacilities, getMeta } from '@/lib/api';
+import type { PhotoName } from '@/lib/photos';
 import type { FacilityCard as Card, Meta } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
 /** What most people come for, then the other kinds of care. */
-const MAIN: { href: string; icon: IconName; title: string; what: string; tint?: string }[] = [
-  { href: '/facilities', icon: 'hospital', title: 'Hospitals and clinics', what: 'Compare services, hours, insurance and starting prices' },
-  { href: '/doctors', icon: 'doctor', title: 'Doctors', what: 'Search by name or specialty and see where they work', tint: 'teal' },
-  { href: '/medicines', icon: 'pill', title: 'Medicines', what: 'See which pharmacies report having what you need', tint: 'violet' },
-  { href: '/services', icon: 'flask', title: 'Tests and scans', what: 'Find who offers a test, from what price, and how to prepare', tint: 'amber' },
+const MAIN: { href: string; icon: IconName; photo: PhotoName; title: string; what: string; tint?: string }[] = [
+  { href: '/facilities', icon: 'hospital', photo: 'reception', title: 'Hospitals and clinics', what: 'Compare services, hours, insurance and starting prices' },
+  { href: '/doctors', icon: 'doctor', photo: 'doctor', title: 'Doctors', what: 'Search by name or specialty and see where they work', tint: 'teal' },
+  { href: '/medicines', icon: 'pill', photo: 'pharmacy', title: 'Medicines', what: 'See which pharmacies report having what you need', tint: 'violet' },
+  { href: '/services', icon: 'flask', photo: 'laboratory', title: 'Tests and scans', what: 'Find who offers a test, from what price, and how to prepare', tint: 'amber' },
 ];
 const OTHER: { href: string; icon: IconName; title: string; what: string }[] = [
   { href: '/facilities?type=laboratory', icon: 'flask', title: 'Laboratories', what: 'Blood and other tests' },
@@ -85,6 +88,9 @@ export default async function Home() {
           {MAIN.map((s) => (
             <li key={s.href}>
               <Link className={s.tint ? `tile ${s.tint}` : 'tile'} href={s.href} prefetch={false}>
+                <span className="frame">
+                  <Photo name={s.photo} sizes="(min-width: 64rem) 18rem, 46vw" travels />
+                </span>
                 <Icon name={s.icon} />
                 <strong>{s.title}</strong>
                 <span className="what">{s.what}</span>
@@ -128,6 +134,26 @@ export default async function Home() {
             </ul>
           </section>
         )}
+
+        <section className="at-home" aria-labelledby="at-home">
+          <Clip name="home-care">
+            <Photo name="home-care" sizes="(min-width: 56rem) 40rem, 94vw" />
+          </Clip>
+          <div>
+            <h2 id="at-home">Care that comes to you</h2>
+            <p>Some facilities offer nursing and tests at your home, or care by phone or video. You can see who lists it, and from what price.</p>
+            <div className="actions">
+              <Link className="btn" href="/care/home-care" prefetch={false}>
+                <Icon name="home" />
+                Home healthcare
+              </Link>
+              <Link className="btn secondary" href="/care/telemedicine" prefetch={false}>
+                <Icon name="video" />
+                Telemedicine
+              </Link>
+            </div>
+          </div>
+        </section>
 
         <section className="how" aria-labelledby="how">
           <div>

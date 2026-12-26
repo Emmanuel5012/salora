@@ -9,6 +9,7 @@ import { Empty, PageHead } from '@/components/states';
 import { getInsurers, getMeta, searchFacilities } from '@/lib/api';
 import { categoryLabel } from '@/lib/format';
 import { typeIcon } from '@/components/icon';
+import type { PhotoName } from '@/lib/photos';
 import { flag, inList, one, pageNumber, withParams } from '@/lib/query';
 import { visitorIp } from '@/lib/server';
 import type { FacilityCard as Card, Meta, Paged } from '@/lib/types';
@@ -24,6 +25,7 @@ const KINDS: Record<string, { title: string; tab: string; text: string }> = {
   diagnostic: { title: 'Diagnostic centres', tab: 'Diagnostic centres', text: 'Centres for X-ray, ultrasound and other scans.' },
   dental: { title: 'Dental clinics', tab: 'Dental', text: 'Dental clinics listed on Salora.' },
 };
+const PICTURE: Record<string, PhotoName> = { pharmacy: 'pharmacy', laboratory: 'laboratory', diagnostic: 'scan' };
 const kind = (type?: string) => KINDS[type ?? ''] ?? KINDS['']!;
 
 export async function generateMetadata({ searchParams }: { searchParams: Params }): Promise<Metadata> {
@@ -78,7 +80,7 @@ export default async function FacilitiesPage({ searchParams }: { searchParams: P
 
   return (
     <div className="wrap">
-      <PageHead title={k.title} icon={typeIcon(values.type ?? 'hospital')} below={<MainSearch label="Name, service or area" value={values.q} placeholder="Maternity, Ikeja" states={meta.states} state={values.state} count={inUse} />}>
+      <PageHead title={k.title} icon={typeIcon(values.type ?? 'hospital')} photo={PICTURE[values.type ?? ''] ?? 'reception'} below={<MainSearch label="Name, service or area" value={values.q} placeholder="Maternity, Ikeja" states={meta.states} state={values.state} count={inUse} />}>
         {k.text}
       </PageHead>
       <EmergencyNotice />

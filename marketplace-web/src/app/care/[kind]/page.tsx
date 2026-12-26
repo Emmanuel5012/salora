@@ -7,16 +7,18 @@ import { Problem } from '@/components/problem';
 import { Empty, PageHead } from '@/components/states';
 import { searchServices } from '@/lib/api';
 import { visitorIp } from '@/lib/server';
+import type { PhotoName } from '@/lib/photos';
 import type { Paged, ServiceHit } from '@/lib/types';
 
 /**
  * Kinds of care that have no booking of their own on Salora yet. Each page says so plainly and shows the services that hospitals themselves list
  * under that name, so nothing here is a promise the site cannot keep.
  */
-const CARE: Record<string, { title: string; icon: IconName; term: string; intro: string; truth: string; other: [string, string] }> = {
+const CARE: Record<string, { title: string; icon: IconName; photo: PhotoName; term: string; intro: string; truth: string; other: [string, string] }> = {
   ambulance: {
     title: 'Ambulance services',
     icon: 'ambulance',
+    photo: 'ambulance',
     term: 'ambulance',
     intro: 'Hospitals and services that list an ambulance.',
     truth: 'Salora cannot send an ambulance or tell you where one is. In an emergency call 112, or go to the nearest emergency department.',
@@ -25,6 +27,7 @@ const CARE: Record<string, { title: string; icon: IconName; term: string; intro:
   'home-care': {
     title: 'Home healthcare',
     icon: 'home',
+    photo: 'home-care',
     term: 'home',
     intro: 'Nursing, tests and other care that a facility offers at your home.',
     truth: 'You book home care by asking the facility, like any other visit. Agree the address, time and price with them before anyone comes.',
@@ -33,6 +36,7 @@ const CARE: Record<string, { title: string; icon: IconName; term: string; intro:
   telemedicine: {
     title: 'Telemedicine',
     icon: 'video',
+    photo: 'telemedicine',
     term: 'tele',
     intro: 'Care by phone or video that a facility offers.',
     truth: 'Salora does not have its own video visits yet. The facility tells you how it will call you.',
@@ -41,6 +45,7 @@ const CARE: Record<string, { title: string; icon: IconName; term: string; intro:
   packages: {
     title: 'Health packages',
     icon: 'clipboard',
+    photo: 'check-up',
     term: 'package',
     intro: 'Check-ups and bundles of tests offered at one price.',
     truth: 'Ask the facility exactly what a package includes before you pay for it.',
@@ -72,7 +77,7 @@ export default async function CarePage({ params }: Props) {
   );
   return (
     <div className="wrap">
-      <PageHead title={c.title} icon={c.icon}>
+      <PageHead title={c.title} icon={c.icon} photo={c.photo}>
         {c.intro}
       </PageHead>
       {kind === 'ambulance' ? (

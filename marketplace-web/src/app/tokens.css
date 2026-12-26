@@ -76,4 +76,6 @@
   --shadow-3: 0 4px 12px rgb(45 44 114 / 8%), 0 24px 56px rgb(45 44 114 / 20%);
   --veil: rgb(23 21 39 / 45%);
   --quick: 160ms ease-out;
+  --steady: 280ms cubic-bezier(0.2, 0, 0, 1);
+  --calm: 560ms cubic-bezier(0.2, 0, 0, 1);
 }

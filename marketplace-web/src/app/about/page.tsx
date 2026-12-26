@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: 'How this site works' };
 export default function AboutPage() {
   return (
     <div className="narrow prose">
-      <PageHead title="How this site works" icon="info">
+      <PageHead title="How this site works" icon="info" photo="advice">
         Salora is a directory of health facilities in Nigeria. Facilities choose to be listed, write their own details, and are checked by the marketplace team before they appear.
       </PageHead>
 
@@ -19,6 +19,9 @@ export default function AboutPage() {
 
       <h2>What is not here yet</h2>
       <p>There are no ratings or reviews, and no video visits or ambulance booking. Listings have no photos, so you see the first letters of a name instead.</p>
+
+      <h2>Pictures</h2>
+      <p>The photos and the short film on this site are stock pictures from Pexels. They show the kind of care a page is about. The people and places in them are not hospitals, doctors or patients on Salora.</p>
 
       <h2>Medicines</h2>
       <p>

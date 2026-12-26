@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Icon, type IconName } from './icon';
+import { Photo } from './photo';
 
 const POINTS: [IconName, string, string][] = [
   ['calendar', 'Book a real time', 'See a hospital’s free times, pick one, and follow it until the hospital confirms.'],
@@ -18,6 +19,7 @@ export function AuthFrame({ title, intro, children, after }: { title: string; in
         {after}
       </div>
       <section aria-labelledby="why">
+        <Photo name="call" sizes="(min-width: 56rem) 30rem, 1px" />
         <h2 id="why">What your account is for</h2>
         <ul>
           {POINTS.map(([icon, head, text]) => (

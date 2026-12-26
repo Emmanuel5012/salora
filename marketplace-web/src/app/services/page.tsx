@@ -51,7 +51,7 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="wrap">
-      <PageHead title="Tests and diagnostics" icon="flask" below={<MainSearch label="Test or service" value={typed} placeholder="Blood count, X-ray" minLength={2} states={meta?.states} state={values.state} count={[values.category, values.max_price].filter(Boolean).length} />}>
+      <PageHead title="Tests and diagnostics" icon="flask" photo={values.category === 'imaging' ? 'scan' : 'laboratory'} below={<MainSearch label="Test or service" value={typed} placeholder="Blood count, X-ray" minLength={2} states={meta?.states} state={values.state} count={[values.category, values.max_price].filter(Boolean).length} />}>
         Laboratory tests, scans and other services, with starting prices and how to prepare.
       </PageHead>
       <EmergencyNotice />

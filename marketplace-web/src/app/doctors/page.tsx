@@ -35,7 +35,7 @@ export default async function DoctorsPage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="wrap">
-      <PageHead title="Find a doctor" icon="doctor" below={<MainSearch label="Name or specialty" value={typed} placeholder="Paediatrics" minLength={2} states={meta?.states} state={values.state} count={[values.specialty, values.verified].filter(Boolean).length} />}>
+      <PageHead title="Find a doctor" icon="doctor" photo="doctor" below={<MainSearch label="Name or specialty" value={typed} placeholder="Paediatrics" minLength={2} states={meta?.states} state={values.state} count={[values.specialty, values.verified].filter(Boolean).length} />}>
         Search by name or specialty, and see where each doctor works.
       </PageHead>
       <div className="listing">
