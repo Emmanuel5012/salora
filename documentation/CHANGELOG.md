@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Websites: development error about eval()
+- The admin portal and the marketplace no longer show "eval() is not supported in this environment" when run with `next dev`. The security rule allows `unsafe-eval` there only, because React's development tools need it. Built sites send the same rule as before; a test in each site checks it.
+
 ### Staff app redesign
 - **Every screen** now has the same look as the patient app and the website: grouped home tiles, cards, and a status that is always written in words as well as coloured. What people can do, permissions and API calls are unchanged.
 - **Safer to read:** the patient's name, record number and date of birth head the vitals, visit, dispensing and lab-list screens (name and record number on an invoice); allergies come before any button on the patient screen; abnormal lab results are highlighted with their reference range; the unit of every vital sign shows before typing; emergency and urgent tickets are outlined in a queue; recording a death is last and quiet.
