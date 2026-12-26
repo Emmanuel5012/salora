@@ -162,6 +162,39 @@ describe('booking inbox and organization switcher', () => {
   });
 });
 
+describe('organizations: load the demo data', () => {
+  const answer = (over: object) => ({ data: { organization: { id: ID, name: 'DEMO Salora Teaching Hospital', demo_expires_at: '2030-01-04T09:00:00Z' }, created: false, added: [], not_loaded: [], accounts: [{ role: 'Doctor', email: 'demo.doctor@salora-demo.example.test' }], password: null, ...over } });
+  const load = async (fields: Record<string, string>, route: Partial<Route>) => {
+    store.set('salora_admin', 'T1');
+    const calls = api([me, { method: 'POST', path: /platform\/demo\/load$/, ...route } as Route]);
+    return { result: await actions.loadDemoAction(null, form(fields)), sent: calls.find((c) => c.method === 'POST')! };
+  };
+
+  it('says what a new demo hospital holds, who can sign in, and shows its password once', async () => {
+    const { result, sent } = await load({ new_password: '1' }, { body: answer({ created: true, added: { patients: 13, visits: 1 }, password: 'Made0up0Pass0word0000' }) });
+    expect(sent.body).toEqual({ new_password: true });
+    expect(result.message).toContain('ready, with 13 patients, 1 visit.');
+    expect(result.secret?.value).toBe('Made0up0Pass0word0000');
+    expect(result.facts).toEqual([{ label: 'Doctor', value: 'demo.doctor@salora-demo.example.test' }]);
+    expect(revalidate).toHaveBeenCalledWith('/platform/organizations');
+  });
+
+  it('keeps the password unless asked, and is plain about a day that was already loaded', async () => {
+    const { result, sent } = await load({}, { body: answer({}) });
+    expect(sent.body).toEqual({ new_password: false });
+    expect(result).toMatchObject({ ok: true });
+    expect(result.message).toContain('already there');
+    expect(result.secret).toBeUndefined();
+  });
+
+  it('names a part that could not be loaded, and passes on a refusal', async () => {
+    const part = await load({}, { body: answer({ added: { visits: 4 }, not_loaded: [{ part: 'Laboratory', reason: 'One or more tests do not exist or are inactive.' }] }) });
+    expect(part.result.message).toContain('Added to the demo hospital: 4 visits. Not loaded: laboratory. One or more tests');
+    const refused = await load({}, { status: 422, body: { error: { code: 'demo_not_created', message: 'This server has no demo hospital yet.' } } });
+    expect(refused.result).toMatchObject({ ok: false, message: 'This server has no demo hospital yet.' });
+  });
+});
+
 describe('organizations: suspend, reactivate and extend a demo', () => {
   const run = async (fields: Record<string, string>, routes: Route[]) => {
     store.set('salora_admin', 'T1');

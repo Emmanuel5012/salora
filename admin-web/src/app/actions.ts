@@ -4,9 +4,10 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { ApiError, call, segment } from '@/lib/api';
 import { homePath, requireViewer } from '@/lib/auth';
+import { when } from '@/lib/format';
 import { type ActionResult, done, failure, text } from '@/lib/result';
 import { clearSession, getPendingToken, getToken, setOrg, setPending, setSession } from '@/lib/session';
-import type { Me } from '@/lib/types';
+import type { DemoLoad, Me } from '@/lib/types';
 
 interface TokenReply { data: { token: string; expires_at?: string; requires_mfa: boolean } }
 
@@ -327,6 +328,20 @@ export async function organizationAction(_p: ActionResult | null, form: FormData
     if (action !== 'suspend' && action !== 'reactivate') return { ok: false, message: 'Unknown action.' };
     await call('PATCH', `platform/organizations/${id}/status`, { token, body: { status: action === 'suspend' ? 'suspended' : 'verified' } });
     return done(action === 'suspend' ? 'Organization suspended. Its people can no longer sign in to it.' : 'Organization reactivated.');
+  });
+}
+
+/** The demo hospital: created if there is none, otherwise what is missing and a new day of work. It can take far longer than an ordinary call. */
+export async function loadDemoAction(_p: ActionResult | null, form: FormData): Promise<ActionResult> {
+  return run(['/platform/organizations'], async (token) => {
+    const { data: d } = await call<{ data: DemoLoad }>('POST', 'platform/demo/load', { token, body: { new_password: form.get('new_password') === '1' }, timeoutMs: 150_000 });
+    const added = Object.entries(d.added).map(([what, n]) => `${n} ${n === 1 ? what.replace(/s$/, '') : what}`).join(', ');
+    const message = [
+      d.created ? `The demo hospital is ready, with ${added}.` : added ? `Added to the demo hospital: ${added}.` : 'Everything for today was already there.',
+      ...d.not_loaded.map((p) => `Not loaded: ${p.part.toLowerCase()}. ${p.reason}`),
+      `The demo runs until ${when(d.organization.demo_expires_at)}.`,
+    ].join(' ');
+    return done(message, d.password ? { label: 'Password for every demo account', value: d.password, note: 'Shown once.' } : undefined, d.accounts.map((a) => ({ label: a.role, value: a.email })));
   });
 }
 

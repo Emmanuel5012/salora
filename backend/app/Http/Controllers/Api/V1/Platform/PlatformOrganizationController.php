@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Audit\Services\AuditLogger;
 use App\Modules\Identity\Models\AccessGrant;
+use App\Modules\Platform\Demo\DemoHospital;
 use App\Modules\Platform\Models\Module;
 use App\Modules\Platform\Models\Organization;
 use App\Modules\Platform\Models\Subscription;
@@ -99,6 +100,21 @@ class PlatformOrganizationController extends Controller
         $this->audit->record('platform.organization.demo_extended', ['organization_id' => null, 'entity_type' => 'organization', 'entity_id' => $organization->id]);
 
         return response()->json(['data' => $organization]);
+    }
+
+    /**
+     * Creates the demo hospital if there is none, adds what is missing and a new day of work, and gives it a fresh 72 hours. It only ever writes to the demo hospital.
+     * On a server marked as production it refreshes a demo that is there but never creates one. The password is in the answer only when it was set by this call.
+     */
+    public function loadDemo(Request $request, DemoHospital $demo): JsonResponse
+    {
+        $newPassword = $request->validate(['new_password' => ['sometimes', 'boolean']])['new_password'] ?? false;
+        $limit = (int) ini_get('max_execution_time');
+        if ($limit > 0 && $limit < 180) {
+            set_time_limit(180);        // only ever longer: where there is no limit (a command, a test run) none is set
+        }
+
+        return response()->json(['data' => $demo->load((bool) $newPassword, ! app()->environment('production'))]);
     }
 
     public function subscribe(Request $request, string $id): JsonResponse

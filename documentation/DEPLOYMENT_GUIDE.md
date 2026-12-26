@@ -39,7 +39,7 @@ php artisan salora:preflight --strict                  # must pass
 php artisan salora:create-platform-admin you@example.com "Your Name"   # first platform operator (prompts for the password; do not script it)
 ```
 
-Create customer organizations through the platform API (`POST /api/v1/platform/organizations`). `salora:seed-demo` creates a clearly labelled DEMO organization for evaluation; it refuses to run in production without `--allow-production`, and a demo tenant must not hold real patients.
+Create customer organizations through the platform API (`POST /api/v1/platform/organizations`). `salora:seed-demo` creates a clearly labelled DEMO organization for evaluation; it refuses to run in production without `--allow-production`, and a demo tenant must not hold real patients. Once a demo is there, "Load demo data" on the portal's Organizations page (or `salora:seed-demo --refresh`) gives it a new day of work.
 
 ## 4. Scheduler and workers
 
