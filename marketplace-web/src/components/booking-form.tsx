@@ -86,7 +86,8 @@ export function BookingForm({ slug, services, providers, serviceId, providerId }
           <label htmlFor="service_id">
             Service <span className="hint">Optional</span>
           </label>
-          <select id="service_id" name="service_id" defaultValue={v.service_id ?? serviceId ?? ''}>
+          {/* The key matters: after a mistake React puts a form back to how it started, and a list only learns its new start when it is made again. */}
+          <select key={v.service_id} id="service_id" name="service_id" defaultValue={v.service_id ?? serviceId ?? ''}>
             <option value="">Not sure / general visit</option>
             {services.map((s) => (
               <option key={s.id} value={s.id}>
@@ -102,7 +103,7 @@ export function BookingForm({ slug, services, providers, serviceId, providerId }
           <label htmlFor="provider_id">
             Doctor <span className="hint">Optional</span>
           </label>
-          <select id="provider_id" name="provider_id" defaultValue={v.provider_id ?? providerId ?? ''}>
+          <select key={v.provider_id} id="provider_id" name="provider_id" defaultValue={v.provider_id ?? providerId ?? ''}>
             <option value="">No preference</option>
             {providers.map((p) => (
               <option key={p.id} value={p.id}>

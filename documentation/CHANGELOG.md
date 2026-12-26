@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Design overhaul, stage 2: the marketplace website
+- **Home page:** one large panel with a drawn map of Nigeria, the search hanging over its edge, popular searches, four main kinds of care as tiles and the other eight as a list, verified listings, how booking works.
+- **Header and menu:** an "Emergency 112" button on every page; the More menu has two columns.
+- **Results pages** (hospitals, doctors, tests, medicines, saved, search): the main search is at the top and always in view, other filters are beside the results or in a sheet on a phone, and every result uses the same card with its price and buttons in one place.
+- **Profiles:** hours today, consultation price, number of doctors and insurance in one row at the top; what happens next beside the booking button.
+- **Booking a time:** on one page, with days as calendar tiles, times grouped by morning, afternoon and evening, and a summary that fills in while choosing.
+- **Account:** calendar tile for the next visit; sign-in and registration say what an account is for.
+- **Fixed:** after a mistake in the booking or request form, the chosen service and doctor went back to the first choice without saying so. A request could then be sent without them. They are now kept, with tests.
+- **Unchanged:** addresses, API calls, what is sent to hospitals, and the wording about verification. Pages still work without JavaScript.
+
 ### Design overhaul, stage 1: one design system
 - **New colours everywhere:** violet and indigo on a pale violet page, measured from the picture the owner chose. They replace teal and blue on the marketplace and in both phone apps, and the administration portal now matches them.
 - **Shared values:** colours, sizes, spacing, corners and shadows are in `tokens.css` on both websites and in the shared phone app theme. Tests check that they stay the same and that words can be read on every background.

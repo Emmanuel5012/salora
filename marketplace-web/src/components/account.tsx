@@ -4,6 +4,7 @@ import { signOutAccount } from '@/app/account/actions';
 import { formatTime, PAYMENT, visitStatus } from '@/lib/account';
 import { formatDate, formatDateTime, formatNaira, telHref } from '@/lib/format';
 import type { Bill, LabResult, Prescription, Records, Visit } from '@/lib/patient-types';
+import { DateTile } from './date-tile';
 import { Icon, type IconName } from './icon';
 
 const TABS: { href: string; label: string; icon: IconName }[] = [
@@ -66,7 +67,7 @@ export function VisitCard({ v }: { v: Visit }) {
   return (
     <li className="card">
       <div className="card-top">
-        <Tile icon="calendar" />
+        {v.starts_at ? <DateTile iso={v.starts_at} /> : <span className="mark" aria-hidden="true"><Icon name="calendar" /></span>}
         <div>
           <h3>{v.reference ? <Link href={`/account/bookings/${v.reference}`}>{title}</Link> : title}</h3>
           <p className="meta">{[v.hospital.name, v.service, v.doctor].filter(Boolean).join(' · ')}</p>
@@ -79,35 +80,30 @@ export function VisitCard({ v }: { v: Visit }) {
   );
 }
 
-function Tile({ icon, tint = '' }: { icon: IconName; tint?: string }) {
-  return (
-    <span className={`mark ${tint}`} aria-hidden="true">
-      <Icon name={icon} />
-    </span>
-  );
-}
-
 /** The nearest visit, said large: when, where, what is still to do. */
 export function NextVisit({ v }: { v: Visit }) {
   const s = visitStatus(v.status);
   const mustPay = v.status === 'unpaid' && v.payment?.status === 'unpaid';
   return (
     <section className="next-visit" aria-labelledby="next-visit">
-      <span className={`badge ${s.tone}`}>{s.label}</span>
-      <h2 id="next-visit">{v.starts_at ? formatDateTime(v.starts_at) : 'Time not set'}</h2>
-      <p>{[v.hospital.name, v.service, v.doctor].filter(Boolean).join(' · ')}</p>
-      {mustPay && v.payment?.pay_before && <p>Pay by {formatTime(v.payment.pay_before)} to keep this time.</p>}
-      <div className="actions">
-        {v.reference && (
-          <Link className="btn" href={`/account/bookings/${v.reference}`}>
-            {mustPay ? 'Pay now' : 'See this booking'}
-          </Link>
-        )}
-        {v.hospital.phone && (
-          <a className="btn secondary" href={telHref(v.hospital.phone)}>
-            Call the hospital
-          </a>
-        )}
+      {v.starts_at && <DateTile iso={v.starts_at} />}
+      <div>
+        <span className={`badge ${s.tone}`}>{s.label}</span>
+        <h2 id="next-visit">{v.starts_at ? formatDateTime(v.starts_at) : 'Time not set'}</h2>
+        <p>{[v.hospital.name, v.service, v.doctor].filter(Boolean).join(' · ')}</p>
+        {mustPay && v.payment?.pay_before && <p>Pay by {formatTime(v.payment.pay_before)} to keep this time.</p>}
+        <div className="actions">
+          {v.reference && (
+            <Link className="btn" href={`/account/bookings/${v.reference}`}>
+              {mustPay ? 'Pay now' : 'See this booking'}
+            </Link>
+          )}
+          {v.hospital.phone && (
+            <a className="btn secondary" href={telHref(v.hospital.phone)}>
+              Call the hospital
+            </a>
+          )}
+        </div>
       </div>
     </section>
   );

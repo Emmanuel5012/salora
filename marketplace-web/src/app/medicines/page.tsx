@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Applied, Check, FilterButton, FilterPanel, StateSelect } from '@/components/filters';
+import { Applied, Check, FilterPanel, MainSearch } from '@/components/filters';
 import { MedicineCard } from '@/components/hits';
 import { Pagination } from '@/components/pagination';
 import { Problem } from '@/components/problem';
@@ -42,17 +42,14 @@ export default async function MedicinesPage({ searchParams }: { searchParams: Pr
 
   return (
     <div className="wrap">
-      <PageHead title="Medicines and pharmacies">Find which pharmacies report having a medicine.</PageHead>
+      <PageHead title="Medicines and pharmacies" icon="pill" below={<MainSearch label="Medicine name" value={q} placeholder="Paracetamol" required minLength={2} states={meta?.states} state={values.state} count={values.in_stock ? 1 : 0} />}>
+        Find which pharmacies report having a medicine.
+      </PageHead>
       <p className="notice" role="note">
         Availability is what each pharmacy last reported. It may be out of date and shows no quantities or prices. <strong>Call the pharmacy to confirm before you travel.</strong> Medicines marked “prescription” need a valid prescription.
       </p>
       <div className="listing">
-        <FilterPanel action="/medicines" label="Search for a medicine">
-          <div className="field">
-            <label htmlFor="q">Medicine name</label>
-            <input id="q" type="search" name="q" required minLength={2} maxLength={80} defaultValue={q ?? ''} placeholder="Paracetamol" />
-          </div>
-          {meta && <StateSelect states={meta.states} value={values.state} />}
+        <FilterPanel action="/medicines" label="Filter medicines">
           <Check name="in_stock" checked={values.in_stock}>
             Only pharmacies reporting stock
           </Check>
@@ -60,7 +57,6 @@ export default async function MedicinesPage({ searchParams }: { searchParams: Pr
         <div className="results">
           <div className="results-head">
             <p role="status">{result ? `${result.meta.total} result${result.meta.total === 1 ? '' : 's'}` : ''}</p>
-            <FilterButton count={[values.state, values.in_stock].filter(Boolean).length} />
           </div>
           <Applied base="/medicines" values={values} words={{ state: values.state, in_stock: 'Reporting stock' }} />
           {q && !searched && <p className="problem">Type at least 2 letters.</p>}

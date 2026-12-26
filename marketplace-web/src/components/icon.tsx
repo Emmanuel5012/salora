@@ -37,6 +37,9 @@ const PATHS = {
 
 export type IconName = keyof typeof PATHS;
 
+/** For drawings that place an icon inside a larger picture. */
+export const iconPath = (name: IconName): string => PATHS[name];
+
 export function Icon({ name, className }: { name: IconName; className?: string }) {
   return (
     <svg className={className ? `icon ${className}` : 'icon'} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">

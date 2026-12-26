@@ -72,7 +72,9 @@ export default async function CarePage({ params }: Props) {
   );
   return (
     <div className="wrap">
-      <PageHead title={c.title}>{c.intro}</PageHead>
+      <PageHead title={c.title} icon={c.icon}>
+        {c.intro}
+      </PageHead>
       {kind === 'ambulance' ? (
         <div className="problem" role="note">
           <p>{c.truth}</p>

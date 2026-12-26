@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { DoctorCard } from '@/components/facility';
-import { Applied, Check, Choice, FilterButton, FilterPanel, StateSelect } from '@/components/filters';
+import { Applied, Check, Choice, FilterPanel, MainSearch } from '@/components/filters';
 import { Pagination } from '@/components/pagination';
 import { Problem } from '@/components/problem';
 import { Empty, Info, PageHead } from '@/components/states';
@@ -35,15 +35,12 @@ export default async function DoctorsPage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="wrap">
-      <PageHead title="Find a doctor">Search by name or specialty, and see where each doctor works.</PageHead>
+      <PageHead title="Find a doctor" icon="doctor" below={<MainSearch label="Name or specialty" value={typed} placeholder="Paediatrics" minLength={2} states={meta?.states} state={values.state} count={[values.specialty, values.verified].filter(Boolean).length} />}>
+        Search by name or specialty, and see where each doctor works.
+      </PageHead>
       <div className="listing">
-        <FilterPanel action="/doctors" label="Search doctors">
-          <div className="field">
-            <label htmlFor="q">Name or specialty</label>
-            <input id="q" type="search" name="q" minLength={2} maxLength={80} defaultValue={typed ?? ''} placeholder="Paediatrics" />
-          </div>
+        <FilterPanel action="/doctors" label="Filter doctors">
           <Choice id="specialty" label="Specialty" value={values.specialty} options={[...new Set([...(values.specialty ? [values.specialty] : []), ...specialties])].map((s) => [s, s])} />
-          {meta && <StateSelect states={meta.states} value={values.state} />}
           <Check name="verified" checked={values.verified}>
             Only at verified listings
           </Check>
@@ -51,7 +48,6 @@ export default async function DoctorsPage({ searchParams }: { searchParams: Prom
         <div className="results">
           <div className="results-head">
             <p role="status">{result ? `${result.meta.total} doctor${result.meta.total === 1 ? '' : 's'} found` : ''}</p>
-            <FilterButton count={Object.entries(words).filter(([k, w]) => w && values[k as keyof typeof values]).length} />
           </div>
           <Applied base="/doctors" values={values} words={words} />
           {short && <p className="problem">Type at least 2 letters.</p>}
@@ -71,7 +67,7 @@ export default async function DoctorsPage({ searchParams }: { searchParams: Prom
           )}
           {result && result.data.length > 0 && (
             <>
-              <ul className="cards">
+              <ul className="cards grid">
                 {result.data.map((d) => (
                   <DoctorCard key={d.doctor.id} {...d} />
                 ))}

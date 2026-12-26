@@ -1,14 +1,14 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { Badges, BookLink, DoctorCard, ServiceLine } from '@/components/facility';
+import { Badges, BookLink, DoctorCard, KeyFact, NextSteps, ServiceLine } from '@/components/facility';
 import { EmergencyNotice } from '@/components/chrome';
-import { Icon, Mark, type IconName } from '@/components/icon';
+import { Icon, Mark, typeIcon, type IconName } from '@/components/icon';
 import { Problem } from '@/components/problem';
 import { SaveButton } from '@/components/save-button';
 import { getFacility } from '@/lib/api';
 import { siteUrl } from '@/lib/config';
-import { categoryLabel, formatNaira, openingHours, prettyPhone, telHref, todayKey, typeLabel } from '@/lib/format';
+import { categoryLabel, formatNaira, hoursToday, openingHours, prettyPhone, telHref, todayKey, typeLabel } from '@/lib/format';
 import type { FacilityDetail, ServiceItem } from '@/lib/types';
 
 export const revalidate = 120;
@@ -62,6 +62,30 @@ export default async function FacilityPage({ params }: Props) {
   const website = f.website && /^https?:\/\//i.test(f.website) ? f.website : null;
   const bookable = f.online_booking || f.accepts_booking_requests;
 
+  const open = hoursToday(f.opening_hours);
+  const facts = [
+    open && (
+      <KeyFact key="open" icon="clock" label="Hours today">
+        {open}
+      </KeyFact>
+    ),
+    consult.length > 0 && (
+      <KeyFact key="price" icon="wallet" label="Consultation">
+        from {formatNaira(Math.min(...consult))}
+      </KeyFact>
+    ),
+    f.providers.length > 0 && (
+      <KeyFact key="doctors" icon="doctor" label="Doctors listed here">
+        {f.providers.length}
+      </KeyFact>
+    ),
+    f.insurers_accepted.length > 0 && (
+      <KeyFact key="insurance" icon="shield" label="Insurance accepted">
+        {f.insurers_accepted.length === 1 ? f.insurers_accepted[0] : `${f.insurers_accepted.length} insurers`}
+      </KeyFact>
+    ),
+  ].filter(Boolean);
+
   const sections = [
     about && ['about', 'About'],
     ['services', 'Services'],
@@ -90,16 +114,20 @@ export default async function FacilityPage({ params }: Props) {
         <Link href="/facilities">Hospitals and clinics</Link> / {f.display_name}
       </nav>
       <div className="profile-head">
-        <div className="cover" />
+        <div className="cover" aria-hidden="true">
+          <Icon name={typeIcon(f.facility_type)} />
+        </div>
         <div className="body">
           <Mark name={f.display_name} type={f.facility_type} big />
-          <h1>{f.display_name}</h1>
-          <p className="with-icon meta">
-            <Icon name="pin" />
-            {address}
-          </p>
-          <Badges f={f} />
-          {f.summary && f.description && <p className="summary">{f.summary}</p>}
+          <div>
+            <h1>{f.display_name}</h1>
+            <p className="with-icon meta">
+              <Icon name="pin" />
+              {address}
+            </p>
+            <Badges f={f} />
+            {f.summary && f.description && <p className="summary">{f.summary}</p>}
+          </div>
           <div className="actions">
             {f.phone && (
               <a className="btn secondary" href={telHref(f.phone)}>
@@ -121,6 +149,11 @@ export default async function FacilityPage({ params }: Props) {
             )}
             <SaveButton place={{ slug: f.slug, name: f.display_name, type: f.facility_type, city: f.city, state: f.state }} />
           </div>
+          {facts.length > 0 && (
+            <ul className="key-facts" aria-label="At a glance">
+              {facts}
+            </ul>
+          )}
         </div>
       </div>
 
@@ -180,7 +213,7 @@ export default async function FacilityPage({ params }: Props) {
             <section id="doctors" aria-labelledby="doctors-h">
               <h2 id="doctors-h">Doctors</h2>
               <p className="meta">Listed by the facility, with their agreement.</p>
-              <ul className="cards">
+              <ul className="cards grid">
                 {f.providers.map((d) => (
                   <DoctorCard key={d.id} doctor={d} facility={f} as="h3" here />
                 ))}
@@ -266,11 +299,9 @@ export default async function FacilityPage({ params }: Props) {
             <h2>{bookable ? 'Book a visit' : 'Get in touch'}</h2>
             {consult.length > 0 && (
               <p>
-                Consultation <strong>from {formatNaira(Math.min(...consult))}</strong>
+                Consultation from <span className="price">{formatNaira(Math.min(...consult))}</span>
               </p>
             )}
-            {f.online_booking && <p className="meta">Pick one of the hospital’s free times. The hospital confirms it.</p>}
-            {!f.online_booking && f.accepts_booking_requests && <p className="meta">Say when you would like to come. The facility calls you to agree a time.</p>}
             {!bookable && <p className="notice">This facility is not taking online requests. Please call them.</p>}
             <div className="actions">
               {bookable && <BookLink f={f} />}
@@ -286,6 +317,7 @@ export default async function FacilityPage({ params }: Props) {
                 </a>
               )}
             </div>
+            {bookable && <NextSteps online={f.online_booking} />}
           </div>
           <div style={{ marginTop: '1rem' }}>
             <EmergencyNotice />

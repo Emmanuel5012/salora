@@ -8,7 +8,7 @@ import { MedicineCard, ServiceCard } from '@/components/hits';
 import { Icon } from '@/components/icon';
 import { Problem } from '@/components/problem';
 import { SearchBox } from '@/components/search-box';
-import { Empty } from '@/components/states';
+import { Empty, PageHead } from '@/components/states';
 import { getMeta, searchDoctors, searchFacilities, searchMedicines, searchServices } from '@/lib/api';
 import { inList, one, withParams } from '@/lib/query';
 import { kindHref } from '@/lib/search';
@@ -36,8 +36,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   if (q.length < 2)
     return (
       <div className="wrap">
-        <h1>Search</h1>
-        {box}
+        <PageHead title="Search" below={box} />
         <p className="problem">Type at least 2 letters.</p>
       </div>
     );
@@ -52,10 +51,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
 
   return (
     <div className="wrap">
-      <h1>
-        Results for “{q}”{state ? ` in ${state}` : ''}
-      </h1>
-      {box}
+      <PageHead title={`Results for “${q}”${state ? ` in ${state}` : ''}`} below={box} />
       <div className="results">
         {failed && <Problem error={failed.reason} />}
         {nothing && (

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { typeLabel } from '@/lib/format';
 import { useSaved } from '@/lib/saved';
+import { ResultCard } from './facility';
 import { Mark } from './icon';
 import { SaveButton } from './save-button';
 import { Empty } from './states';
@@ -27,20 +28,23 @@ export function SavedList() {
   return (
     <ul className="cards">
       {saved.map((p) => (
-        <li key={p.slug} className="card provider">
-          <div className="card-top">
-            <Mark name={p.name} type={p.type} />
-            <div>
+        <ResultCard
+          key={p.slug}
+          mark={<Mark name={p.name} type={p.type} />}
+          extra={<SaveButton place={p} />}
+          head={
+            <>
               <h2>
-                <Link href={`/facilities/${p.slug}`}>{p.name}</Link>
+                <Link className="card-link" href={`/facilities/${p.slug}`}>
+                  {p.name}
+                </Link>
               </h2>
               <p className="meta">
                 {typeLabel(p.type)} · {p.city}, {p.state}
               </p>
-            </div>
-          </div>
-          <SaveButton place={p} />
-        </li>
+            </>
+          }
+        />
       ))}
     </ul>
   );

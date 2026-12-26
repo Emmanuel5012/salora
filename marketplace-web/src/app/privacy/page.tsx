@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { PageHead } from '@/components/states';
 import { getMeta } from '@/lib/api';
 import { operator } from '@/lib/config';
 
@@ -16,8 +17,9 @@ export default async function PrivacyPage() {
   const op = operator();
   return (
     <div className="narrow prose">
-      <h1>Privacy notice</h1>
-      {version && <p className="meta">Version {version}</p>}
+      <PageHead title="Privacy notice" icon="shield">
+        {version && `Version ${version}`}
+      </PageHead>
       <p>
         This notice says what this website does with your information in plain words. It describes how the software is built to work; it is not legal advice, and the organisation that runs this site is responsible for keeping it accurate for its own situation.
       </p>

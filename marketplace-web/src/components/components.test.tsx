@@ -12,7 +12,7 @@ vi.mock('@/app/booking-status/actions', () => ({ checkBookingStatus: (p: LookupS
 
 import { BookingForm } from './booking-form';
 import { FacilityCard, ServiceLine } from './facility';
-import { FacilityFilters } from './filters';
+import { FacilityFilters, MainSearch } from './filters';
 import { LookupForm } from './lookup-form';
 import { Pagination } from './pagination';
 
@@ -187,16 +187,39 @@ describe('pagination', () => {
   });
 });
 
+describe('a mistake in the booking request', () => {
+  it('does not lose the service and doctor that were chosen', async () => {
+    const services = [{ id: 's1', label: 'Full blood count' }, { id: 's2', label: 'Chest X-ray' }];
+    const values = { name: '', phone: '08031234567', service_id: 's2', provider_id: 'p1' };
+    sendBookingRequest.mockResolvedValueOnce({ errors: { name: 'Enter your name.' }, values } as BookingState);
+    render(<BookingForm slug="demo" services={services} providers={[{ id: 'p1', label: 'Dr Demo' }]} />);
+    await userEvent.selectOptions(screen.getByLabelText(/^Service/), 's2');
+    await userEvent.selectOptions(screen.getByLabelText(/^Doctor/), 'p1');
+    await userEvent.click(screen.getByRole('button', { name: /send/i }));
+    await screen.findByText('Enter your name.');
+    expect(screen.getByLabelText(/^Service/)).toHaveValue('s2');
+    expect(screen.getByLabelText(/^Doctor/)).toHaveValue('p1');
+  });
+});
+
 describe('the search filters', () => {
   const meta = { country: 'NG' as const, currency: 'NGN' as const, states: ['Abia', 'Lagos'], facility_types: ['hospital', 'pharmacy'], service_categories: ['laboratory'], privacy_notice_version: 'v1' };
 
   it('is a plain GET form (it works without JavaScript) that keeps the current choices', () => {
-    render(<FacilityFilters meta={meta} values={{ q: 'maternity', state: 'Lagos', type: 'hospital', emergency: true }} />);
-    const form = screen.getByRole('form', { name: 'Search hospitals and clinics' });
+    render(
+      <>
+        <MainSearch label="Name, service or area" placeholder="Maternity, Ikeja" value="maternity" states={meta.states} state="Lagos" count={2} />
+        <FacilityFilters meta={meta} values={{ q: 'maternity', state: 'Lagos', type: 'hospital', emergency: true }} />
+      </>,
+    );
+    const form = screen.getByRole<HTMLFormElement>('form', { name: 'Filter hospitals and clinics' });
     expect(form).toHaveAttribute('method', 'get');
     expect(form).toHaveAttribute('action', '/facilities');
-    expect(screen.getByLabelText('Name, service or area')).toHaveValue('maternity');
+    expect(screen.getByRole('searchbox', { name: 'Name, service or area' })).toHaveValue('maternity');
     expect(screen.getByLabelText('State')).toHaveValue('Lagos');
+    // The search at the top of the page sits outside the form but is sent with it.
+    expect(Object.fromEntries(new FormData(form))).toMatchObject({ q: 'maternity', state: 'Lagos', type: 'hospital' });
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Search' }).form).toBe(form);
     expect(screen.getByLabelText('Kind of facility')).toHaveValue('hospital');
     expect(screen.getByLabelText(/emergency services/)).toBeChecked();
     expect(screen.getByLabelText(/Verified listings only/)).not.toBeChecked();

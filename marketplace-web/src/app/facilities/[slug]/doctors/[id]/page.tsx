@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { At, BookLink, doctorName } from '@/components/facility';
-import { PersonMark } from '@/components/icon';
+import { At, BookLink, doctorName, KeyFact, NextSteps } from '@/components/facility';
+import { Icon, PersonMark } from '@/components/icon';
 import { Problem } from '@/components/problem';
 import { Info } from '@/components/states';
 import { getFacility } from '@/lib/api';
@@ -39,26 +39,48 @@ export default async function DoctorPage(props: Props) {
   }
   if (!found) notFound();
   const { f, d } = found;
-  const facts: [string, string][] = [
-    ['Specialty', d.specialty ?? ''],
-    ['Experience', d.years_experience ? `${d.years_experience} years` : ''],
-    ['Languages', d.languages?.join(', ') ?? ''],
-    ['Registration body', d.licence_body ? `${d.licence_body} (stated by the facility)` : ''],
-  ];
   return (
     <div className="wrap">
       <nav className="breadcrumbs" aria-label="Breadcrumb">
         <Link href="/doctors">Doctors</Link> / <Link href={`/facilities/${f.slug}`}>{f.display_name}</Link> / {doctorName(d)}
       </nav>
       <div className="profile-head">
-        <div className="cover" />
+        <div className="cover" aria-hidden="true">
+          <Icon name="doctor" />
+        </div>
         <div className="body">
           <PersonMark name={d.full_name} big />
-          <h1>{doctorName(d)}</h1>
-          <p className="meta">{d.specialty}</p>
-          <p>
-            <At f={f} />
-          </p>
+          <div>
+            <h1>{doctorName(d)}</h1>
+            <p className="with-icon meta">
+              <Icon name="hospital" />
+              <At f={f} />
+            </p>
+          </div>
+          {(d.specialty || d.years_experience || d.languages?.length || d.licence_body) && (
+            <ul className="key-facts" aria-label="At a glance">
+              {d.specialty && (
+                <KeyFact icon="doctor" label="Specialty">
+                  {d.specialty}
+                </KeyFact>
+              )}
+              {!!d.years_experience && (
+                <KeyFact icon="clipboard" label="Experience">
+                  {d.years_experience} years
+                </KeyFact>
+              )}
+              {!!d.languages?.length && (
+                <KeyFact icon="globe" label="Speaks">
+                  {d.languages.join(', ')}
+                </KeyFact>
+              )}
+              {d.licence_body && (
+                <KeyFact icon="file" label="Registration body, stated by the facility">
+                  {d.licence_body}
+                </KeyFact>
+              )}
+            </ul>
+          )}
         </div>
       </div>
       <div className="profile">
@@ -69,19 +91,6 @@ export default async function DoctorPage(props: Props) {
               <p>{d.bio}</p>
             </section>
           )}
-          <section aria-labelledby="facts">
-            <h2 id="facts">Details</h2>
-            <dl className="facts panel">
-              {facts
-                .filter(([, v]) => v)
-                .map(([k, v]) => (
-                  <div key={k}>
-                    <dt>{k}</dt>
-                    <dd>{v}</dd>
-                  </div>
-                ))}
-            </dl>
-          </section>
           <Info>Listed by {f.display_name}, with the doctor’s agreement. The facility gives these details; Salora does not check a doctor’s registration.</Info>
         </div>
         <aside>
@@ -102,6 +111,7 @@ export default async function DoctorPage(props: Props) {
                 </a>
               )}
             </div>
+            {(f.online_booking || f.accepts_booking_requests) && <NextSteps online={f.online_booking} />}
           </div>
         </aside>
       </div>

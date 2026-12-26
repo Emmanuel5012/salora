@@ -12,7 +12,9 @@ export default async function InsurancePage() {
   const insurers = await getInsurers();
   return (
     <div className="wrap">
-      <PageHead title="Insurance providers">Choose your insurer to see who says they accept it.</PageHead>
+      <PageHead title="Insurance providers" icon="shield">
+        Choose your insurer to see who says they accept it.
+      </PageHead>
       {insurers.length === 0 ? (
         <Empty
           icon="shield"

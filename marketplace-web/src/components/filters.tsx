@@ -5,15 +5,15 @@ import { withParams } from '@/lib/query';
 import type { Meta } from '@/lib/types';
 import { Icon } from './icon';
 
-export function StateSelect({ states, value, id = 'state', label = 'State' }: { states: string[]; value?: string; id?: string; label?: string }) {
-  return <Choice id={id} name="state" label={label} value={value} any="All of Nigeria" options={states.map((s) => [s, s])} />;
+export function StateSelect({ states, value, form }: { states: string[]; value?: string; form?: string }) {
+  return <Choice id="state" label="State" value={value} any="All of Nigeria" options={states.map((s) => [s, s])} form={form} />;
 }
 
-export function Choice({ id, name = id, label, value, any = 'Any', options }: { id: string; name?: string; label: string; value?: string; any?: string; options: [string, string][] }) {
+export function Choice({ id, name = id, label, value, any = 'Any', options, form }: { id: string; name?: string; label: string; value?: string; any?: string; options: [string, string][]; form?: string }) {
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      <select id={id} name={name} defaultValue={value ?? ''}>
+      <select id={id} name={name} defaultValue={value ?? ''} form={form}>
         <option value="">{any}</option>
         {options.map(([v, text]) => (
           <option key={v} value={v}>
@@ -21,6 +21,30 @@ export function Choice({ id, name = id, label, value, any = 'Any', options }: { 
           </option>
         ))}
       </select>
+    </div>
+  );
+}
+
+/**
+ * The main search of a results page, always in view: what, where, and on small screens the button that opens the other filters. Its boxes belong to
+ * the filter form below (the form attribute), so everything chosen is sent together, and it works without a script.
+ */
+export function MainSearch({ label, value, placeholder, states, state, count = 0, required, minLength }: { label: string; value?: string; placeholder: string; states?: string[]; state?: string; count?: number; required?: boolean; minLength?: number }) {
+  return (
+    <div className="searchbar slim" role="search" aria-label={label}>
+      <div className="field grow">
+        <label htmlFor="q">{label}</label>
+        <input id="q" type="search" name="q" form="filters" defaultValue={value ?? ''} maxLength={80} minLength={minLength} required={required} placeholder={placeholder} enterKeyHint="search" />
+      </div>
+      {states && <StateSelect states={states} value={state} form="filters" />}
+      <button className="btn" type="submit" form="filters">
+        <Icon name="search" />
+        <span>Search</span>
+      </button>
+      <button className="btn secondary filter-open" type="button" popoverTarget="filters">
+        <Icon name="sliders" />
+        Filters{count > 0 ? ` (${count})` : ''}
+      </button>
     </div>
   );
 }
@@ -48,15 +72,6 @@ export function FilterPanel({ action, label, clear = action, children }: { actio
         </button>
       </div>
     </form>
-  );
-}
-
-export function FilterButton({ count = 0 }: { count?: number }) {
-  return (
-    <button className="btn secondary filter-open" type="button" popoverTarget="filters">
-      <Icon name="sliders" />
-      Filters{count > 0 ? ` (${count})` : ''}
-    </button>
   );
 }
 
@@ -103,12 +118,7 @@ export interface FacilityValues {
 export function FacilityFilters({ meta, values, insurers = [] }: { meta: Meta; values: FacilityValues; insurers?: string[] }) {
   const listed = values.insurer && !insurers.includes(values.insurer) ? [values.insurer, ...insurers] : insurers;
   return (
-    <FilterPanel action="/facilities" label="Search hospitals and clinics">
-      <div className="field">
-        <label htmlFor="q">Name, service or area</label>
-        <input id="q" type="search" name="q" defaultValue={values.q ?? ''} maxLength={80} placeholder="Maternity, Ikeja" />
-      </div>
-      <StateSelect states={meta.states} value={values.state} />
+    <FilterPanel action="/facilities" label="Filter hospitals and clinics">
       <div className="field">
         <label htmlFor="city">City</label>
         <input id="city" type="text" name="city" defaultValue={values.city ?? ''} maxLength={80} />

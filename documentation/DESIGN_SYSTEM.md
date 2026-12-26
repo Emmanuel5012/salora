@@ -67,7 +67,7 @@ Plus Jakarta Sans on both websites. It is copied into each site while building, 
 | `t-l` | 20 | Card and section headings |
 | `t-xl` | 24 | Section headings, portal page titles |
 | `t-2xl` | 32 | Page titles |
-| `t-3xl` | 44 | The home page headline |
+| `t-3xl` | 44 | Large headline. The marketplace home page grows its headline from 32 to 56 with the width of the screen |
 
 Weights: 400 for text, 600 for labels and navigation, 700 for buttons and small headings, 800 for page titles.
 
@@ -102,6 +102,23 @@ Weights: 400 for text, 600 for labels and navigation, 700 for buttons and small 
 | Nothing to show | `Empty` | `Empty` | `Empty` |
 | Drawer or dialog | Native popover: menu and filters | Browser confirmation | `ask()` |
 | Table | `table.lines`, `table.hours` | `table` | Cards on a phone |
+
+Only in the marketplace:
+
+| Component | Where | Use |
+|---|---|---|
+| Emergency button | `.sos` in `chrome.tsx` | In the header of every page: calls 112. The word "Emergency" is still read aloud where a phone has no room to show it |
+| Page heading | `PageHead` | Tinted panel with the title, one line and an icon. The search of a results page goes inside it |
+| Main search | `MainSearch` | What, where, and on small screens the button for the other filters. Its boxes belong to the filter form, so all choices are sent together, without a script |
+| Result card | `ResultCard` | Every hospital, doctor, test, medicine and saved place. It changes with its own width, not the screen's. The heading is the link for the whole card |
+| Quick actions | `.tiles`, `.rows` | Home page: four main kinds of care, then the others as a list |
+| Key facts | `KeyFact` in `.key-facts` | Hours, price, doctors, insurance at the top of a profile. A fact the place has not given is left out, never guessed |
+| What happens next | `NextSteps` | Three steps, for booking a time and for sending a request |
+| Date tile | `DateTile` | Day and month beside a visit. Decorative: the full date is always written in words too |
+| Booking summary | `.summary` in `time-form.tsx` | What has been chosen so far, with the button. All its lines are there from the start, so the button does not move under a finger |
+| Sign-in page | `AuthFrame` | The form, and beside it what an account is for |
+
+A drop-down list in a form that can come back with mistakes needs `key={the value sent back}`, or it silently returns to its first choice.
 
 Use one of these before making a new one. A new component goes in this table.
 

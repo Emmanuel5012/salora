@@ -1,13 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { PageHead } from '@/components/states';
 
 export const metadata: Metadata = { title: 'How this site works' };
 
 export default function AboutPage() {
   return (
     <div className="narrow prose">
-      <h1>How this site works</h1>
-      <p>Salora is a directory of health facilities in Nigeria. Facilities choose to be listed, write their own details, and are checked by the marketplace team before they appear.</p>
+      <PageHead title="How this site works" icon="info">
+        Salora is a directory of health facilities in Nigeria. Facilities choose to be listed, write their own details, and are checked by the marketplace team before they appear.
+      </PageHead>
 
       <h2>What “verified” means</h2>
       <p>A verified listing has been checked by the marketplace team. It is not a promise about the quality of care, and details such as opening hours can change. Always call to confirm.</p>
