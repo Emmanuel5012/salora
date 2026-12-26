@@ -1,6 +1,6 @@
 import { connectionAction, createConnection, setScopes } from '@/app/actions';
 import { ActionForm } from '@/components/action-form';
-import { Badge, Card, Empty, Field, Problem, safely } from '@/components/ui';
+import { Badge, Card, Empty, Field, Filters, Problem, safely } from '@/components/ui';
 import { call } from '@/lib/api';
 import { requireViewer } from '@/lib/auth';
 import { age, label } from '@/lib/format';
@@ -18,10 +18,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     <>
       <h1>Hospital connections</h1>
       <p className="lead">Each externally hosted hospital reaches the marketplace through one approved connection. The platform decides what it may do and never sees its secrets or any patient detail.</p>
-      <nav aria-label="Filter by status" className="row">
-        <a href="/platform/connections">All</a>
-        {CONNECTION_STATUSES.map((s) => <a key={s} href={`/platform/connections?status=${s}`} aria-current={status === s ? 'true' : undefined}>{label(s)}</a>)}
-      </nav>
+      <Filters links={[{ href: '/platform/connections', text: 'All', here: !status }, ...CONNECTION_STATUSES.map((s) => ({ href: `/platform/connections?status=${s}`, text: label(s), here: status === s }))]} />
       {!loaded.ok ? <Problem error={loaded.error} /> : loaded.data.length === 0 ? <Empty>No connections{status ? ` with status ${label(status).toLowerCase()}` : ''}.</Empty> : loaded.data.map((c) => (
         <Card key={c.id} title={c.client_id} actions={<Badge status={c.status} />}>
           <dl className="kv">

@@ -26,5 +26,8 @@
   "queuesHint": "Onye na-eche, onye a kpọrọ na onye a na-elekọta",
   "sectionCare": "Ndị ọrịa na nlekọta",
   "sectionMoney": "Ịkwụ ụgwọ",
-  "sectionPhones": "Ekwentị na ọrụ na-enweghị ịntanetị"
+  "sectionPhones": "Ekwentị na ọrụ na-enweghị ịntanetị",
+  "home": "Ibe mbụ",
+  "criticalResults": "Nsonaazụ dị ize ndụ (critical)",
+  "criticalResultsHint": "Nsonaazụ chọrọ mmadụ ugbu a"
 }

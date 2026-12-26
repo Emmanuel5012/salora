@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { EmergencyNotice } from '@/components/chrome';
-import { Applied, Choice, FilterButton, FilterPanel, StateSelect } from '@/components/filters';
+import { Applied, Choice, FilterPanel, MainSearch } from '@/components/filters';
 import { ServiceCard } from '@/components/hits';
 import { Pagination } from '@/components/pagination';
 import { Problem } from '@/components/problem';
@@ -51,7 +51,9 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="wrap">
-      <PageHead title="Tests and diagnostics">Laboratory tests, scans and other services, with starting prices and how to prepare.</PageHead>
+      <PageHead title="Tests and diagnostics" icon="flask" photo={values.category === 'imaging' ? 'scan' : 'laboratory'} below={<MainSearch label="Test or service" value={typed} placeholder="Blood count, X-ray" minLength={2} states={meta?.states} state={values.state} count={[values.category, values.max_price].filter(Boolean).length} />}>
+        Laboratory tests, scans and other services, with starting prices and how to prepare.
+      </PageHead>
       <EmergencyNotice />
       {meta && (
         <nav aria-label="Kinds of service">
@@ -67,20 +69,14 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
         </nav>
       )}
       <div className="listing">
-        <FilterPanel action="/services" label="Search for a test or service">
-          <div className="field">
-            <label htmlFor="q">Test or service</label>
-            <input id="q" type="search" name="q" minLength={2} maxLength={80} defaultValue={typed ?? ''} placeholder="Blood count, X-ray" />
-          </div>
+        <FilterPanel action="/services" label="Filter tests and services">
           {meta && <Choice id="category" label="Kind" value={values.category} options={meta.service_categories.map((c) => [c, categoryLabel(c)])} />}
-          {meta && <StateSelect states={meta.states} value={values.state} />}
           <Choice id="max_price" label="Starting price" value={values.max_price} any="Any price" options={PRICES.map((p) => [p, upTo(p)])} />
           <Choice id="sort" label="Order" value={values.sort} any="By name" options={[['price', 'Lowest starting price first']]} />
         </FilterPanel>
         <div className="results">
           <div className="results-head">
             <p role="status">{result ? `${result.meta.total} result${result.meta.total === 1 ? '' : 's'}` : ''}</p>
-            <FilterButton count={[values.category, values.state, values.max_price].filter(Boolean).length} />
           </div>
           <Applied base="/services" values={values} words={words} />
           {short && <p className="problem">Type at least 2 letters.</p>}

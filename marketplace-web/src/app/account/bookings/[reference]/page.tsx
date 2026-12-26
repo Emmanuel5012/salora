@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { AccountPage, PaymentLine } from '@/components/account';
+import { DateTile } from '@/components/date-tile';
 import { CancelButton, CheckPaymentButton, PayButton } from '@/components/account-forms';
 import { Problem } from '@/components/problem';
 import { StepsLine } from '@/components/steps-line';
@@ -67,16 +68,14 @@ export default async function BookingPage({ params, searchParams }: Props) {
       {trouble !== null && <Problem error={trouble} />}
       <div className="panel">
         <StepsLine steps={visitSteps(v.status, !!v.payment && v.payment.status !== 'at_hospital')} label="Where this booking is" />
-        <p>
-          <span className={`badge ${s.tone}`}>{s.label}</span>
-        </p>
-        <dl className="facts">
+        <div className="card-top" style={{ marginBottom: '1.25rem' }}>
+          {v.starts_at && <DateTile iso={v.starts_at} />}
           <div>
-            <dt>When</dt>
-            <dd>
-              <strong>{v.starts_at ? formatDateTime(v.starts_at) : 'Time not set'}</strong>
-            </dd>
+            <h2 style={{ margin: '0 0 0.4rem' }}>{v.starts_at ? formatDateTime(v.starts_at) : 'Time not set'}</h2>
+            <span className={`badge ${s.tone}`}>{s.label}</span>
           </div>
+        </div>
+        <dl className="facts two">
           <div>
             <dt>Where</dt>
             <dd>

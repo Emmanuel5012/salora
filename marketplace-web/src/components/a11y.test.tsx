@@ -8,7 +8,7 @@ vi.mock('@/app/booking-status/actions', () => ({ checkBookingStatus: async () =>
 import { BookingForm } from './booking-form';
 import { SiteFooter, SiteHeader } from './chrome';
 import { FacilityCard } from './facility';
-import { FacilityFilters } from './filters';
+import { FacilityFilters, MainSearch } from './filters';
 import { LookupForm } from './lookup-form';
 import { Pagination } from './pagination';
 
@@ -35,6 +35,7 @@ describe('accessibility of the building blocks', () => {
   it('the search filters, the result card and the pager', async () => {
     const { container } = render(
       <div>
+        <MainSearch label="Name, service or area" placeholder="Maternity, Ikeja" states={meta.states} count={0} />
         <FacilityFilters meta={meta} values={{}} />
         <ul>
           <FacilityCard f={facility} />

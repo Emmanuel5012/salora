@@ -119,11 +119,13 @@ class _BookAppointmentScreenState extends State<BookAppointmentScreen> {
     final ready = _patient != null && _slotId != null && !_booking;
     return Scaffold(
       appBar: AppBar(title: const Text('Book an appointment')),
-      body: ScreenList(
+      body: KeepTyping(
+        fields: [_reason],
+        child: ScreenList(
         children: [
           const Heading('Who is coming'),
           RowCard(
-            leading: _patient == null ? const ToneIcon(Icons.person_search_outlined, SaloraColors.teal) : Initials(_patient!.name, person: true),
+            leading: _patient == null ? const ToneIcon(Icons.person_search_outlined, SaloraColors.brand) : Initials(_patient!.name, person: true),
             title: _patient == null ? 'Choose a patient' : _patient!.name,
             text: _patient == null ? null : '${_patient!.mrn} · born ${_patient!.dateOfBirth}',
             onTap: _pickPatient,
@@ -155,7 +157,7 @@ class _BookAppointmentScreenState extends State<BookAppointmentScreen> {
           if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ErrorBanner(_error!)),
           FilledButton(onPressed: ready ? _book : null, child: Text(_booking ? 'Booking…' : 'Book')),
         ],
-      ),
+      )),
     );
   }
 }

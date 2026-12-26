@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salora_staff/core/parts.dart';
+import 'package:salora_staff/core/theme.dart';
 import 'package:salora_staff/features/lab/lab_repository.dart';
 import 'package:salora_staff/features/lab/lab_screens.dart';
 import 'package:salora_staff/features/patients/patient_detail_screen.dart';
@@ -25,6 +26,8 @@ void main() {
     expect(LabResultRow.fromJson(row('Hb', 9.1, flag: 'L')).abnormal, true);
     expect(LabResultRow.fromJson(row('Hb', 13, flag: 'normal')).abnormal, false);
     expect(LabResultRow.fromJson(row('Hb', 13, flag: 'N')).abnormal, false);
+    expect(LabResultRow.fromJson(row('Hb', 13, flag: 'unflagged')).abnormal, false, reason: 'there was no range to compare it with, so it is not a finding');
+    expect(LabResultRow.fromJson(row('K', 6.9, flag: 'critical_high')).flagText, 'Critically high');
     expect(LabResultRow.fromJson(row('Hb', 13)).abnormal, false);
     expect(LabResultRow.fromJson(row('Hb', 13, flag: '')).abnormal, false);
   });
@@ -68,10 +71,15 @@ void main() {
     final rig = await readyRig(['patients.view', 'lab-results.view']);
     rig.server.routes['GET lab-requests'] = (r) => json({'data': [req('r1', 'completed')]});
     rig.server.routes['GET lab-requests/r1/report'] = (r) => json({'data': {
-          'request_id': 'r1', 'patient_id': 'p1', 'status': 'completed', 'complete': true,
+          'request_id': 'r1', 'number': 'LAB-000001', 'patient_id': 'p1', 'status': 'completed', 'complete': true,
+          'patient': {'name': 'Ada Okafor', 'mrn': 'MRN-1', 'date_of_birth': '1990-01-01', 'sex': 'female'},
           'tests': [
             {'test': 'Full blood count', 'results': [row('Haemoglobin', 9.1, unit: 'g/dL', flag: 'L', reference: '12.0 - 15.5'), row('White cells', 6.2, unit: '10^9/L', flag: 'normal', reference: '4.0 - 11.0')]},
+            {'test': 'Urine culture', 'results': [], 'microbiology': {'version': 1, 'growth': 'growth', 'gram_stain': null, 'comment': null, 'isolates': [
+              {'organism': 'Escherichia coli', 'colony_count': '>10^5 CFU/mL', 'susceptibilities': [{'antibiotic': 'Nitrofurantoin', 'interpretation': 'S'}, {'antibiotic': 'Ampicillin', 'interpretation': 'R'}, {'antibiotic': 'Gentamicin', 'interpretation': 'S'}]},
+            ]}},
             {'test': 'Malaria film', 'results': [row('Parasites', 'Not seen')]},
+            {'test': 'Lactate', 'results': [row('Lactate', 1.4, unit: 'mmol/L', flag: 'unflagged')]},
           ],
         }});
     await t.pumpWidget(appWith(rig.session, LabRequestListScreen(key: UniqueKey(), patient: _patient)));
@@ -79,22 +87,29 @@ void main() {
     await t.tap(find.text('Results ready'));
     await t.pumpAndSettle();
     expect(find.text('All results are verified.'), findsOneWidget);
+    expect(find.text('MRN-1 · born 1990-01-01 · female'), findsOneWidget, reason: 'a result page says whose results these are');
+    expect(find.text('Escherichia coli · >10^5 CFU/mL'), findsOneWidget);
+    expect(find.text('Susceptible: Nitrofurantoin, Gentamicin'), findsOneWidget);
+    expect(find.text('Resistant: Ampicillin'), findsOneWidget);
     expect(find.text('Full blood count'), findsOneWidget);
-    expect(find.text('9.1 g/dL  (L)'), findsOneWidget);
+    expect(find.text('Low'), findsOneWidget, reason: 'said in words, and only for the one value outside its range');
+    expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+    expect(find.text('No reference range'), findsOneWidget);
+    expect(t.widget<Text>(find.text('1.4 mmol/L')).style?.color, isNot(SaloraColors.red));
     expect(find.text('6.2 10^9/L'), findsOneWidget);
     expect(find.text('Reference 12.0 - 15.5'), findsOneWidget);
     expect(find.text('Not seen'), findsOneWidget);
-    final low = t.widget<Text>(find.text('9.1 g/dL  (L)'));
+    final low = t.widget<Text>(find.text('9.1 g/dL'));
     expect(low.style?.fontWeight, FontWeight.w700, reason: 'An abnormal value stands out.');
   });
 
   testWidgets('a report that is not complete says so, and shows only what is verified', (t) async {
     size(t);
     final rig = await readyRig(['patients.view', 'lab-results.view']);
-    rig.server.routes['GET lab-requests/r1/report'] = (r) => json({'data': {'request_id': 'r1', 'patient_id': 'p1', 'status': 'in_progress', 'complete': false, 'tests': []}});
+    rig.server.routes['GET lab-requests/r1/report'] = (r) => json({'data': {'request_id': 'r1', 'patient_id': 'p1', 'status': 'in_progress', 'complete': false, 'tests': [], 'pending_tests': ['Potassium']}});
     await t.pumpWidget(appWith(rig.session, LabReportScreen(key: UniqueKey(), requestId: 'r1', status: 'in_progress')));
     await t.pumpAndSettle();
-    expect(find.textContaining('Some results are not ready yet'), findsOneWidget);
+    expect(find.textContaining('Some results are not ready yet: Potassium.'), findsOneWidget);
     expect(find.text('No verified results yet.'), findsOneWidget);
   });
 

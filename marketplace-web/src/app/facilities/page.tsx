@@ -2,12 +2,14 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { EmergencyNotice } from '@/components/chrome';
 import { FacilityCard } from '@/components/facility';
-import { Applied, FacilityFilters, FilterButton } from '@/components/filters';
+import { Applied, FacilityFilters, MainSearch } from '@/components/filters';
 import { Pagination } from '@/components/pagination';
 import { Problem } from '@/components/problem';
 import { Empty, PageHead } from '@/components/states';
 import { getInsurers, getMeta, searchFacilities } from '@/lib/api';
 import { categoryLabel } from '@/lib/format';
+import { typeIcon } from '@/components/icon';
+import type { PhotoName } from '@/lib/photos';
 import { flag, inList, one, pageNumber, withParams } from '@/lib/query';
 import { visitorIp } from '@/lib/server';
 import type { FacilityCard as Card, Meta, Paged } from '@/lib/types';
@@ -23,6 +25,7 @@ const KINDS: Record<string, { title: string; tab: string; text: string }> = {
   diagnostic: { title: 'Diagnostic centres', tab: 'Diagnostic centres', text: 'Centres for X-ray, ultrasound and other scans.' },
   dental: { title: 'Dental clinics', tab: 'Dental', text: 'Dental clinics listed on Salora.' },
 };
+const PICTURE: Record<string, PhotoName> = { pharmacy: 'pharmacy', laboratory: 'laboratory', diagnostic: 'scan' };
 const kind = (type?: string) => KINDS[type ?? ''] ?? KINDS['']!;
 
 export async function generateMetadata({ searchParams }: { searchParams: Params }): Promise<Metadata> {
@@ -73,10 +76,13 @@ export default async function FacilitiesPage({ searchParams }: { searchParams: P
     verified: 'Verified',
   };
   const k = kind(values.type);
+  const inUse = Object.entries(words).filter(([key, w]) => key !== 'q' && key !== 'state' && w && values[key as keyof typeof values]).length;
 
   return (
     <div className="wrap">
-      <PageHead title={k.title}>{k.text}</PageHead>
+      <PageHead title={k.title} icon={typeIcon(values.type ?? 'hospital')} photo={PICTURE[values.type ?? ''] ?? 'reception'} below={<MainSearch label="Name, service or area" value={values.q} placeholder="Maternity, Ikeja" states={meta.states} state={values.state} count={inUse} />}>
+        {k.text}
+      </PageHead>
       <EmergencyNotice />
       <nav aria-label="Kinds of facility">
         <ul className="chips chip-row">
@@ -94,7 +100,6 @@ export default async function FacilitiesPage({ searchParams }: { searchParams: P
         <div className="results">
           <div className="results-head">
             <p role="status">{result ? `${result.meta.total} ${result.meta.total === 1 ? 'facility' : 'facilities'} found` : ''}</p>
-            <FilterButton count={Object.entries(words).filter(([key, w]) => w && values[key as keyof typeof values]).length} />
           </div>
           <Applied base="/facilities" values={values} words={words} />
           {error ? <Problem error={error} /> : null}

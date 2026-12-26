@@ -1,6 +1,6 @@
 import { invoiceAction, overrideEntitlements, setPlanPrice } from '@/app/actions';
 import { ActionForm } from '@/components/action-form';
-import { Card, Empty, Field, Problem, safely } from '@/components/ui';
+import { Card, Empty, Field, Problem, safely, Table } from '@/components/ui';
 import { call } from '@/lib/api';
 import { requireViewer } from '@/lib/auth';
 import { label } from '@/lib/format';
@@ -20,25 +20,22 @@ export default async function Page() {
       <h1>Packages</h1>
       <p className="lead">What each package allows. A hospital can be given more for one contract below; every change is recorded with its reason.</p>
       {!loaded.ok ? <Problem error={loaded.error} /> : loaded.data.length === 0 ? <Empty>No packages are set up.</Empty> : (
-        <Card title="Packages">
-          <table>
-            <thead><tr><th>Package</th><th>Price</th><th>Facilities</th><th>People</th><th>Domains</th><th>Deployment models</th><th>Webhooks</th><th>Advanced sign-in</th><th>Branding</th></tr></thead>
-            <tbody>
-              {loaded.data.map((p) => (
-                <tr key={p.code}>
-                  <td>{p.name}<br /><small><code>{p.code}</code></small></td>
-                  <td>{money(p.price_minor)}{p.billing_interval ? ` / ${p.billing_interval === 'yearly' ? 'year' : 'month'}` : ''}</td>
-                  <td>{p.entitlements ? (p.entitlements.max_facilities ?? 'Unlimited') : 'not set'}</td>
-                  <td>{p.entitlements ? (p.entitlements.max_users ?? 'Unlimited') : 'not set'}</td>
-                  <td>{p.entitlements ? (p.entitlements.max_domains ?? 'Unlimited') : 'not set'}</td>
-                  <td>{p.entitlements?.deployment_models.map(label).join(', ') ?? 'not set'}</td>
-                  <td>{p.entitlements ? (p.entitlements.webhooks ? 'Yes' : 'No') : 'not set'}</td>
-                  <td>{p.entitlements ? (p.entitlements.advanced_auth ? 'Yes' : 'No') : 'not set'}</td>
-                  <td>{p.entitlements ? label(p.entitlements.branding) : 'not set'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <Card>
+          <Table name="Packages" heads={['Package', 'Price', 'Facilities', 'People', 'Domains', 'Deployment models', 'Webhooks', 'Advanced sign-in', 'Branding']}>
+            {loaded.data.map((p) => (
+              <tr key={p.code}>
+                <th scope="row">{p.name}<br /><small><code>{p.code}</code></small></th>
+                <td>{money(p.price_minor)}{p.billing_interval ? ` / ${p.billing_interval === 'yearly' ? 'year' : 'month'}` : ''}</td>
+                <td>{p.entitlements ? (p.entitlements.max_facilities ?? 'Unlimited') : 'not set'}</td>
+                <td>{p.entitlements ? (p.entitlements.max_users ?? 'Unlimited') : 'not set'}</td>
+                <td>{p.entitlements ? (p.entitlements.max_domains ?? 'Unlimited') : 'not set'}</td>
+                <td>{p.entitlements?.deployment_models.map(label).join(', ') ?? 'not set'}</td>
+                <td>{p.entitlements ? (p.entitlements.webhooks ? 'Yes' : 'No') : 'not set'}</td>
+                <td>{p.entitlements ? (p.entitlements.advanced_auth ? 'Yes' : 'No') : 'not set'}</td>
+                <td>{p.entitlements ? label(p.entitlements.branding) : 'not set'}</td>
+              </tr>
+            ))}
+          </Table>
           <p className="empty">A package with nothing set is treated as the most restricted. Re-run the seeder after an upgrade to write these values.</p>
         </Card>
       )}
@@ -53,23 +50,20 @@ export default async function Page() {
       </Card>
       <Card title="Package invoices">
         {!invoices.ok ? <Problem error={invoices.error} /> : invoices.data.length === 0 ? <Empty>No package invoices yet.</Empty> : (
-          <table>
-            <thead><tr><th>Number</th><th>Organization</th><th>Period</th><th>Amount</th><th>Status</th><th><span className="sr">Action</span></th></tr></thead>
-            <tbody>
-              {invoices.data.map((i) => (
-                <tr key={i.id}>
-                  <td>{i.number}</td><td><code>{i.organization_id}</code></td><td>{i.period_start} to {i.period_end}</td><td>{money(i.amount_minor)}</td>
-                  <td>{label(i.status)}{i.overdue ? ' (overdue)' : ''}{i.payment_reference ? <><br /><small>{i.payment_reference}</small></> : null}</td>
-                  <td>{i.status === 'issued' && (
-                    <ActionForm action={invoiceAction} submit="Record payment" inline>
-                      <input type="hidden" name="id" value={i.id} /><input type="hidden" name="action" value="paid" />
-                      <input name="reference" placeholder="Bank reference" required />
-                    </ActionForm>
-                  )}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <Table name="Package invoices" heads={['Number', 'Organization', 'Period', 'Amount', 'Status', 'Action']}>
+            {invoices.data.map((i) => (
+              <tr key={i.id}>
+                <th scope="row">{i.number}</th><td><code>{i.organization_id}</code></td><td>{i.period_start} to {i.period_end}</td><td>{money(i.amount_minor)}</td>
+                <td>{label(i.status)}{i.overdue ? ' (overdue)' : ''}{i.payment_reference ? <><br /><small>{i.payment_reference}</small></> : null}</td>
+                <td>{i.status === 'issued' && (
+                  <ActionForm action={invoiceAction} submit="Record payment" inline>
+                    <input type="hidden" name="id" value={i.id} /><input type="hidden" name="action" value="paid" />
+                    <input name="reference" placeholder="Bank reference" required />
+                  </ActionForm>
+                )}</td>
+              </tr>
+            ))}
+          </Table>
         )}
       </Card>
       <Card title="Override for one hospital">

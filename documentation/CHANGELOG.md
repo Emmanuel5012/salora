@@ -2,6 +2,45 @@
 
 ## Unreleased
 
+### Design overhaul, stage 3: the hospital workspace and the administration portal
+- **Staff app on a computer:** it is now a workspace with a menu at the side, a patient search in the top bar on every page (Ctrl K), notifications, and a red button while a critical result waits. Phones keep the phone layout.
+- **A dashboard for each role:** what is waiting, today's appointments, laboratory requests, prescriptions, invoices, beds, emergency, low stock, money received and the last 30 days. Everything comes from the hospital's own records and follows the person's permissions. A number that could not be loaded says so instead of showing 0.
+- **Lists are tables** on a computer: patients, appointments, queues, visits, laboratory, pharmacy, billing, records and phones. On a phone they are cards, as before.
+- **Patient record on one page:** identity and allergies first, then visits, vital signs, laboratory, appointments and prescriptions.
+- **Allergies are always in view** on the patient, visit, prescription and dispensing pages, for people who may read them. "Could not be loaded" is never shown as "none recorded". Where a medicine is approved or given, the box also says that the automatic check compares names and ingredients only (ADR-025).
+- **New screen: critical results,** with the patient, the value and an acknowledgement note. It uses the existing API.
+- **Registration** has two fields to a row on a computer, so it fits on one screen.
+- **Typed words are kept:** going back or choosing in the menu asks first when a form has unsaved words.
+- **Administration portal:** a menu with icons that marks the open page and becomes a drawer on a phone, tables that become cards on a phone, its own confirmation box with "Cancel" first, a loading outline, and an error page.
+- **Fixed, laboratory report:** a result with no reference range was shown in red as if it were abnormal. It now says "No reference range". Flags are written in words ("High", "Critically low") instead of codes. The report names the patient and the tests still to come, and shows culture results (what grew, which medicines work), which were left out before.
+- **Fixed, appointments:** a day with more than 50 appointments showed only the first 50.
+- **API:** the laboratory worklist and the critical results list also say which patient each row is about. Only people who may see patients get this.
+- **Unchanged:** permissions, addresses, database, and what is sent when something is saved.
+
+### Marketplace website: photos, one short film and movement
+- **Photos:** fourteen, on the home page, the headings of the search and care pages, and the sign-in page. They are free stock pictures kept in the project, each with its source and licence in `documentation/DESIGN_ASSETS_AND_ATTRIBUTION.md`. None is on a listing, profile or record, and "How this site works" tells visitors that they do not show places or people on Salora.
+- **Film:** five silent seconds in a new home page section, "Care that comes to you", with a pause button. It is fetched only when in view, and does not start by itself for people who ask for less movement, save data or are on a slow line.
+- **Movement:** pages fade into each other, a tile's photo grows into the next page's heading, home page sections and the first search results settle in, and menus and the filter sheet slide. A patient's records and mistake messages do not move. People who ask for less movement get none, and nothing depends on a script to be visible.
+- **Size:** each photo is under 60 KB, only the size a screen needs is fetched, and phones skip the ones they do not show. Pictures may be kept by the browser for a month.
+- **Hosting:** the marketplace image now includes the `public` folder.
+
+### Design overhaul, stage 2: the marketplace website
+- **Home page:** one large panel with a drawn map of Nigeria, the search hanging over its edge, popular searches, four main kinds of care as tiles and the other eight as a list, verified listings, how booking works.
+- **Header and menu:** an "Emergency 112" button on every page; the More menu has two columns.
+- **Results pages** (hospitals, doctors, tests, medicines, saved, search): the main search is at the top and always in view, other filters are beside the results or in a sheet on a phone, and every result uses the same card with its price and buttons in one place.
+- **Profiles:** hours today, consultation price, number of doctors and insurance in one row at the top; what happens next beside the booking button.
+- **Booking a time:** on one page, with days as calendar tiles, times grouped by morning, afternoon and evening, and a summary that fills in while choosing.
+- **Account:** calendar tile for the next visit; sign-in and registration say what an account is for.
+- **Fixed:** after a mistake in the booking or request form, the chosen service and doctor went back to the first choice without saying so. A request could then be sent without them. They are now kept, with tests.
+- **Unchanged:** addresses, API calls, what is sent to hospitals, and the wording about verification. Pages still work without JavaScript.
+
+### Design overhaul, stage 1: one design system
+- **New colours everywhere:** violet and indigo on a pale violet page, measured from the picture the owner chose. They replace teal and blue on the marketplace and in both phone apps, and the administration portal now matches them.
+- **Shared values:** colours, sizes, spacing, corners and shadows are in `tokens.css` on both websites and in the shared phone app theme. Tests check that they stay the same and that words can be read on every background.
+- **Controls:** buttons have their own look when hovered, pressed and unavailable (no longer just faded). Fields, cards, tables, status labels and messages follow one style.
+- **Portal:** white sidebar, the marketplace's font, tables on cards, and a clearer sign-in page.
+- **Guide:** `documentation/DESIGN_SYSTEM.md`. Screen layouts change in the next stages; what each screen does is unchanged.
+
 ### Security update: date library
 - **Security:** `nesbot/carbon` 3.17.0 (two advisories published on 26 December about slow parsing of very long dates, which also stopped CI at its `composer audit` step).
 

@@ -45,7 +45,7 @@ class OfflineAppointments extends StatelessWidget {
             final queues = manager.data.queues.values.where((q) => q['facility_id'] == a['facility_id']).toList();
             final canCheckIn = mayCheckIn && a['status'] == 'confirmed' && !waiting.contains(id) && queues.isNotEmpty;
             return RowCard(
-              leading: const ToneIcon(Icons.event_available_outlined, SaloraColors.blue),
+              leading: const ToneIcon(Icons.event_available_outlined, SaloraColors.info),
               title: p == null ? 'Patient' : '${p['first_name']} ${p['last_name']}',
               text: '${time(a['starts_at'] as String?)} · ${statusText('${a['status']}')}${p?['mrn'] == null ? '' : ' · ${p!['mrn']}'}',
               pills: [if (waiting.contains(id)) const Pill('Check-in waiting to be sent', SaloraColors.amber, icon: Icons.schedule)],

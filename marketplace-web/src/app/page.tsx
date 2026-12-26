@@ -1,25 +1,33 @@
 import Link from 'next/link';
 import { EmergencyNotice } from '@/components/chrome';
 import { FacilityCard } from '@/components/facility';
-import { HeroArt } from '@/components/hero-art';
+import { Clip } from '@/components/clip';
+import { BookingArt, HeroArt } from '@/components/hero-art';
 import { Icon, type IconName } from '@/components/icon';
+import { Photo } from '@/components/photo';
 import { SearchBox } from '@/components/search-box';
 import { featuredFacilities, getMeta } from '@/lib/api';
+import type { PhotoName } from '@/lib/photos';
 import type { FacilityCard as Card, Meta } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
-const SERVICES: { href: string; icon: IconName; title: string; what: string; go: string; tint?: string; wide?: string }[] = [
-  { href: '/facilities', icon: 'hospital', title: 'Hospitals and clinics', what: 'Compare services, opening hours, insurance and starting prices, then book or call.', go: 'Find a hospital', wide: 'lead-card' },
-  { href: '/doctors', icon: 'doctor', title: 'Find a doctor', what: 'Search by name or specialty and see where each doctor works.', go: 'Find a doctor', wide: 'lead-card blue' },
-  { href: '/medicines', icon: 'pill', title: 'Pharmacies and medicines', what: 'See which pharmacies report having a medicine.', go: 'Find a medicine', tint: 'violet' },
-  { href: '/facilities?type=laboratory', icon: 'flask', title: 'Laboratories', what: 'Find a laboratory for blood and other tests.', go: 'Find a laboratory', tint: 'amber' },
-  { href: '/services?category=imaging', icon: 'scan', title: 'Diagnostic centres and scans', what: 'X-ray, ultrasound and other scans, and how to prepare.', go: 'Find a scan', tint: 'amber' },
-  { href: '/care/ambulance', icon: 'ambulance', title: 'Ambulance services', what: 'Who lists an ambulance, and what to do in an emergency.', go: 'See ambulance help' },
-  { href: '/care/home-care', icon: 'home', title: 'Home healthcare', what: 'Nursing, tests and care offered at your home.', go: 'See home care', tint: 'blue' },
-  { href: '/care/telemedicine', icon: 'video', title: 'Telemedicine', what: 'Places that offer care by phone or video.', go: 'See remote care', tint: 'blue' },
-  { href: '/care/packages', icon: 'clipboard', title: 'Health packages', what: 'Check-ups and bundles offered by hospitals and labs.', go: 'See packages' },
-  { href: '/insurance', icon: 'shield', title: 'Insurance providers', what: 'Find who accepts your health insurance.', go: 'Check your insurance', tint: 'violet' },
+/** What most people come for, then the other kinds of care. */
+const MAIN: { href: string; icon: IconName; photo: PhotoName; title: string; what: string; tint?: string }[] = [
+  { href: '/facilities', icon: 'hospital', photo: 'reception', title: 'Hospitals and clinics', what: 'Compare services, hours, insurance and starting prices' },
+  { href: '/doctors', icon: 'doctor', photo: 'doctor', title: 'Doctors', what: 'Search by name or specialty and see where they work', tint: 'teal' },
+  { href: '/medicines', icon: 'pill', photo: 'pharmacy', title: 'Medicines', what: 'See which pharmacies report having what you need', tint: 'violet' },
+  { href: '/services', icon: 'flask', photo: 'laboratory', title: 'Tests and scans', what: 'Find who offers a test, from what price, and how to prepare', tint: 'amber' },
+];
+const OTHER: { href: string; icon: IconName; title: string; what: string }[] = [
+  { href: '/facilities?type=laboratory', icon: 'flask', title: 'Laboratories', what: 'Blood and other tests' },
+  { href: '/services?category=imaging', icon: 'scan', title: 'Diagnostic centres', what: 'X-ray, ultrasound and other scans' },
+  { href: '/care/home-care', icon: 'home', title: 'Home healthcare', what: 'Nursing and tests at your home' },
+  { href: '/care/telemedicine', icon: 'video', title: 'Telemedicine', what: 'Care by phone or video' },
+  { href: '/care/packages', icon: 'clipboard', title: 'Health packages', what: 'Check-ups at one price' },
+  { href: '/insurance', icon: 'shield', title: 'Insurance providers', what: 'Who accepts your insurance' },
+  { href: '/care/ambulance', icon: 'ambulance', title: 'Ambulance services', what: 'Who lists one, and what to do first' },
+  { href: '/facilities?type=pharmacy', icon: 'pill', title: 'Pharmacies', what: 'Browse them by state' },
 ];
 
 const POPULAR = [
@@ -42,11 +50,6 @@ export default async function Home() {
   const [meta, featured] = await Promise.all([quietly<Meta | null>(getMeta, null), quietly<Card[]>(featuredFacilities, [])]);
   return (
     <div className="home">
-      <div className="emergency-strip">
-        <div className="wrap">
-          <EmergencyNotice />
-        </div>
-      </div>
       <section className="hero" aria-labelledby="hero-title">
         <div className="wrap">
           <div className="hero-top">
@@ -57,7 +60,13 @@ export default async function Home() {
             <HeroArt />
           </div>
           <SearchBox states={meta?.states ?? []} />
-          <ul className="chips" aria-label="Popular searches">
+        </div>
+      </section>
+
+      <div className="wrap">
+        <div className="popular">
+          <h2 id="popular">Popular searches</h2>
+          <ul className="chips" aria-labelledby="popular">
             {POPULAR.map(([label, href]) => (
               <li key={href}>
                 <Link className="chip" href={href} prefetch={false}>
@@ -67,27 +76,39 @@ export default async function Home() {
             ))}
           </ul>
         </div>
-      </section>
+        <EmergencyNotice />
 
-      <div className="wrap">
         <div className="section-head">
           <div>
             <h2>What do you need today?</h2>
             <p>Searching is free, and you do not need an account.</p>
           </div>
         </div>
-        <ul className="services">
-          {SERVICES.map((s) => (
-            <li key={s.href} className={s.wide ? 'wide' : undefined}>
-              <Link className={s.wide ? `service-card ${s.wide}` : 'service-card'} href={s.href} prefetch={false}>
-                <span className={s.tint ? `mark ${s.tint}` : 'mark'}>
-                  <Icon name={s.icon} />
+        <ul className="tiles">
+          {MAIN.map((s) => (
+            <li key={s.href}>
+              <Link className={s.tint ? `tile ${s.tint}` : 'tile'} href={s.href} prefetch={false}>
+                <span className="frame">
+                  <Photo name={s.photo} sizes="(min-width: 64rem) 18rem, 46vw" travels />
                 </span>
+                <Icon name={s.icon} />
                 <strong>{s.title}</strong>
                 <span className="what">{s.what}</span>
-                <span className="go">
-                  {s.go}
+                <span className="go" aria-hidden="true">
                   <Icon name="right" />
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <ul className="rows panel">
+          {OTHER.map((s) => (
+            <li key={s.href}>
+              <Link href={s.href} prefetch={false}>
+                <Icon name={s.icon} />
+                <span>
+                  <strong>{s.title}</strong>
+                  <small>{s.what}</small>
                 </span>
               </Link>
             </li>
@@ -114,24 +135,53 @@ export default async function Home() {
           </section>
         )}
 
-        <section aria-labelledby="how">
-          <div className="section-head">
-            <h2 id="how">How booking works</h2>
+        <section className="at-home" aria-labelledby="at-home">
+          <Clip name="home-care">
+            <Photo name="home-care" sizes="(min-width: 56rem) 40rem, 94vw" />
+          </Clip>
+          <div>
+            <h2 id="at-home">Care that comes to you</h2>
+            <p>Some facilities offer nursing and tests at your home, or care by phone or video. You can see who lists it, and from what price.</p>
+            <div className="actions">
+              <Link className="btn" href="/care/home-care" prefetch={false}>
+                <Icon name="home" />
+                Home healthcare
+              </Link>
+              <Link className="btn secondary" href="/care/telemedicine" prefetch={false}>
+                <Icon name="video" />
+                Telemedicine
+              </Link>
+            </div>
           </div>
-          <ol className="steps">
-            <li>
-              <h3>Find a place</h3>
-              <p>Search by name, service, medicine or area, and compare what each place offers.</p>
-            </li>
-            <li>
-              <h3>Ask for a visit</h3>
-              <p>Send a request without an account, or pick a free time where the hospital offers them.</p>
-            </li>
-            <li>
-              <h3>The hospital confirms</h3>
-              <p>They call you or confirm online. You can check the answer here at any time.</p>
-            </li>
-          </ol>
+        </section>
+
+        <section className="how" aria-labelledby="how">
+          <div>
+            <h2 id="how">How booking works</h2>
+            <ol className="steps">
+              <li>
+                <h3>Find a place</h3>
+                <p>Search by name, service, medicine or area, and compare what each place offers.</p>
+              </li>
+              <li>
+                <h3>Ask for a visit</h3>
+                <p>Send a request without an account, or pick a free time where the hospital offers them.</p>
+              </li>
+              <li>
+                <h3>The hospital confirms</h3>
+                <p>They call you or confirm online. You can check the answer here at any time.</p>
+              </li>
+            </ol>
+            <div className="actions">
+              <Link className="btn" href="/facilities?bookable=1">
+                Find a place to book
+              </Link>
+              <Link className="btn secondary" href="/booking-status" prefetch={false}>
+                Check a request
+              </Link>
+            </div>
+          </div>
+          <BookingArt />
         </section>
 
         <section className="trust" aria-labelledby="trust">

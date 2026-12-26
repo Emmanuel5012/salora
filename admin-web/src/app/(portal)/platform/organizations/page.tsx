@@ -1,6 +1,6 @@
 import { organizationAction } from '@/app/actions';
 import { ActionForm } from '@/components/action-form';
-import { Badge, Empty, Problem, safely } from '@/components/ui';
+import { Badge, Empty, Problem, safely, Table } from '@/components/ui';
 import { call } from '@/lib/api';
 import { requireViewer } from '@/lib/auth';
 import { label, when } from '@/lib/format';
@@ -29,20 +29,17 @@ export default async function Page() {
       <h1>Organizations</h1>
       <p className="lead">Every hospital and provider on the platform. Suspending an organization stops its people from using it; nothing is deleted and reactivating restores it. A demo organization is suspended automatically 72 hours after it is created or extended.</p>
       {!loaded.ok ? <Problem error={loaded.error} /> : loaded.data.length === 0 ? <Empty>No organizations yet.</Empty> : (
-        <table>
-          <thead><tr><th>Name</th><th>Type</th><th>Status</th><th>Demo</th><th>Action</th></tr></thead>
-          <tbody>
-            {loaded.data.map((o) => (
-              <tr key={o.id}>
-                <td>{o.name}</td>
-                <td>{label(o.type)}</td>
-                <td><Badge status={o.status} /></td>
-                <td>{o.demo_expires_at ? (new Date(o.demo_expires_at).getTime() <= Date.now() ? <>Expired {when(o.demo_expires_at)}</> : <>Until {when(o.demo_expires_at)}</>) : ''}</td>
-                <td><Actions o={o} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <Table name="Organizations" heads={['Name', 'Type', 'Status', 'Demo', 'Action']}>
+          {loaded.data.map((o) => (
+            <tr key={o.id}>
+              <th scope="row">{o.name}</th>
+              <td>{label(o.type)}</td>
+              <td><Badge status={o.status} /></td>
+              <td>{o.demo_expires_at ? (new Date(o.demo_expires_at).getTime() <= Date.now() ? <>Expired {when(o.demo_expires_at)}</> : <>Until {when(o.demo_expires_at)}</>) : ''}</td>
+              <td><Actions o={o} /></td>
+            </tr>
+          ))}
+        </Table>
       )}
     </>
   );

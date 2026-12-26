@@ -1,0 +1,81 @@
+/* Salora design tokens. The same file is in marketplace-web and admin-web (a test keeps them identical), and the phone apps use the same values in
+   frontend/packages/salora_core/lib/theme.dart. What each one is for: documentation/DESIGN_SYSTEM.md.
+   Every -text colour can be read (4.5:1 or better) on white, on the page and on its own -soft colour; tokens.test.ts checks that. */
+
+:root {
+  /* brand */
+  --brand: #5b5bea;
+  --brand-strong: #4a48cc;
+  --brand-press: #3e3a93;
+  --brand-soft: #edebfd;
+  --brand-faint: #f2f1fd;
+  --brand-line: #cbc8f6;
+  --accent: #7a55d8;
+  --accent-text: #6a45c9;
+  --accent-soft: #f1ecfc;
+  --indigo: #2d2c72;
+  --band: linear-gradient(115deg, #2d2c72 0%, #5b5bea 58%, #7a55d8 100%);
+
+  /* surfaces and words */
+  --bg: #f7f5fe;
+  --surface: #fff;
+  --ink: #171527;
+  --text: #393847;
+  --muted: #63616d;
+  --line: #ededf4;
+  --field-line: #8a87a3;
+  --off: #ededf4;
+  --off-text: #6f6d80;
+  --on-dark: #d9d8f2;
+  --focus: #2d2c72;
+
+  /* status: the plain colour is for icons and shapes beside words, never for the words */
+  --good: #63b786;
+  --good-text: #1f6b41;
+  --good-soft: #e8f6ed;
+  --good-line: #bfe3cd;
+  --warn: #f89a45;
+  --warn-text: #8a4a08;
+  --warn-soft: #fff3e5;
+  --warn-line: #f8d9b5;
+  --bad: #b3262e;
+  --bad-press: #8c1b22;
+  --bad-soft: #fdeeee;
+  --bad-line: #f3cdcf;
+  --info: #46a8b5;
+  --info-text: #1d6772;
+  --info-soft: #e6f5f7;
+  --info-line: #b9e0e6;
+
+  /* type */
+  --t-xs: 0.75rem;
+  --t-s: 0.875rem;
+  --t-m: 1rem;
+  --t-l: 1.25rem;
+  --t-xl: 1.5rem;
+  --t-2xl: 2rem;
+  --t-3xl: 2.75rem;
+
+  /* space */
+  --s-1: 0.25rem;
+  --s-2: 0.5rem;
+  --s-3: 0.75rem;
+  --s-4: 1rem;
+  --s-6: 1.5rem;
+  --s-8: 2rem;
+  --s-12: 3rem;
+  --s-16: 4rem;
+
+  /* corners, depth, movement */
+  --r-s: 0.625rem;
+  --r-m: 1rem;
+  --r-l: 1.5rem;
+  --r-full: 999px;
+  --shadow-1: 0 1px 2px rgb(45 44 114 / 4%), 0 4px 16px rgb(45 44 114 / 4%);
+  --shadow-2: 0 2px 6px rgb(45 44 114 / 6%), 0 12px 32px rgb(45 44 114 / 10%);
+  --shadow-3: 0 4px 12px rgb(45 44 114 / 8%), 0 24px 56px rgb(45 44 114 / 20%);
+  --veil: rgb(23 21 39 / 45%);
+  --quick: 160ms ease-out;
+  --steady: 280ms cubic-bezier(0.2, 0, 0, 1);
+  --calm: 560ms cubic-bezier(0.2, 0, 0, 1);
+}

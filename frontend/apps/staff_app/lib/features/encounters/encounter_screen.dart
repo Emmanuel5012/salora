@@ -8,6 +8,8 @@ import '../../core/ui.dart';
 import '../patients/patient_repository.dart';
 import '../vitals/vitals_screen.dart' show VitalsScreen, stamp;
 import 'encounter_list_screen.dart' show encounterTypeLabel;
+import '../patients/allergy_box.dart';
+import '../patients/record_blocks.dart' show VitalsTable;
 import 'encounter_repository.dart';
 import 'note_screen.dart';
 
@@ -106,31 +108,32 @@ class _EncounterScreenState extends State<EncounterScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(d == null ? 'Visit' : encounterTypeLabel(d.summary.type))),
       body: ScreenList(
+        wide: true,
         onRefresh: _load,
         children: [
-          PatientHeader(
+          Sides(main: [PatientHeader(
             name: p.name,
             lines: [[p.mrn, if (p.dateOfBirth.isNotEmpty) 'born ${p.dateOfBirth}'].join(' · ')],
             pills: [
               if (d != null)
                 Pill(
                   open ? 'Open since ${d.summary.startedAt == null ? '' : stamp(d.summary.startedAt!)}' : d.summary.status == 'cancelled' ? 'Cancelled' : 'Completed ${d.summary.endedAt == null ? '' : stamp(d.summary.endedAt!)}${d.summary.disposition == null ? '' : ' · ${dispositionLabel(d.summary.disposition)}'}',
-                  open ? SaloraColors.tealDeep : d.summary.status == 'cancelled' ? SaloraColors.red : SaloraColors.green,
+                  open ? SaloraColors.brandStrong : d.summary.status == 'cancelled' ? SaloraColors.red : SaloraColors.green,
                   icon: open ? Icons.schedule : d.summary.status == 'cancelled' ? Icons.close : Icons.check,
                 ),
             ],
-          ),
+          )], side: [AllergyBox(p.id)]),
           if (_notice != null) Notice(_notice!),
           if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ErrorBanner(_error!)),
           if (d == null && _error == null) const Placeholders(),
-          if (d != null) ...[
+          if (d != null) Sides(sideFirst: true, side: [
             if ((d.chiefComplaint ?? '').isNotEmpty || (d.followUp ?? '').isNotEmpty)
               Panel(children: [
                 if ((d.chiefComplaint ?? '').isNotEmpty) ...[const PanelTitle('Reason for the visit'), Text(d.chiefComplaint!)],
                 if ((d.chiefComplaint ?? '').isNotEmpty && (d.followUp ?? '').isNotEmpty) const SizedBox(height: 16),
                 if ((d.followUp ?? '').isNotEmpty) ...[const PanelTitle('Follow-up'), Text(d.followUp!)],
               ]),
-            if (open) ...[
+            if (open) ...nextSteps(context, [
               if (mayNote) Padding(padding: const EdgeInsets.only(bottom: 8), child: FilledButton.icon(onPressed: _addNote, icon: const Icon(Icons.note_add_outlined), label: const Text('Add a note'))),
               Wrap(spacing: 8, runSpacing: 8, children: [
                 if (session.can('vitals.record'))
@@ -145,9 +148,11 @@ class _EncounterScreenState extends State<EncounterScreen> {
                 if (session.can('encounters.manage')) OutlinedButton.icon(onPressed: _complete, icon: const Icon(Icons.check_circle_outline), label: const Text('Complete visit')),
                 if (session.can('encounters.manage')) TextButton(style: TextButton.styleFrom(foregroundColor: SaloraColors.red), onPressed: _cancel, child: const Text('Cancel visit')),
               ]),
-            ],
+            ]),
+          ], main: [
             Heading('Notes (${d.notes.length})'),
             if (d.notes.isEmpty) const Text('No notes yet.'),
+            Rows(titleHead: 'Note', children: [
             for (final n in d.notes)
               RowCard(
                 leading: ToneIcon(n.signed ? Icons.verified_outlined : Icons.edit_note, n.signed ? SaloraColors.green : SaloraColors.amber),
@@ -158,21 +163,24 @@ class _EncounterScreenState extends State<EncounterScreen> {
                   if (mounted) await _load(keepMessages: true);
                 },
               ),
+            ]),
             if (d.vitals.isNotEmpty) ...[
               const Heading('Vital signs'),
-              for (final v in d.vitals.reversed) RowCard(title: v.summary.isEmpty ? '(no values)' : v.summary, text: v.recordedAt == null ? '' : stamp(v.recordedAt!)),
+              if (Desk.of(context)) VitalsTable(d.vitals.reversed.toList()) else for (final v in d.vitals.reversed) RowCard(title: v.summary.isEmpty ? '(no values)' : v.summary, text: v.recordedAt == null ? '' : stamp(v.recordedAt!)),
             ],
             if (d.diagnoses.isNotEmpty) ...[
               const Heading('Diagnoses'),
               Panel(children: [for (final x in d.diagnoses) Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text('• $x'))]),
             ],
-            if (d.prescriptionCount > 0 || d.referralCount > 0) Notice.info('${d.prescriptionCount} prescription(s) · ${d.referralCount} referral(s) on this visit. They are managed on the web for now.'),
-          ],
+            if (d.prescriptionCount > 0 || d.referralCount > 0) Notice.info('Written on this visit: ${_count(d.prescriptionCount, 'prescription')}, ${_count(d.referralCount, 'referral')}.'),
+          ]),
         ],
       ),
     );
   }
 }
+
+String _count(int n, String what) => n == 0 ? 'no ${what}s' : n == 1 ? '1 $what' : '$n ${what}s';
 
 class _CompleteDialog extends StatefulWidget {
   const _CompleteDialog();

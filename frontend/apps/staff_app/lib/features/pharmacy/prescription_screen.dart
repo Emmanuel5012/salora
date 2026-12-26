@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../core/api_client.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
+import '../patients/allergy_box.dart';
 import 'dispense_screen.dart';
 import 'pharmacy_repository.dart';
 
@@ -98,7 +99,7 @@ class _PrescriptionScreenState extends State<PrescriptionScreen> {
 
   Widget _statusPill(String status) => switch (status) {
         'issued' => const Pill('Waiting for a pharmacist\'s check', SaloraColors.amber, icon: Icons.schedule),
-        'verified' => const Pill('Checked: ready to dispense', SaloraColors.blue, icon: Icons.fact_check_outlined),
+        'verified' => const Pill('Checked: ready to dispense', SaloraColors.info, icon: Icons.fact_check_outlined),
         'dispensed' => const Pill('Fully dispensed', SaloraColors.green, icon: Icons.check),
         'rejected' => const Pill('Rejected', SaloraColors.red, icon: Icons.close),
         'cancelled' => const Pill('Cancelled', SaloraColors.red, icon: Icons.close),
@@ -111,23 +112,29 @@ class _PrescriptionScreenState extends State<PrescriptionScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Prescription')),
       body: ScreenList(
+        wide: true,
         onRefresh: _load,
         children: [
           if (_notice != null) Notice(_notice!),
           if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ErrorBanner(_error!)),
           if (d == null && _error == null) const Placeholders(),
           if (d != null) ...[
-            PatientHeader(name: d.patientName ?? 'Patient', lines: [[if (d.mrn != null) d.mrn!, if (d.dateOfBirth != null) 'born ${d.dateOfBirth}'].join(' · ')], pills: [_statusPill(d.status)]),
+            // The server compares names of medicines. It does not know that amoxicillin is a penicillin unless the formulary says so, so what the patient
+            // is allergic to is always shown as well.
+            Sides(main: [
+              PatientHeader(name: d.patientName ?? 'Patient', lines: [[if (d.mrn != null) d.mrn!, if (d.dateOfBirth != null) 'born ${d.dateOfBirth}'].join(' · ')], pills: [_statusPill(d.status)]),
+            ], side: [if (d.patientId != null) AllergyBox(d.patientId!, givingMedicine: true)]),
             for (final w in d.warnings)
               Notice(
                 '${w.type == 'allergy' ? 'ALLERGY' : w.type == 'interaction' ? 'Interaction (${w.severity})' : 'Note'}: ${w.detail}',
                 icon: w.type == 'allergy' ? Icons.warning_amber_rounded : w.type == 'interaction' ? Icons.compare_arrows : Icons.info_outline,
-                tone: w.type == 'unmapped_medication' ? SaloraColors.blue : SaloraColors.red,
+                tone: w.type == 'unmapped_medication' ? SaloraColors.info : SaloraColors.red,
               ),
+            Sides(main: [
             const Heading('Items'),
             for (final i in d.items)
               Panel(children: [
-                Text(i.name, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: SaloraColors.navy, fontWeight: FontWeight.w700)),
+                Text(i.name, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: SaloraColors.ink, fontWeight: FontWeight.w700)),
                 if (i.isControlled) const Padding(padding: EdgeInsets.only(top: 6), child: Pill('Controlled', SaloraColors.red, icon: Icons.lock_outline)),
                 if (i.directions.isNotEmpty) IconLine(Icons.schedule, i.directions),
                 if ((i.instructions ?? '').isNotEmpty) IconLine(Icons.notes, i.instructions!),
@@ -136,6 +143,9 @@ class _PrescriptionScreenState extends State<PrescriptionScreen> {
                 if (!i.mapped && _links[i.id] != null) IconLine(Icons.link, 'Linking to: ${_links[i.id]!.label}${_links[i.id]!.isControlled ? ' (controlled)' : ''}'),
                 if (!i.mapped && d.status == 'issued') Padding(padding: const EdgeInsets.only(top: 12), child: OutlinedButton.icon(onPressed: _busy ? null : () => _link(i), icon: const Icon(Icons.link), label: Text(_links[i.id] == null ? 'Link to the formulary' : 'Change link'))),
               ]),
+            ], side: [
+            if (Desk.of(context)) const SizedBox(height: 16),
+            ...nextSteps(context, [
             if (d.status == 'issued') ...[
               if (_stillUnlinked(d)) const Notice.info('Link every item to the formulary before approving.'),
               FilledButton(onPressed: _busy || _stillUnlinked(d) ? null : () => _approve(d), child: Text(_busy ? 'Working…' : d.needsOverride || d.needsAcknowledgement ? 'Review warnings and approve' : 'Approve')),
@@ -154,6 +164,8 @@ class _PrescriptionScreenState extends State<PrescriptionScreen> {
                   }
                 },
               ),
+            ]),
+            ]),
           ],
         ],
       ),

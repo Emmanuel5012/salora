@@ -94,6 +94,12 @@ export const PAYMENT: Record<PaymentStatus, string> = {
   checking: 'Your payment needs to be checked by a person. Please call the hospital with your reference. Do not pay again.',
 };
 
+/** Morning, afternoon or evening in Nigeria, to group a long list of times. */
+export function partOfDay(iso: string): 'Morning' | 'Afternoon' | 'Evening' {
+  const hour = Number(new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', timeZone: 'Africa/Lagos' }).slice(0, 2));
+  return hour < 12 ? 'Morning' : hour < 17 ? 'Afternoon' : 'Evening';
+}
+
 export function formatTime(iso: string): string {
   return new Date(iso).toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit', timeZone: 'Africa/Lagos' });
 }

@@ -10,7 +10,21 @@ import 'appointment_repository.dart';
 import 'book_appointment_screen.dart';
 import 'queue_choice_dialog.dart';
 
-String _hm(DateTime t) => '${t.toLocal().hour.toString().padLeft(2, '0')}:${t.toLocal().minute.toString().padLeft(2, '0')}';
+/// The time on a clock, as the desk says it.
+String clock(DateTime t) => '${t.toLocal().hour.toString().padLeft(2, '0')}:${t.toLocal().minute.toString().padLeft(2, '0')}';
+
+/// Where an appointment stands, in a coloured word.
+Pill appointmentPill(String status) {
+  final (tone, icon) = switch (status) {
+    'requested' => (SaloraColors.amber, Icons.schedule),
+    'confirmed' => (SaloraColors.info, Icons.event_available),
+    'checked_in' || 'in_progress' => (SaloraColors.brandStrong, Icons.how_to_reg_outlined),
+    'completed' => (SaloraColors.green, Icons.check),
+    'cancelled' || 'no_show' => (SaloraColors.red, Icons.close),
+    _ => (SaloraColors.muted, Icons.info_outline),
+  };
+  return Pill(AppointmentInfo.statusText(status), tone, icon: icon);
+}
 
 String dayLabel(DateTime d, DateTime today) {
   final a = DateTime(d.year, d.month, d.day);
@@ -144,15 +158,20 @@ class _AppointmentListScreenState extends State<AppointmentListScreen> {
     final session = context.watch<Session>();
     final mayManage = session.can('appointments.manage');
     final mayCheckIn = session.can('queues.manage');
-    return Scaffold(
-      appBar: AppBar(title: const Text('Appointments')),
-      floatingActionButton: mayManage ? FloatingActionButton.extended(onPressed: _book, icon: const Icon(Icons.add), label: const Text('Book')) : null,
+    return WorkScreen(
+      title: 'Appointments',
+      icon: Icons.add,
+      label: 'Book',
+      onPressed: mayManage ? _book : null,
       body: Column(
         children: [
-          Material(
+          Container(
+            margin: Desk.of(context) ? const EdgeInsets.fromLTRB(ScreenList.deskEdge, 0, ScreenList.deskEdge, 8) : null,
+            alignment: Desk.of(context) ? Alignment.centerLeft : null,
+            child: Material(
             color: Colors.white,
-            shape: const Border(bottom: BorderSide(color: SaloraColors.line)),
-            child: Row(
+            shape: Desk.of(context) ? const StadiumBorder(side: BorderSide(color: SaloraColors.line)) : const Border(bottom: BorderSide(color: SaloraColors.line)),
+            child: SizedBox(width: Desk.of(context) ? 380 : null, child: Row(
               children: [
                 IconButton(tooltip: 'Previous day', icon: const Icon(Icons.chevron_left), onPressed: () => _go(-1)),
                 Expanded(
@@ -164,43 +183,35 @@ class _AppointmentListScreenState extends State<AppointmentListScreen> {
                 ),
                 IconButton(tooltip: 'Next day', icon: const Icon(Icons.chevron_right), onPressed: () => _go(1)),
               ],
+            )),
             ),
           ),
           Expanded(
             child: ScreenList(
               onRefresh: _load,
               underButton: true,
+              wide: true,
               children: [
                 if (_notice != null) Notice(_notice!),
                 if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ErrorBanner(_error!)),
                 if (_items == null && _error == null) const Placeholders(),
                 if (_items != null && _items!.isEmpty) const Empty(icon: Icons.event_available_outlined, title: 'No appointments on this day.'),
-                for (final a in _items ?? const <AppointmentInfo>[])
-                  RowCard(
-                    leading: _Time(_hm(a.startsAt)),
-                    title: a.patientName ?? 'Patient',
-                    text: [if (a.mrn != null) a.mrn!, if ((a.reason ?? '').isNotEmpty) a.reason!].join(' · '),
-                    pills: [_statusPill(a.status)],
-                    actions: _busyId == a.id ? const [buttonSpinner] : _buttons(a.actions(mayManage: mayManage, mayCheckIn: mayCheckIn), a),
-                  ),
+                Rows(leadingHead: 'Time', titleHead: 'Patient', stateHead: 'State', children: [
+                  for (final a in _items ?? const <AppointmentInfo>[])
+                    RowCard(
+                      leading: TimeTag(clock(a.startsAt)),
+                      title: a.patientName ?? 'Patient',
+                      text: [if (a.mrn != null) a.mrn!, if ((a.reason ?? '').isNotEmpty) a.reason!].join(' · '),
+                      pills: [appointmentPill(a.status)],
+                      actions: _busyId == a.id ? const [buttonSpinner] : _buttons(a.actions(mayManage: mayManage, mayCheckIn: mayCheckIn), a),
+                    ),
+                ]),
               ],
             ),
           ),
         ],
       ),
     );
-  }
-
-  Widget _statusPill(String status) {
-    final (tone, icon) = switch (status) {
-      'requested' => (SaloraColors.amber, Icons.schedule),
-      'confirmed' => (SaloraColors.blue, Icons.event_available),
-      'checked_in' || 'in_progress' => (SaloraColors.tealDeep, Icons.how_to_reg_outlined),
-      'completed' => (SaloraColors.green, Icons.check),
-      'cancelled' || 'no_show' => (SaloraColors.red, Icons.close),
-      _ => (SaloraColors.muted, Icons.info_outline),
-    };
-    return Pill(AppointmentInfo.statusText(status), tone, icon: icon);
   }
 
   /// The usual next step as a button; the rest in a menu.
@@ -217,16 +228,16 @@ class _AppointmentListScreenState extends State<AppointmentListScreen> {
 }
 
 /// When it starts: the first thing the desk looks for.
-class _Time extends StatelessWidget {
-  const _Time(this.text);
+class TimeTag extends StatelessWidget {
+  const TimeTag(this.text, {super.key});
 
   final String text;
 
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-        decoration: BoxDecoration(color: SaloraColors.tealSoft, borderRadius: BorderRadius.circular(12)),
-        child: Text(text, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: SaloraColors.tealDeep, fontWeight: FontWeight.w700)),
+        decoration: BoxDecoration(color: SaloraColors.brandSoft, borderRadius: BorderRadius.circular(12)),
+        child: Text(text, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: SaloraColors.brandStrong, fontWeight: FontWeight.w700)),
       );
 }
 

@@ -37,7 +37,7 @@ class RecordsScreen extends StatelessWidget {
         Text(fullDate(p.date), style: Theme.of(context).textTheme.titleMedium),
         Text([p.hospital, p.by].whereType<String>().join(' · ')),
         const SizedBox(height: 6),
-        Pill(sentence(p.status), SaloraColors.blue),
+        Pill(sentence(p.status), SaloraColors.info),
         for (final i in p.items) ...[
           const Divider(height: 24),
           Text(i.medicine, style: Theme.of(context).textTheme.titleSmall),
@@ -71,7 +71,7 @@ class RecordsScreen extends StatelessWidget {
             width: double.infinity,
             margin: const EdgeInsets.only(top: 10),
             padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: SaloraColors.tealSoft, borderRadius: BorderRadius.circular(8)),
+            decoration: BoxDecoration(color: SaloraColors.brandSoft, borderRadius: BorderRadius.circular(8)),
             child: Text('From your clinician: ${l.message}'),
           ),
         for (final r in l.rows) ...[

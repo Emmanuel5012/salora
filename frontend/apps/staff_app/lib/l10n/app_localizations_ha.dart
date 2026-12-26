@@ -86,4 +86,13 @@ class AppLocalizationsHa extends AppLocalizations {
 
   @override
   String get sectionPhones => 'Wayoyi da aiki ba intanet';
+
+  @override
+  String get home => 'Shafin farko';
+
+  @override
+  String get criticalResults => 'Sakamako mai haɗari (critical)';
+
+  @override
+  String get criticalResultsHint => 'Sakamakon da ke buƙatar mataki yanzu';
 }

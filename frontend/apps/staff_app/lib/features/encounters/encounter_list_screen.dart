@@ -13,16 +13,19 @@ import 'encounter_screen.dart';
 String encounterTypeLabel(String t) => switch (t) { 'outpatient' => 'Outpatient visit', 'inpatient' => 'Inpatient stay', 'emergency' => 'Emergency visit', 'telemedicine' => 'Telemedicine', _ => t };
 
 Pill visitPill(EncounterSummary e) => switch (e.status) {
-      'open' => const Pill('Open', SaloraColors.tealDeep, icon: Icons.schedule),
+      'open' => const Pill('Open', SaloraColors.brandStrong, icon: Icons.schedule),
       'completed' => Pill((e.disposition ?? '').isEmpty ? 'Completed' : dispositionLabel(e.disposition), SaloraColors.green, icon: Icons.check),
       _ => const Pill('Cancelled', SaloraColors.red, icon: Icons.close),
     };
 
 /// A patient's visits, newest first, and (for people who manage encounters) a way to start one.
 class EncounterListScreen extends StatefulWidget {
-  const EncounterListScreen({super.key, required this.patient, this.facilityId, this.repository});
+  const EncounterListScreen({super.key, required this.patient, this.facilityId, this.repository, this.startNow = false});
 
   final PatientSummary patient;
+
+  /// Opened to begin a visit: the question what kind of visit comes straight away.
+  final bool startNow;
 
   /// The facility the person is working at; defaults to the patient's registration facility.
   final String? facilityId;
@@ -42,7 +45,10 @@ class _EncounterListScreenState extends State<EncounterListScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _load();
+      if (widget.startNow) _start();
+    });
   }
 
   Future<void> _load() async {
@@ -82,10 +88,13 @@ class _EncounterListScreenState extends State<EncounterListScreen> {
     final mayStart = context.watch<Session>().can('encounters.manage');
     final hasOpen = _items?.any((e) => e.isOpen) ?? false;
     final p = widget.patient;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Visits')),
-      floatingActionButton: mayStart ? FloatingActionButton.extended(onPressed: _start, icon: const Icon(Icons.add), label: Text(hasOpen ? 'Start another visit' : 'Start a visit')) : null,
+    return WorkScreen(
+      title: 'Visits',
+      icon: Icons.add,
+      label: hasOpen ? 'Start another visit' : 'Start a visit',
+      onPressed: mayStart ? _start : null,
       body: ScreenList(
+        wide: true,
         onRefresh: _load,
         underButton: true,
         children: [
@@ -93,9 +102,10 @@ class _EncounterListScreenState extends State<EncounterListScreen> {
           if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ErrorBanner(_error!)),
           if (_items == null && _error == null) const Placeholders(),
           if (_items != null && _items!.isEmpty) const Empty(icon: Icons.local_hospital_outlined, title: 'No visits yet.'),
+          Rows(titleHead: 'Visit', stateHead: 'State', children: [
           for (final e in _items ?? const <EncounterSummary>[])
             RowCard(
-              leading: ToneIcon(e.type == 'emergency' ? Icons.emergency_outlined : e.type == 'inpatient' ? Icons.bed_outlined : e.type == 'telemedicine' ? Icons.videocam_outlined : Icons.local_hospital_outlined, e.isOpen ? SaloraColors.teal : SaloraColors.muted),
+              leading: ToneIcon(e.type == 'emergency' ? Icons.emergency_outlined : e.type == 'inpatient' ? Icons.bed_outlined : e.type == 'telemedicine' ? Icons.videocam_outlined : Icons.local_hospital_outlined, e.isOpen ? SaloraColors.brand : SaloraColors.muted),
               title: encounterTypeLabel(e.type),
               text: e.startedAt == null ? '' : stamp(e.startedAt!),
               pills: [visitPill(e)],
@@ -104,6 +114,7 @@ class _EncounterListScreenState extends State<EncounterListScreen> {
                 if (mounted) await _load();
               },
             ),
+          ]),
         ],
       ),
     );

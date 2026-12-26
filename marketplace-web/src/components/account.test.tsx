@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { describe, expect, it, vi } from 'vitest';
@@ -7,7 +7,7 @@ import type { FormState } from '@/lib/account';
 const answer = vi.fn(async (): Promise<FormState> => ({}));
 vi.mock('@/app/account/actions', () => Object.fromEntries(['registerAccount', 'signInAccount', 'signOutAccount', 'bookTime', 'cancelMyBooking', 'checkMyPayment', 'payForBooking', 'newConnectCode', 'saveMyPhone', 'changeMyPassword', 'closeMyAccount'].map((n) => [n, () => answer()])));
 
-import { byDay, latestBirthDate, visitStatus } from '@/lib/account';
+import { byDay, latestBirthDate, partOfDay, visitStatus } from '@/lib/account';
 import type { Bill, LabResult, Prescription, Slot, Visit } from '@/lib/patient-types';
 import { AccountPage, BillCard, LabCard, Nothing, PaymentLine, PrescriptionCard, VisitCard } from './account';
 import { CloseForm, ConnectCode, PasswordForm, PhoneForm, RegisterForm, SignInForm } from './account-forms';
@@ -52,6 +52,28 @@ describe('patient account screens', () => {
       r.unmount();
     }
   }, 30_000); // the accessibility checker is slow on a busy machine
+
+  it('groups times by the part of the day in Nigeria, whatever the clock of the computer', () => {
+    expect(['2027-03-01T23:30:00Z', '2027-03-02T10:59:00Z', '2027-03-02T11:00:00Z', '2027-03-02T15:59:00Z', '2027-03-02T16:00:00Z'].map(partOfDay)).toEqual(['Morning', 'Morning', 'Afternoon', 'Afternoon', 'Evening']);
+  });
+
+  it('sums up the booking as it is made, and a mistake loses nothing', async () => {
+    const services = [{ id: 's', label: 'Consultation (₦5,000, pay online)', name: 'Consultation', pay: '₦5,000, on the next page' }];
+    render(<TimeForm slug="demo" hospital="DEMO" dayLabel="Tuesday" slots={slots} services={services} payable />);
+    const summary = within(screen.getByRole('group', { name: 'Your booking' }));
+    expect(summary.getByText('Choose a time')).toBeInTheDocument();
+    const lines = () => summary.getAllByRole('term').map((t) => t.textContent);
+    const before = lines();
+    await userEvent.click(screen.getAllByRole('radio', { name: /^9:00/ })[0]!);
+    await userEvent.selectOptions(screen.getByLabelText('What is the visit for?'), 's');
+    for (const text of ['9:00', 'Consultation', '₦5,000, on the next page', 'The hospital decides']) expect(summary.getByText(text)).toBeInTheDocument();
+    expect(lines()).toEqual(before); // nothing appears or goes, so the button never moves under a finger
+    answer.mockResolvedValueOnce({ errors: { consent: 'Please agree.' }, values: { slot_id: 'slot1', service_id: 's' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Book this time' }));
+    await screen.findByText('Please agree.');
+    expect(screen.getByLabelText('What is the visit for?')).toHaveValue('s');
+    expect(screen.getAllByRole('radio', { name: /^9:00/ })[0]!).toBeChecked();
+  });
 
   it('moves to the first wrong field after a mistake, and the password can be shown', async () => {
     answer.mockResolvedValueOnce({ errors: { password: 'Enter your password.' }, values: { email: 'a@b.co' } });

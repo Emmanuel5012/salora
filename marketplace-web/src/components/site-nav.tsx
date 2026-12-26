@@ -23,6 +23,7 @@ const MORE: Item[] = [
   { href: '/care/telemedicine', label: 'Telemedicine', icon: 'video' },
   { href: '/care/packages', label: 'Health packages', icon: 'clipboard' },
   { href: '/insurance', label: 'Insurance providers', icon: 'shield' },
+  { href: '/booking-status', label: 'Check a request', icon: 'calendar' },
   { href: '/saved', label: 'Saved places', icon: 'heart' },
 ];
 
@@ -79,10 +80,6 @@ export function SiteNav() {
             {MORE.map(item)}
           </ul>
         </li>
-        <li className="divider">
-          <p className="group-title">For you</p>
-        </li>
-        {item({ href: '/booking-status', label: 'Check a request', icon: 'calendar' })}
         <li>
           <Link href="/account" className="account-link" prefetch={false} aria-current={here('/account')}>
             <Icon name="user" />

@@ -112,7 +112,9 @@ class _VitalsFormState extends State<VitalsForm> {
             validator: (v) => _validator(f, v),
           ),
         );
-    return Form(
+    return KeepTyping(
+      fields: [..._controllers.values, _notes],
+      child: Form(
       key: _form,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -133,6 +135,7 @@ class _VitalsFormState extends State<VitalsForm> {
           if (_error != null) ...[ErrorBanner(_error!), const SizedBox(height: 12)],
           FilledButton(onPressed: _saving ? null : _save, child: _saving ? buttonSpinner : Text(_unsure ? 'Save again' : 'Save vital signs')),
         ],
+      ),
       ),
     );
   }

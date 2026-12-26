@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import config from '../../next.config';
 
 async function policy(phase: string) {
-  const [rule] = (await config(phase).headers!());
+  const rule = (await config(phase).headers!()).find((r) => r.source === '/:path*');
   return rule!.headers.find((h) => h.key === 'Content-Security-Policy')!.value;
 }
 

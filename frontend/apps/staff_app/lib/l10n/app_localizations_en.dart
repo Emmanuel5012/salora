@@ -86,4 +86,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sectionPhones => 'Phones and offline work';
+
+  @override
+  String get home => 'Home';
+
+  @override
+  String get criticalResults => 'Critical results';
+
+  @override
+  String get criticalResultsHint => 'Dangerous values that need someone now';
 }

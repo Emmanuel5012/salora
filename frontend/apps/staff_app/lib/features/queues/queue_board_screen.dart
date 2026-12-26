@@ -12,6 +12,40 @@ import '../patients/patient_search_screen.dart';
 import '../patients/patient_detail_screen.dart';
 import 'queue_repository.dart';
 
+/// The outline of an entry that cannot wait; its pill says why in words.
+Color? priorityEdge(String priority) => switch (priority) { 'emergency' => SaloraColors.red, 'urgent' => SaloraColors.amber, _ => null };
+
+/// How urgent someone in a queue is, and where they are in it.
+List<Widget> queuePills(QueueEntryInfo e) => [
+      if (e.priority != 'normal') Pill(e.priority.toUpperCase(), e.priority == 'emergency' ? SaloraColors.red : SaloraColors.amber, icon: Icons.priority_high),
+      switch (e.status) {
+        'waiting' => const Pill('Waiting', SaloraColors.amber, icon: Icons.schedule),
+        'called' => const Pill('Called', SaloraColors.info, icon: Icons.campaign_outlined),
+        'in_service' => const Pill('In service', SaloraColors.brandStrong, icon: Icons.medical_services_outlined),
+        _ => Pill(e.status, SaloraColors.muted),
+      },
+    ];
+
+/// The number the person was given.
+class Ticket extends StatelessWidget {
+  const Ticket(this.number, {super.key});
+
+  final int number;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: 'Ticket $number',
+        excludeSemantics: true,
+        child: Container(
+          constraints: const BoxConstraints(minWidth: 52, minHeight: 52),
+          padding: const EdgeInsets.all(8),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: SaloraColors.brandSoft, borderRadius: BorderRadius.circular(14)),
+          child: Text('$number', style: Theme.of(context).textTheme.titleLarge?.copyWith(color: SaloraColors.brandStrong, fontWeight: FontWeight.w700)),
+        ),
+      );
+}
+
 /// Today's board for one queue: who is waiting, called and in service, most urgent first (the server orders it).
 /// Staff move people along; the screen reloads after every action and every 20 seconds, because other people change the same board.
 class QueueBoardScreen extends StatefulWidget {
@@ -67,7 +101,7 @@ class _QueueBoardScreenState extends State<QueueBoardScreen> {
     if (action == 'leave') {
       final ok = await showDialog<bool>(
         context: context,
-        builder: (_) => AlertDialog(
+        builder: (context) => AlertDialog(
           title: const Text('Patient left?'),
           content: Text('Mark ticket ${e.ticket} as having left the queue.'),
           actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Mark as left'))],
@@ -105,10 +139,14 @@ class _QueueBoardScreenState extends State<QueueBoardScreen> {
     final session = context.watch<Session>();
     final canManage = session.can('queues.manage');
     final entries = _entries;
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.queue.name), actions: [IconButton(tooltip: 'Refresh', icon: const Icon(Icons.refresh), onPressed: _load)]),
-      floatingActionButton: canManage && session.can('patients.view') ? FloatingActionButton.extended(onPressed: _walkIn, icon: const Icon(Icons.person_add_alt), label: const Text('Walk-in')) : null,
+    return WorkScreen(
+      title: widget.queue.name,
+      actions: [IconButton(tooltip: 'Refresh', icon: const Icon(Icons.refresh), onPressed: _load)],
+      icon: Icons.person_add_alt,
+      label: 'Walk-in',
+      onPressed: canManage && session.can('patients.view') ? _walkIn : null,
       body: ScreenList(
+        wide: true,
         onRefresh: _load,
         underButton: true,
         children: [
@@ -119,35 +157,18 @@ class _QueueBoardScreenState extends State<QueueBoardScreen> {
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Wrap(spacing: 8, runSpacing: 8, children: [
-                for (final (status, words, tone) in const [('waiting', 'waiting', SaloraColors.amber), ('called', 'called', SaloraColors.blue), ('in_service', 'in service', SaloraColors.tealDeep)])
+                for (final (status, words, tone) in const [('waiting', 'waiting', SaloraColors.amber), ('called', 'called', SaloraColors.info), ('in_service', 'in service', SaloraColors.brandStrong)])
                   Pill('${entries.where((e) => e.status == status).length} $words', tone),
               ]),
             ),
+          Rows(leadingHead: 'Ticket', titleHead: 'Patient', stateHead: 'State', children: [
           for (final e in entries ?? const <QueueEntryInfo>[])
             RowCard(
-              edge: switch (e.priority) { 'emergency' => SaloraColors.red, 'urgent' => SaloraColors.amber, _ => null },
-              leading: Semantics(
-                label: 'Ticket ${e.ticket}',
-                excludeSemantics: true,
-                child: Container(
-                  constraints: const BoxConstraints(minWidth: 52, minHeight: 52),
-                  padding: const EdgeInsets.all(8),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(color: SaloraColors.tealSoft, borderRadius: BorderRadius.circular(14)),
-                  child: Text('${e.ticket}', style: Theme.of(context).textTheme.titleLarge?.copyWith(color: SaloraColors.tealDeep, fontWeight: FontWeight.w700)),
-                ),
-              ),
+              edge: priorityEdge(e.priority),
+              leading: Ticket(e.ticket),
               title: e.patientName ?? 'Patient ${e.patientId.substring(0, e.patientId.length < 6 ? e.patientId.length : 6)}',
               text: e.mrn,
-              pills: [
-                if (e.priority != 'normal') Pill(e.priority.toUpperCase(), e.priority == 'emergency' ? SaloraColors.red : SaloraColors.amber, icon: Icons.priority_high),
-                switch (e.status) {
-                  'waiting' => const Pill('Waiting', SaloraColors.amber, icon: Icons.schedule),
-                  'called' => const Pill('Called', SaloraColors.blue, icon: Icons.campaign_outlined),
-                  'in_service' => const Pill('In service', SaloraColors.tealDeep, icon: Icons.medical_services_outlined),
-                  _ => Pill(e.status, SaloraColors.muted),
-                },
-              ],
+              pills: queuePills(e),
               onTap: session.can('patients.view') && e.patientName != null
                   ? () => Navigator.of(context).push(MaterialPageRoute<void>(
                       builder: (_) => PatientDetailScreen(patient: PatientSummary(id: e.patientId, mrn: e.mrn ?? '', name: e.patientName!, dateOfBirth: '', sex: '', status: 'active', registeredFacilityId: widget.queue.facilityId), facilityId: widget.queue.facilityId)))
@@ -162,6 +183,7 @@ class _QueueBoardScreenState extends State<QueueBoardScreen> {
                             action == 'leave' ? TextButton(onPressed: () => _act(e, action, label), child: Text(label)) : FilledButton.tonal(onPressed: () => _act(e, action, label), child: Text(label)),
                         ],
             ),
+          ]),
         ],
       ),
     );

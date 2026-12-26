@@ -1,6 +1,6 @@
 import { reviewProfile } from '@/app/actions';
 import { ActionForm } from '@/components/action-form';
-import { Badge, Card, Empty, Field, Problem, safely } from '@/components/ui';
+import { Badge, Card, Empty, Field, Filters, Problem, safely } from '@/components/ui';
 import { call } from '@/lib/api';
 import { requireViewer } from '@/lib/auth';
 import { label, when } from '@/lib/format';
@@ -18,9 +18,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     <>
       <h1>Provider profiles</h1>
       <p className="lead">What externally hosted hospitals ask to show on the marketplace. Nothing is public until it is approved here. A change to a name, address or type sends an approved profile back for review.</p>
-      <nav aria-label="Filter by status" className="row">
-        {PROFILE_STATUSES.map((s) => <a key={s} href={`/platform/profiles?status=${s}`} aria-current={status === s ? 'true' : undefined}>{label(s)}</a>)}
-      </nav>
+      <Filters links={PROFILE_STATUSES.map((s) => ({ href: `/platform/profiles?status=${s}`, text: label(s), here: status === s }))} />
       {!loaded.ok ? <Problem error={loaded.error} /> : loaded.data.length === 0 ? <Empty>No profiles with status {label(status).toLowerCase()}.</Empty> : loaded.data.map((p) => (
         <Card key={p.id} title={p.display_name} actions={<Badge status={p.status} />}>
           <dl className="kv">

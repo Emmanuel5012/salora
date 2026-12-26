@@ -1,6 +1,6 @@
 import { attachBooking, decideBooking } from '@/app/actions';
 import { ActionForm } from '@/components/action-form';
-import { Badge, Card, Empty, Problem, safely } from '@/components/ui';
+import { Badge, Card, Empty, Filters, Problem, safely } from '@/components/ui';
 import { call, segment } from '@/lib/api';
 import { can, requireViewer, seesBookings } from '@/lib/auth';
 import { label, naira, when } from '@/lib/format';
@@ -55,11 +55,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
           : 'Set times booked by patients with an account. Confirm the time, then say which patient it is: that makes the appointment.'}{' '}
         Details here are personal: do not copy them elsewhere.
       </p>
-      <nav aria-label="Filter by status" className="row">
-        {FILTERS.map((f) => (
-          <a key={f} href={`/hospital/bookings?status=${f}`} className={f === status ? 'btn' : 'btn quiet'} aria-current={f === status ? 'page' : undefined}>{f === 'unpaid' ? 'Waiting for payment' : label(f)}</a>
-        ))}
-      </nav>
+      <Filters links={FILTERS.map((f) => ({ href: `/hospital/bookings?status=${f}`, text: f === 'unpaid' ? 'Waiting for payment' : label(f), here: f === status }))} />
       {!loaded.ok ? <Problem error={loaded.error} /> : loaded.data.length === 0 ? <Empty>Nothing here.</Empty> : loaded.data.map((r) => {
         const set = Boolean(r.slot_id);
         return (

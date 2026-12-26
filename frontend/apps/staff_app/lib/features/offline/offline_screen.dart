@@ -79,7 +79,7 @@ class _Step extends StatelessWidget {
   final String title;
 
   @override
-  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.only(bottom: 12), child: TitleRow(leading: ToneIcon(icon, SaloraColors.teal), title: title));
+  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.only(bottom: 12), child: TitleRow(leading: ToneIcon(icon, SaloraColors.brand), title: title));
 }
 
 class _SetUp extends StatefulWidget {
@@ -337,7 +337,7 @@ class _Ready extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Panel(children: [
-          Text('${manager.unsentCount} item(s) waiting to be sent', style: Theme.of(context).textTheme.titleMedium?.copyWith(color: SaloraColors.navy, fontWeight: FontWeight.w700)),
+          Text('${manager.unsentCount} item(s) waiting to be sent', style: Theme.of(context).textTheme.titleMedium?.copyWith(color: SaloraColors.ink, fontWeight: FontWeight.w700)),
           if (manager.needsAttentionCount > 0) Padding(padding: const EdgeInsets.only(top: 8), child: Pill('${manager.needsAttentionCount} need your attention', SaloraColors.red, icon: Icons.warning_amber_rounded)),
           IconLine(Icons.sync, 'Last synced: ${_when(manager.data.lastSyncAt)}'),
           IconLine(Icons.schedule, 'Usable until: ${_when(manager.validUntil)}'),
@@ -359,7 +359,7 @@ class _Ready extends StatelessWidget {
             ),
           ),
         if (manager.data.results.isNotEmpty)
-          Panel(color: SaloraColors.tealSoft, children: [
+          Panel(color: SaloraColors.brandSoft, children: [
             const PanelTitle('Done (last 24 hours)'),
             for (final r in manager.data.results.reversed.take(8)) Text('• ${r.text}'),
           ]),
@@ -377,7 +377,7 @@ class _Ready extends StatelessWidget {
             text: '${p['mrn']}',
             pills: [if ((p['allergies'] as List?)?.isNotEmpty == true) Pill('ALLERGIES: ${(p['allergies'] as List).map((a) => a['allergen']).join(', ')}', SaloraColors.red, icon: Icons.warning_amber_rounded)],
             // Only people who may record vital signs get the vitals screen; the server refuses anyone else's readings anyway.
-            trailing: mayRecord ? const Icon(Icons.monitor_heart_outlined, color: SaloraColors.teal) : null,
+            trailing: mayRecord ? const Icon(Icons.monitor_heart_outlined, color: SaloraColors.brand) : null,
             onTap: mayRecord ? () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => OfflineVitalsScreen(manager: manager, patientId: p['id'] as String))) : null,
           ),
         const SizedBox(height: 8),
@@ -393,7 +393,7 @@ class _Ready extends StatelessWidget {
               final unsent = manager.unsentCount + manager.needsAttentionCount;
               final ok = await showDialog<bool>(
                 context: context,
-                builder: (_) => AlertDialog(
+                builder: (context) => AlertDialog(
                   title: const Text('Remove offline data?'),
                   content: Text(unsent == 0 ? 'All patient data and the PIN are erased from this phone.' : 'You have $unsent reading(s) that have not been accepted by the server. They will be LOST. Sync first if you can.'),
                   actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Erase'))],

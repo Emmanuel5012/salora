@@ -118,15 +118,19 @@ class _RegisterPatientScreenState extends State<RegisterPatientScreen> {
     final dup = _duplicates;
     return Scaffold(
       appBar: AppBar(title: const Text('Register new patient')),
-      body: ScreenList(
+      body: KeepTyping(
+        fields: [_first, _middle, _last, _dob, _phone, _email],
+        child: ScreenList(
         children: [
           PersonFields(first: _first, middle: _middle, last: _last, dob: _dob, sex: _sex, onSex: (v) => setState(() => _sex = v), onPickDate: _pickDate),
           Panel(children: [
             const PanelTitle('How to reach them'),
             const SizedBox(height: 8),
-            TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Phone (optional)')),
-            const SizedBox(height: 14),
-            TextField(controller: _email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email (optional)')),
+            Pair(
+              Padding(padding: const EdgeInsets.only(bottom: 14), child: TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Phone (optional)'))),
+              TextField(controller: _email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email (optional)')),
+              from: 520,
+            ),
           ]),
           if (_facilities != null && _facilities!.length > 1)
             Padding(
@@ -144,7 +148,7 @@ class _RegisterPatientScreenState extends State<RegisterPatientScreen> {
           if (dup != null) _DuplicateCard(duplicates: dup, onOpen: _open, onConfirm: dup.blocking || _saving ? null : () => _save(confirmNotDuplicate: true)),
           FilledButton(onPressed: _saving ? null : () => _save(), child: Text(_saving ? 'Saving…' : 'Register')),
         ],
-      ),
+      )),
     );
   }
 }

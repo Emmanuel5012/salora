@@ -24,6 +24,8 @@ const config = (phase: string): NextConfig => ({
   reactStrictMode: true,
   async headers() {
     return [
+      // The pictures: a month in the visitor's browser. A changed picture gets a new file name (src/lib/photos.ts).
+      { source: '/media/:file', headers: [{ key: 'Cache-Control', value: 'public, max-age=2592000' }] },
       {
         source: '/:path*',
         headers: [

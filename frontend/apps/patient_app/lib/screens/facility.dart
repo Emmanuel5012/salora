@@ -30,7 +30,7 @@ class FacilityPills extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Wrap(spacing: 8, runSpacing: 6, children: [
         VerifiedPill(facility.verified),
-        if (facility.onlineBooking) const Pill('Book a time here', SaloraColors.blue, icon: Icons.event_available),
+        if (facility.onlineBooking) const Pill('Book a time here', SaloraColors.info, icon: Icons.event_available),
         if (facility.emergency) const Pill('Emergency services', SaloraColors.amber, icon: Icons.emergency_outlined),
       ]);
 }
@@ -58,11 +58,11 @@ class ServiceDetails extends StatelessWidget {
   Widget build(BuildContext context) {
     final results = turnaround(s.turnaroundHours);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(s.name, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: SaloraColors.navy, fontWeight: FontWeight.w700)),
+      Text(s.name, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: SaloraColors.ink, fontWeight: FontWeight.w700)),
       const SizedBox(height: 2),
       Text(
         s.onlinePrice != null ? '${formatNaira(s.onlinePrice!)}, paid when you book' : s.priceFrom != null ? 'From ${formatNaira(s.priceFrom!)}. Pay at the hospital' : 'Ask the hospital for the price',
-        style: const TextStyle(color: SaloraColors.tealDeep, fontWeight: FontWeight.w600),
+        style: const TextStyle(color: SaloraColors.brandStrong, fontWeight: FontWeight.w600),
       ),
       if (s.description != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(s.description!)),
       if (results != null) IconLine(Icons.schedule, results),

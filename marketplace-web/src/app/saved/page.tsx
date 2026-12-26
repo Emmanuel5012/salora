@@ -7,7 +7,9 @@ export const metadata: Metadata = { title: 'Saved places', robots: { index: fals
 export default function SavedPage() {
   return (
     <div className="narrow">
-      <PageHead title="Saved places">The hospitals, clinics and pharmacies you want to find again.</PageHead>
+      <PageHead title="Saved places" icon="heart">
+        The hospitals, clinics and pharmacies you want to find again.
+      </PageHead>
       <SavedList />
       <noscript>
         <p className="notice">Saving places needs JavaScript.</p>

@@ -26,5 +26,8 @@
   "queuesHint": "Wa ke jira, wa aka kira, wa ake dubawa",
   "sectionCare": "Marasa lafiya da kulawa",
   "sectionMoney": "Biyan kuɗi",
-  "sectionPhones": "Wayoyi da aiki ba intanet"
+  "sectionPhones": "Wayoyi da aiki ba intanet",
+  "home": "Shafin farko",
+  "criticalResults": "Sakamako mai haɗari (critical)",
+  "criticalResultsHint": "Sakamakon da ke buƙatar mataki yanzu"
 }

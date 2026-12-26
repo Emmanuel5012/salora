@@ -85,9 +85,21 @@ class AppointmentRepository {
   Future<List<AppointmentInfo>> forDay(DateTime day) async {
     final start = DateTime(day.year, day.month, day.day);
     final end = start.add(const Duration(days: 1)).subtract(const Duration(seconds: 1));
-    final res = await api.get('appointments', query: {'from': serverTime(start), 'to': serverTime(end)});
-    return [for (final a in (res['data'] as List? ?? const [])) AppointmentInfo.fromJson(Map<String, dynamic>.from(a as Map))];
+    final all = <AppointmentInfo>[];
+    String? next;
+    // The server answers 50 at a time. A busy day has more, and the ones after the fiftieth must not be missing.
+    for (var page = 0; page < 20; page++) {
+      final res = await api.get('appointments', query: {'from': serverTime(start), 'to': serverTime(end), if (next != null) 'cursor': next});
+      all.addAll([for (final a in (res['data'] as List? ?? const [])) AppointmentInfo.fromJson(Map<String, dynamic>.from(a as Map))]);
+      next = res['next_cursor'] as String?;
+      if (next == null) break;
+    }
+    return all;
   }
+
+  /// One patient's appointments, the latest first.
+  Future<List<AppointmentInfo>> forPatient(String id) async =>
+      [for (final a in ((await api.get('patients/$id/appointments'))['data'] as List? ?? const [])) AppointmentInfo.fromJson(Map<String, dynamic>.from(a as Map))];
 
   Future<void> confirm(String id) async => api.post('appointments/$id/confirm');
 

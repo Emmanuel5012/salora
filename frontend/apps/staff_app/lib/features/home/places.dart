@@ -1,0 +1,44 @@
+import 'package:flutter/material.dart';
+
+import '../../core/session.dart';
+import '../../core/theme.dart';
+import '../../l10n/app_localizations.dart';
+import '../appointments/appointment_list_screen.dart';
+import '../billing/invoice_list_screen.dart';
+import '../devices/device_screen.dart';
+import '../lab/critical_results_screen.dart';
+import '../patients/patient_search_screen.dart';
+import '../pharmacy/pharmacy_queue_screen.dart';
+import '../queues/queue_list_screen.dart';
+import '../records/records_screens.dart';
+
+/// A part of the app someone can go to: an entry on the phone's home screen and in the computer's menu.
+class Place {
+  const Place(this.id, this.icon, this.tone, this.title, this.hint, this.open);
+
+  final String id;
+  final IconData icon;
+  final Color tone;
+  final String title, hint;
+  final Widget Function() open;
+}
+
+/// Only what this person may use, in groups. The server enforces the same rules; this just avoids showing dead ends.
+List<(String, List<Place>)> placesFor(Session session, AppLocalizations words) => [
+      (words.sectionCare, [
+        if (session.can('patients.view')) Place('patients', Icons.people_alt_outlined, SaloraColors.brand, words.patients, words.patientsHint, () => const PatientSearchScreen()),
+        if (session.can('appointments.view')) Place('appointments', Icons.event_available_outlined, SaloraColors.info, words.appointments, words.appointmentsHint, () => const AppointmentListScreen()),
+        if (session.can('appointments.view')) Place('queues', Icons.format_list_numbered, SaloraColors.accent, words.queues, words.queuesHint, () => const QueueListScreen()),
+        if (session.can('critical-results.acknowledge')) Place('critical', Icons.warning_amber_rounded, SaloraColors.red, words.criticalResults, words.criticalResultsHint, () => const CriticalResultsScreen()),
+        if (session.can('prescriptions.dispense')) Place('pharmacy', Icons.local_pharmacy_outlined, SaloraColors.green, words.pharmacy, words.pharmacyHint, () => const PharmacyQueueScreen()),
+        if (session.can('referrals.manage')) Place('referrals', Icons.forward_to_inbox_outlined, SaloraColors.info, words.referrals, words.referralsHint, () => const ReferralListScreen()),
+      ]),
+      (words.sectionMoney, [
+        if (session.can('billing.view')) Place('billing', Icons.receipt_long_outlined, SaloraColors.accent, words.billing, words.billingHint, () => const InvoiceListScreen()),
+        if (session.can('pharmacy.manage')) Place('sales', Icons.point_of_sale_outlined, SaloraColors.amber, words.counterSales, words.counterSalesHint, () => const SalesListScreen()),
+        if (session.can('insurance.manage')) Place('insurance', Icons.health_and_safety_outlined, SaloraColors.brand, words.insurance, words.insuranceHint, () => const InsuranceScreen()),
+      ]),
+      (words.sectionPhones, [
+        if (session.can('sync.devices.manage')) Place('phones', Icons.phonelink_lock_outlined, SaloraColors.accent, words.phones, words.phonesHint, () => const DeviceScreen()),
+      ]),
+    ];

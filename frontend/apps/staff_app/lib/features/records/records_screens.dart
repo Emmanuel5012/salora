@@ -13,7 +13,7 @@ import 'records_repository.dart';
 Pill recordPill(String status) => Pill(humanise(status), switch (status) {
       'paid' || 'approved' || 'completed' || 'dispensed' || 'accepted' || 'verified' => SaloraColors.green,
       'rejected' || 'cancelled' || 'declined' || 'denied' || 'void' || 'voided' || 'expired' => SaloraColors.red,
-      _ => SaloraColors.blue,
+      _ => SaloraColors.info,
     });
 
 /// A list that loads rows from the server and opens one as a document. Shared by referrals, counter sales, claims and pre-authorizations.
@@ -59,23 +59,25 @@ class _RowListState extends State<_RowList> {
   }
 
   @override
-  Widget build(BuildContext context) => ScreenList(onRefresh: _fetch, children: [
+  Widget build(BuildContext context) => ScreenList(wide: true, onRefresh: _fetch, children: [
         if (widget.header != null) widget.header!,
         if (_error != null) ErrorBanner(_error!),
         if (_rows == null && _error == null) const Placeholders(),
         if (_rows != null && _rows!.isEmpty) Empty(icon: widget.icon, title: widget.empty),
-        for (final r in _rows ?? const <Rec>[])
-          RowCard(
-            leading: ToneIcon(widget.icon, widget.tone),
-            title: widget.titleOf(r),
-            text: widget.subtitleOf(r),
-            pills: [if ('${r['status'] ?? ''}'.isNotEmpty) recordPill('${r['status']}')],
-            onTap: widget.open == null ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => widget.open!(r))),
-          ),
+        Rows(titleHead: 'Details', stateHead: 'State', children: [
+          for (final r in _rows ?? const <Rec>[])
+            RowCard(
+              leading: ToneIcon(widget.icon, widget.tone),
+              title: widget.titleOf(r),
+              text: widget.subtitleOf(r),
+              pills: [if ('${r['status'] ?? ''}'.isNotEmpty) recordPill('${r['status']}')],
+              onTap: widget.open == null ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => widget.open!(r))),
+            ),
+        ]),
       ]);
 }
 
-String _date(Object? iso) {
+String recordDate(Object? iso) {
   final d = DateTime.tryParse('$iso')?.toLocal();
   return d == null ? '' : '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 }
@@ -97,11 +99,11 @@ class _ReferralListScreenState extends State<ReferralListScreen> {
         body: _RowList(
           key: ValueKey(_direction),
           icon: Icons.forward_to_inbox_outlined,
-          tone: SaloraColors.blue,
+          tone: SaloraColors.info,
           header: Choices(options: const [('outgoing', 'Sent'), ('incoming', 'Received')], value: _direction, onChanged: (v) => setState(() => _direction = v)),
           load: (r) => r.referrals(direction: _direction),
           titleOf: (r) => '${r['to_name'] ?? r['to_facility_name'] ?? 'Referral'}${r['specialty'] != null ? ' · ${r['specialty']}' : ''}',
-          subtitleOf: (r) => [if ('${r['urgency'] ?? ''}'.isNotEmpty) humanise('${r['urgency']}'), _date(r['created_at'])].join(' · '),
+          subtitleOf: (r) => [if ('${r['urgency'] ?? ''}'.isNotEmpty) humanise('${r['urgency']}'), recordDate(r['created_at'])].join(' · '),
           open: (r) => DocumentScreen(title: 'Referral letter', load: (repo) => repo.referralLetter('${r['id']}')),
           empty: 'No referrals.',
         ),
@@ -123,7 +125,7 @@ class PatientPrescriptionsScreen extends StatelessWidget {
           header: PatientHeader(name: patient.name, lines: [[patient.mrn, if (patient.dateOfBirth.isNotEmpty) 'born ${patient.dateOfBirth}'].join(' · ')]),
           load: (r) => r.prescriptionsFor(patient.id),
           titleOf: (r) => '${r['number'] ?? 'Prescription'}',
-          subtitleOf: (r) => _date(r['created_at']),
+          subtitleOf: (r) => recordDate(r['created_at']),
           open: (r) => DocumentScreen(title: 'Prescription', load: (repo) => repo.prescriptionSlip('${r['id']}')),
           empty: 'No prescriptions for this patient.',
         ),
@@ -142,7 +144,7 @@ class SalesListScreen extends StatelessWidget {
           tone: SaloraColors.amber,
           load: (r) => r.sales(),
           titleOf: (r) => '${r['sale_number'] ?? 'Sale'} · ${naira(r['total_minor'])}',
-          subtitleOf: (r) => '${humanise('${r['payment_method'] ?? ''}')} · ${_date(r['created_at'])}${(r['returned_minor'] ?? 0) != 0 ? ' · returned ${naira(r['returned_minor'])}' : ''}',
+          subtitleOf: (r) => '${humanise('${r['payment_method'] ?? ''}')} · ${recordDate(r['created_at'])}${(r['returned_minor'] ?? 0) != 0 ? ' · returned ${naira(r['returned_minor'])}' : ''}',
           open: (r) => DocumentScreen(title: 'Receipt', load: (repo) => repo.saleReceipt('${r['id']}')),
           empty: 'No counter sales yet.',
         ),
@@ -161,19 +163,19 @@ class InsuranceScreen extends StatelessWidget {
           body: TabBarView(children: [
             _RowList(
               icon: Icons.health_and_safety_outlined,
-              tone: SaloraColors.teal,
+              tone: SaloraColors.brand,
               load: (r) => r.claims(),
               titleOf: (r) => '${r['number'] ?? 'Claim'} · ${naira(r['claimed_minor'] ?? r['total_minor'])}',
-              subtitleOf: (r) => _date(r['created_at']),
+              subtitleOf: (r) => recordDate(r['created_at']),
               open: (r) => DocumentScreen(title: 'Claim form', load: (repo) => repo.claimForm('${r['id']}')),
               empty: 'No claims.',
             ),
             _RowList(
               icon: Icons.fact_check_outlined,
-              tone: SaloraColors.blue,
+              tone: SaloraColors.info,
               load: (r) => r.preAuthorizations(),
               titleOf: (r) => '${r['number'] ?? 'Pre-authorization'}',
-              subtitleOf: (r) => _date(r['created_at']),
+              subtitleOf: (r) => recordDate(r['created_at']),
               empty: 'No pre-authorizations.',
             ),
           ]),
@@ -279,9 +281,9 @@ class _DeathRecordScreenState extends State<DeathRecordScreen> {
               onChanged: (v) => setState(() => _place = v ?? _place),
             ),
             const SizedBox(height: 14),
-            OutlinedButton.icon(onPressed: _pick, icon: const Icon(Icons.schedule), label: Text('Time of death: ${_date(_at.toIso8601String())} ${_at.hour.toString().padLeft(2, '0')}:${_at.minute.toString().padLeft(2, '0')}')),
+            OutlinedButton.icon(onPressed: _pick, icon: const Icon(Icons.schedule), label: Text('Time of death: ${recordDate(_at.toIso8601String())} ${_at.hour.toString().padLeft(2, '0')}:${_at.minute.toString().padLeft(2, '0')}')),
             const SizedBox(height: 14),
-            TextField(controller: _cause, maxLines: 3, maxLength: 2000, decoration: const InputDecoration(labelText: 'Cause of death, as known (optional)')),
+            KeepTyping(fields: [_cause], child: TextField(controller: _cause, maxLines: 3, maxLength: 2000, decoration: const InputDecoration(labelText: 'Cause of death, as known (optional)'))),
             const SizedBox(height: 8),
             FilledButton(onPressed: _busy ? null : _save, child: Text(_busy ? 'Saving…' : 'Record death')),
           ],

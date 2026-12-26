@@ -52,6 +52,7 @@ class _PharmacyQueueScreenState extends State<PharmacyQueueScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Pharmacy')),
       body: ScreenList(
+        wide: true,
         onRefresh: _load,
         children: [
           Choices(
@@ -65,6 +66,7 @@ class _PharmacyQueueScreenState extends State<PharmacyQueueScreen> {
           if (_error != null) ErrorBanner(_error!),
           if (_items == null && _error == null) const Placeholders(),
           if (_items != null && _items!.isEmpty) Empty(icon: Icons.local_pharmacy_outlined, title: _status == 'issued' ? 'Nothing is waiting to be checked.' : 'Nothing is ready to dispense.'),
+          Rows(titleHead: 'Patient', stateHead: 'Medicines', children: [
           for (final r in _items ?? const <PrescriptionRow>[])
             RowCard(
               leading: Initials(r.patientName ?? 'Patient', person: true),
@@ -76,6 +78,7 @@ class _PharmacyQueueScreenState extends State<PharmacyQueueScreen> {
                 if (mounted) await _load();
               },
             ),
+          ]),
         ],
       ),
     );
