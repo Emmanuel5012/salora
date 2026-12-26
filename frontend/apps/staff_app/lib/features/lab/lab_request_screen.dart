@@ -287,7 +287,7 @@ class _TestState extends State<_Test> with Busy {
 
   Future<void> _culture() async {
     final saved = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => LabCultureScreen(item: _i, request: widget.request, repository: widget.repository)));
-    if (saved == true) await widget.onDone(const Notice('The culture report was saved. Someone else has to verify it.'));
+    if (saved == true) await widget.onDone(const Notice('The culture report was saved. Clinicians see it once it is verified.'));
   }
 
   Future<void> _quality(LabParameter p) async {
