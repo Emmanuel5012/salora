@@ -48,11 +48,11 @@ export function Icon({ name, className }: { name: IconName; className?: string }
 /** The kinds of place, each with one icon and one tint used everywhere. */
 const TYPE: Record<string, { icon: IconName; tint: string }> = {
   hospital: { icon: 'hospital', tint: '' },
-  clinic: { icon: 'doctor', tint: 'blue' },
+  clinic: { icon: 'doctor', tint: 'teal' },
   pharmacy: { icon: 'pill', tint: 'violet' },
   laboratory: { icon: 'flask', tint: 'amber' },
   diagnostic: { icon: 'scan', tint: 'amber' },
-  dental: { icon: 'tooth', tint: 'blue' },
+  dental: { icon: 'tooth', tint: 'teal' },
 };
 
 export const typeIcon = (type: string): IconName => TYPE[type]?.icon ?? 'hospital';
@@ -68,7 +68,7 @@ export function Mark({ name, type, big }: { name: string; type: string; big?: bo
 
 export function PersonMark({ name, big }: { name: string; big?: boolean }) {
   return (
-    <span className={big ? 'mark blue round big' : 'mark blue round'} aria-hidden="true">
+    <span className={big ? 'mark teal round big' : 'mark teal round'} aria-hidden="true">
       {initials(name)}
     </span>
   );

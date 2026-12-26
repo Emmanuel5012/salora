@@ -14,9 +14,9 @@ class EmergencyNote extends StatelessWidget {
         color: SaloraColors.redSoft,
         margin: const EdgeInsets.only(bottom: 12),
         clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: Color(0xFFF7D5D1))),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: SaloraColors.redLine)),
         child: ListTile(
-          textColor: const Color(0xFF8C1B12),
+          textColor: SaloraColors.redPress,
           iconColor: SaloraColors.red,
           leading: const Icon(Icons.warning_amber_rounded),
           title: const Text('In an emergency, call 112', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -41,12 +41,12 @@ class StepsLine extends StatelessWidget {
 
   Widget _step(int n, BookingStep s) {
     final (fill, ink) = switch (s.state) {
-      StepIs.done => (SaloraColors.teal, Colors.white),
-      StepIs.now => (SaloraColors.tealSoft, SaloraColors.tealDeep),
+      StepIs.done => (SaloraColors.brand, Colors.white),
+      StepIs.now => (SaloraColors.brandSoft, SaloraColors.brandStrong),
       StepIs.stopped => (SaloraColors.red, Colors.white),
       StepIs.todo => (Colors.white, SaloraColors.muted),
     };
-    Widget half(bool shown, bool reached) => Expanded(child: Container(height: 3, color: !shown ? Colors.transparent : reached ? SaloraColors.teal : SaloraColors.line));
+    Widget half(bool shown, bool reached) => Expanded(child: Container(height: 3, color: !shown ? Colors.transparent : reached ? SaloraColors.brand : SaloraColors.line));
     return MergeSemantics(
       child: Column(children: [
         Row(children: [
@@ -55,7 +55,7 @@ class StepsLine extends StatelessWidget {
             width: 30,
             height: 30,
             alignment: Alignment.center,
-            decoration: BoxDecoration(color: fill, shape: BoxShape.circle, border: Border.all(color: switch (s.state) { StepIs.todo => SaloraColors.line, StepIs.stopped => SaloraColors.red, _ => SaloraColors.teal }, width: 2)),
+            decoration: BoxDecoration(color: fill, shape: BoxShape.circle, border: Border.all(color: switch (s.state) { StepIs.todo => SaloraColors.line, StepIs.stopped => SaloraColors.red, _ => SaloraColors.brand }, width: 2)),
             child: switch (s.state) {
               StepIs.done => Icon(Icons.check, size: 17, color: ink),
               StepIs.stopped => Icon(Icons.close, size: 17, color: ink),

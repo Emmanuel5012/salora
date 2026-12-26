@@ -1,53 +1,83 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-/// The colours shared with the two websites. Every tone can be read as text on white and on its own soft background (checked in theme_test.dart),
-/// except [teal], which is for buttons and icons: use [tealDeep] for teal words on a tint.
+/// The colours shared with the two websites (the same values as marketplace-web/src/app/tokens.css; a test compares them). What each one is for is in
+/// documentation/DESIGN_SYSTEM.md. [brandStrong], [accent], [info], [amber], [green], [red], [muted] and [text] can be read as words on white, on the
+/// page and on their own soft tint. [brand] is for buttons and icons: use [brandStrong] for brand-coloured words on a tint.
 abstract final class SaloraColors {
-  static const teal = Color(0xFF087F75);
-  static const tealDeep = Color(0xFF075E59);
-  static const blue = Color(0xFF2455D6);
-  static const violet = Color(0xFF6D28D9);
-  static const amber = Color(0xFF8F4B00);
-  static const green = Color(0xFF0D6A47);
+  static const brand = Color(0xFF5B5BEA);
+  static const brandStrong = Color(0xFF4A48CC);
+  static const brandPress = Color(0xFF3E3A93);
+  static const brandSoft = Color(0xFFEDEBFD);
+  static const brandLine = Color(0xFFCBC8F6);
+  static const accent = Color(0xFF6A45C9);
+  static const accentSoft = Color(0xFFF1ECFC);
+
+  /// Behind white words: the first card on a screen, messages at the bottom.
+  static const indigo = Color(0xFF2D2C72);
+
+  static const info = Color(0xFF1D6772);
+  static const infoSoft = Color(0xFFE6F5F7);
+  static const amber = Color(0xFF8A4A08);
+  static const amberSoft = Color(0xFFFFF3E5);
+  static const green = Color(0xFF1F6B41);
+  static const greenSoft = Color(0xFFE8F6ED);
 
   /// Emergencies, refusals and anything that cannot be undone. Not decoration.
-  static const red = Color(0xFFB42318);
+  static const red = Color(0xFFB3262E);
+  static const redPress = Color(0xFF8C1B22);
+  static const redSoft = Color(0xFFFDEEEE);
+  static const redLine = Color(0xFFF3CDCF);
 
-  static const navy = Color(0xFF142B45);
-  static const text = Color(0xFF243447);
-  static const muted = Color(0xFF5C6B80);
-  static const line = Color(0xFFE2E8F0);
-  static const page = Color(0xFFF5F9FA);
-  static const tealSoft = Color(0xFFE1F3F0);
-  static const blueSoft = Color(0xFFE8EEFF);
-  static const redSoft = Color(0xFFFEF1F0);
+  static const ink = Color(0xFF171527);
+  static const text = Color(0xFF393847);
+  static const muted = Color(0xFF63616D);
+  static const line = Color(0xFFEDEDF4);
+  static const fieldLine = Color(0xFF8A87A3);
+  static const off = Color(0xFFEDEDF4);
+  static const offText = Color(0xFF6F6D80);
+  static const page = Color(0xFFF7F5FE);
+
+  /// Quieter words on [indigo].
+  static const onDark = Color(0xFFD9D8F2);
 
   /// Behind white text at the top of the sign-in and home screens.
-  static const band = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [tealDeep, teal, blue], stops: [0, 0.5, 1]);
+  static const band = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [indigo, brand, Color(0xFF7A55D8)], stops: [0, 0.58, 1]);
+
+  static final _soft = {brand: brandSoft, brandStrong: brandSoft, accent: accentSoft, info: infoSoft, amber: amberSoft, green: greenSoft, red: redSoft, muted: off};
+
+  /// The pale background that goes with a tone.
+  static Color soft(Color tone) => _soft[tone] ?? Color.alphaBlend(tone.withOpacity(0.1), Colors.white);
+}
+
+/// How round things are: fields and small tiles, cards, and the large panel at the top of a screen.
+abstract final class SaloraRadius {
+  static const field = 10.0;
+  static const card = 16.0;
+  static const panel = 24.0;
 }
 
 /// Light on every phone: the app does not follow the phone's dark mode.
 ThemeData saloraTheme() {
-  final scheme = ColorScheme.fromSeed(seedColor: SaloraColors.teal).copyWith(
-    primary: SaloraColors.teal,
-    primaryContainer: SaloraColors.tealSoft,
-    onPrimaryContainer: SaloraColors.tealDeep,
-    secondary: SaloraColors.blue,
-    secondaryContainer: SaloraColors.tealSoft,
-    onSecondaryContainer: SaloraColors.tealDeep,
-    tertiary: SaloraColors.violet,
+  final scheme = ColorScheme.fromSeed(seedColor: SaloraColors.brand).copyWith(
+    primary: SaloraColors.brand,
+    primaryContainer: SaloraColors.brandSoft,
+    onPrimaryContainer: SaloraColors.brandStrong,
+    secondary: SaloraColors.accent,
+    secondaryContainer: SaloraColors.brandSoft,
+    onSecondaryContainer: SaloraColors.brandStrong,
+    tertiary: SaloraColors.info,
     error: SaloraColors.red,
     errorContainer: SaloraColors.redSoft,
-    onErrorContainer: const Color(0xFF8C1B12),
+    onErrorContainer: SaloraColors.redPress,
     surface: Colors.white,
     surfaceTint: Colors.transparent,
     onSurface: SaloraColors.text,
     onSurfaceVariant: SaloraColors.muted,
-    outline: const Color(0xFF7C8BA0),
+    outline: SaloraColors.fieldLine,
     outlineVariant: SaloraColors.line,
   );
-  OutlineInputBorder box(Color color, [double width = 1]) => OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: color, width: width));
+  OutlineInputBorder box(Color color, [double width = 1]) => OutlineInputBorder(borderRadius: BorderRadius.circular(SaloraRadius.field), borderSide: BorderSide(color: color, width: width));
   const line = BorderSide(color: SaloraColors.line);
   return ThemeData(
     useMaterial3: true,
@@ -55,34 +85,39 @@ ThemeData saloraTheme() {
     colorScheme: scheme,
     scaffoldBackgroundColor: SaloraColors.page,
     appBarTheme: AppBarTheme(
-      backgroundColor: Colors.white,
-      foregroundColor: SaloraColors.navy,
+      backgroundColor: SaloraColors.page,
+      foregroundColor: SaloraColors.ink,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
-      shape: const Border(bottom: line),
-      titleTextStyle: Typography.material2021(platform: defaultTargetPlatform).black.titleLarge?.copyWith(color: SaloraColors.navy, fontSize: 20, fontWeight: FontWeight.w700),
+      titleTextStyle: Typography.material2021(platform: defaultTargetPlatform).black.titleLarge?.copyWith(color: SaloraColors.ink, fontSize: 20, fontWeight: FontWeight.w700),
     ),
-    tabBarTheme: const TabBarTheme(labelColor: SaloraColors.tealDeep, unselectedLabelColor: SaloraColors.muted, indicatorColor: SaloraColors.teal, dividerColor: SaloraColors.line),
-    cardTheme: CardTheme(color: Colors.white, surfaceTintColor: Colors.transparent, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: line)),
+    tabBarTheme: const TabBarTheme(labelColor: SaloraColors.brandStrong, unselectedLabelColor: SaloraColors.muted, indicatorColor: SaloraColors.brand, dividerColor: SaloraColors.line),
+    cardTheme: CardTheme(color: Colors.white, surfaceTintColor: Colors.transparent, elevation: 3, shadowColor: const Color(0x332D2C72), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(SaloraRadius.card), side: line)),
     dividerTheme: const DividerThemeData(color: SaloraColors.line),
-    navigationBarTheme: const NavigationBarThemeData(backgroundColor: Colors.white, surfaceTintColor: Colors.transparent, indicatorColor: SaloraColors.tealSoft),
-    chipTheme: const ChipThemeData(backgroundColor: Colors.white, selectedColor: SaloraColors.tealSoft, side: line, shape: StadiumBorder()),
-    filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(minimumSize: const Size(64, 48))),
-    outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(minimumSize: const Size(64, 48), backgroundColor: Colors.white, foregroundColor: SaloraColors.tealDeep, side: const BorderSide(color: Color(0xFFB9C6D3)))),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      indicatorColor: SaloraColors.brandSoft,
+      iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: s.contains(WidgetState.selected) ? SaloraColors.brandStrong : SaloraColors.muted)),
+      labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(fontSize: 12, fontWeight: s.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500, color: s.contains(WidgetState.selected) ? SaloraColors.brandStrong : SaloraColors.muted)),
+    ),
+    chipTheme: const ChipThemeData(backgroundColor: Colors.white, selectedColor: SaloraColors.brandSoft, side: line, shape: StadiumBorder()),
+    filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(minimumSize: const Size(64, 48), disabledBackgroundColor: SaloraColors.off, disabledForegroundColor: SaloraColors.offText)),
+    outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(minimumSize: const Size(64, 48), backgroundColor: Colors.white, foregroundColor: SaloraColors.brandStrong, side: const BorderSide(color: SaloraColors.brandLine))),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: Colors.white,
       enabledBorder: box(scheme.outline),
       disabledBorder: box(SaloraColors.line),
-      focusedBorder: box(SaloraColors.teal, 2),
+      focusedBorder: box(SaloraColors.brand, 2),
       errorBorder: box(SaloraColors.red),
       focusedErrorBorder: box(SaloraColors.red, 2),
     ),
-    floatingActionButtonTheme: const FloatingActionButtonThemeData(backgroundColor: SaloraColors.teal, foregroundColor: Colors.white),
-    dialogTheme: DialogTheme(backgroundColor: Colors.white, surfaceTintColor: Colors.transparent, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20))),
+    floatingActionButtonTheme: const FloatingActionButtonThemeData(backgroundColor: SaloraColors.brand, foregroundColor: Colors.white),
+    dialogTheme: DialogTheme(backgroundColor: Colors.white, surfaceTintColor: Colors.transparent, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(SaloraRadius.panel))),
     popupMenuTheme: PopupMenuThemeData(color: Colors.white, surfaceTintColor: Colors.transparent, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-    snackBarTheme: const SnackBarThemeData(backgroundColor: SaloraColors.navy),
+    snackBarTheme: const SnackBarThemeData(backgroundColor: SaloraColors.indigo),
   );
 }
 
@@ -97,7 +132,7 @@ class ToneIcon extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         width: 44,
         height: 44,
-        decoration: BoxDecoration(color: Color.alphaBlend(tone.withOpacity(0.14), Colors.white), borderRadius: BorderRadius.circular(12)),
+        decoration: BoxDecoration(color: SaloraColors.soft(tone), borderRadius: BorderRadius.circular(12)),
         child: Icon(icon, color: tone),
       );
 }
@@ -117,7 +152,7 @@ class ColorBand extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(gradient: SaloraColors.band, borderRadius: BorderRadius.circular(16)),
+      decoration: BoxDecoration(gradient: SaloraColors.band, borderRadius: BorderRadius.circular(SaloraRadius.panel)),
       child: Column(
         crossAxisAlignment: centered ? CrossAxisAlignment.center : CrossAxisAlignment.start,
         children: [

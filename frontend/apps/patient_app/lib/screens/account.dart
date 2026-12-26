@@ -27,12 +27,12 @@ class AccountScreen extends StatelessWidget {
           const SizedBox(height: 4),
           Text('Your name and date of birth cannot be changed here, because hospitals check them against your ID.', style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 12),
-          _Entry(Icons.local_hospital_outlined, SaloraColors.teal, 'Connect a hospital', () => open(const ConnectScreen())),
-          _Entry(Icons.phone_outlined, SaloraColors.blue, 'Change mobile number', () async {
+          _Entry(Icons.local_hospital_outlined, SaloraColors.brand, 'Connect a hospital', () => open(const ConnectScreen())),
+          _Entry(Icons.phone_outlined, SaloraColors.info, 'Change mobile number', () async {
             await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ChangePhoneScreen(current: a.phone)));
             await reload();
           }),
-          _Entry(Icons.lock_outline, SaloraColors.violet, 'Change password', () => open(const ChangePasswordScreen())),
+          _Entry(Icons.lock_outline, SaloraColors.accent, 'Change password', () => open(const ChangePasswordScreen())),
           _Entry(Icons.privacy_tip_outlined, SaloraColors.green, 'Privacy notice', () => openOutside(Uri.parse('$siteUrl/privacy'))),
           _Entry(Icons.person_off_outlined, SaloraColors.red, 'Close my account', () => open(const CloseAccountScreen())),
           const SizedBox(height: 12),

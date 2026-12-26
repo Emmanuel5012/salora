@@ -13,7 +13,7 @@ import 'encounter_screen.dart';
 String encounterTypeLabel(String t) => switch (t) { 'outpatient' => 'Outpatient visit', 'inpatient' => 'Inpatient stay', 'emergency' => 'Emergency visit', 'telemedicine' => 'Telemedicine', _ => t };
 
 Pill visitPill(EncounterSummary e) => switch (e.status) {
-      'open' => const Pill('Open', SaloraColors.tealDeep, icon: Icons.schedule),
+      'open' => const Pill('Open', SaloraColors.brandStrong, icon: Icons.schedule),
       'completed' => Pill((e.disposition ?? '').isEmpty ? 'Completed' : dispositionLabel(e.disposition), SaloraColors.green, icon: Icons.check),
       _ => const Pill('Cancelled', SaloraColors.red, icon: Icons.close),
     };
@@ -95,7 +95,7 @@ class _EncounterListScreenState extends State<EncounterListScreen> {
           if (_items != null && _items!.isEmpty) const Empty(icon: Icons.local_hospital_outlined, title: 'No visits yet.'),
           for (final e in _items ?? const <EncounterSummary>[])
             RowCard(
-              leading: ToneIcon(e.type == 'emergency' ? Icons.emergency_outlined : e.type == 'inpatient' ? Icons.bed_outlined : e.type == 'telemedicine' ? Icons.videocam_outlined : Icons.local_hospital_outlined, e.isOpen ? SaloraColors.teal : SaloraColors.muted),
+              leading: ToneIcon(e.type == 'emergency' ? Icons.emergency_outlined : e.type == 'inpatient' ? Icons.bed_outlined : e.type == 'telemedicine' ? Icons.videocam_outlined : Icons.local_hospital_outlined, e.isOpen ? SaloraColors.brand : SaloraColors.muted),
               title: encounterTypeLabel(e.type),
               text: e.startedAt == null ? '' : stamp(e.startedAt!),
               pills: [visitPill(e)],

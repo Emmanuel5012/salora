@@ -196,7 +196,7 @@ class _FindScreenState extends State<FindScreen> {
                     controller: _text,
                     textInputAction: TextInputAction.search,
                     onSubmitted: (_) => _search(),
-                    decoration: InputDecoration(labelText: _kind.hint, suffixIcon: IconButton(icon: const Icon(Icons.search), color: SaloraColors.teal, tooltip: 'Search', onPressed: _search)),
+                    decoration: InputDecoration(labelText: _kind.hint, suffixIcon: IconButton(icon: const Icon(Icons.search), color: SaloraColors.brand, tooltip: 'Search', onPressed: _search)),
                   ),
                   if (_states.isNotEmpty)
                     Padding(
@@ -236,17 +236,17 @@ class _KindTiles extends StatelessWidget {
                 button: true,
                 selected: k == chosen,
                 child: Material(
-                  color: k == chosen ? SaloraColors.teal : Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: k == chosen ? SaloraColors.teal : SaloraColors.line)),
+                  color: k == chosen ? SaloraColors.brand : Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: k == chosen ? SaloraColors.brand : SaloraColors.line)),
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
                     onTap: k == chosen ? null : () => onChosen(k),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
                       child: Column(children: [
-                        Icon(k.icon, color: k == chosen ? Colors.white : SaloraColors.teal),
+                        Icon(k.icon, color: k == chosen ? Colors.white : SaloraColors.brand),
                         const SizedBox(height: 6),
-                        Text(k.label, textAlign: TextAlign.center, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: k == chosen ? Colors.white : SaloraColors.navy)),
+                        Text(k.label, textAlign: TextAlign.center, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: k == chosen ? Colors.white : SaloraColors.ink)),
                       ]),
                     ),
                   ),
@@ -332,9 +332,9 @@ class _MedicineHit extends StatelessWidget {
   Widget build(BuildContext context) {
     final (label, tone) = stock(m.availability);
     return Panel(children: [
-      TitleRow(leading: const ToneIcon(Icons.medication_outlined, SaloraColors.violet), title: m.name, subtitle: 'Reported ${howLongAgo(m.asOf)}'),
+      TitleRow(leading: const ToneIcon(Icons.medication_outlined, SaloraColors.accent), title: m.name, subtitle: 'Reported ${howLongAgo(m.asOf)}'),
       const SizedBox(height: 10),
-      Wrap(spacing: 8, runSpacing: 6, children: [Pill(label, tone), if (m.needsPrescription) const Pill('Prescription needed', SaloraColors.blue)]),
+      Wrap(spacing: 8, runSpacing: 6, children: [Pill(label, tone), if (m.needsPrescription) const Pill('Prescription needed', SaloraColors.info)]),
       _At(at),
       if (at.phone != null)
         Padding(padding: const EdgeInsets.only(top: 12), child: OutlinedButton.icon(icon: const Icon(Icons.call_outlined), label: Text('Call ${at.phone}'), onPressed: () => openOutside(Uri(scheme: 'tel', path: at.phone)))),

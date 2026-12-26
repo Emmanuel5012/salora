@@ -156,7 +156,7 @@ class _LabReportScreenState extends State<LabReportScreen> {
                           child: Text(
                             '${row.value}${row.unit == null || row.unit!.isEmpty ? '' : ' ${row.unit}'}${row.abnormal ? '  (${row.flag})' : ''}',
                             textAlign: TextAlign.end,
-                            style: TextStyle(fontWeight: row.abnormal ? FontWeight.w700 : FontWeight.w600, color: row.abnormal ? SaloraColors.red : SaloraColors.navy),
+                            style: TextStyle(fontWeight: row.abnormal ? FontWeight.w700 : FontWeight.w600, color: row.abnormal ? SaloraColors.red : SaloraColors.ink),
                           ),
                         ),
                       ],

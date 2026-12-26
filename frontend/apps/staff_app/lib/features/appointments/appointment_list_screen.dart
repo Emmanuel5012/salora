@@ -194,8 +194,8 @@ class _AppointmentListScreenState extends State<AppointmentListScreen> {
   Widget _statusPill(String status) {
     final (tone, icon) = switch (status) {
       'requested' => (SaloraColors.amber, Icons.schedule),
-      'confirmed' => (SaloraColors.blue, Icons.event_available),
-      'checked_in' || 'in_progress' => (SaloraColors.tealDeep, Icons.how_to_reg_outlined),
+      'confirmed' => (SaloraColors.info, Icons.event_available),
+      'checked_in' || 'in_progress' => (SaloraColors.brandStrong, Icons.how_to_reg_outlined),
       'completed' => (SaloraColors.green, Icons.check),
       'cancelled' || 'no_show' => (SaloraColors.red, Icons.close),
       _ => (SaloraColors.muted, Icons.info_outline),
@@ -225,8 +225,8 @@ class _Time extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-        decoration: BoxDecoration(color: SaloraColors.tealSoft, borderRadius: BorderRadius.circular(12)),
-        child: Text(text, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: SaloraColors.tealDeep, fontWeight: FontWeight.w700)),
+        decoration: BoxDecoration(color: SaloraColors.brandSoft, borderRadius: BorderRadius.circular(12)),
+        child: Text(text, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: SaloraColors.brandStrong, fontWeight: FontWeight.w700)),
       );
 }
 

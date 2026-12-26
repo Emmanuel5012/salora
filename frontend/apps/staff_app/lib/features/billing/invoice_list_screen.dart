@@ -23,7 +23,7 @@ Pill invoicePill(InvoiceRow r) {
   final (tone, icon) = switch (r.status) {
     'draft' => (SaloraColors.muted, Icons.edit_note),
     'void' => (SaloraColors.red, Icons.block),
-    _ => switch (r.paymentStatus) { 'paid' => (SaloraColors.green, Icons.check), 'partial' => (SaloraColors.blue, Icons.timelapse), _ => (SaloraColors.amber, Icons.schedule) },
+    _ => switch (r.paymentStatus) { 'paid' => (SaloraColors.green, Icons.check), 'partial' => (SaloraColors.info, Icons.timelapse), _ => (SaloraColors.amber, Icons.schedule) },
   };
   return Pill(invoiceStateText(r), tone, icon: icon);
 }
@@ -111,8 +111,8 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
             RowCard(
               title: r.patientName ?? 'Patient',
               text: r.number ?? 'Draft',
-              pills: [invoicePill(r), if (r.status == 'issued' && r.balanceMinor > 0) Pill('${formatNaira(r.balanceMinor)} due', SaloraColors.navy)],
-              trailing: Text(formatNaira(r.totalMinor), style: const TextStyle(color: SaloraColors.navy, fontWeight: FontWeight.w700)),
+              pills: [invoicePill(r), if (r.status == 'issued' && r.balanceMinor > 0) Pill('${formatNaira(r.balanceMinor)} due', SaloraColors.ink)],
+              trailing: Text(formatNaira(r.totalMinor), style: const TextStyle(color: SaloraColors.ink, fontWeight: FontWeight.w700)),
               onTap: () async {
                 await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => InvoiceScreen(invoiceId: r.id, repository: widget.repository)));
                 if (mounted) await _load();

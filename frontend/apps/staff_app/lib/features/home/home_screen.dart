@@ -29,21 +29,21 @@ class HomeScreen extends StatelessWidget {
     final words = tr(context);
     // Only what this person may use. The server enforces the same rules; this just avoids showing dead ends.
     final care = [
-      if (session.can('patients.view')) _Tile(Icons.people_alt_outlined, SaloraColors.teal, words.patients, words.patientsHint, () => const PatientSearchScreen()),
-      if (session.can('appointments.view')) _Tile(Icons.event_available_outlined, SaloraColors.blue, words.appointments, words.appointmentsHint, () => const AppointmentListScreen()),
-      if (session.can('appointments.view')) _Tile(Icons.format_list_numbered, SaloraColors.violet, words.queues, words.queuesHint, () => const QueueListScreen()),
+      if (session.can('patients.view')) _Tile(Icons.people_alt_outlined, SaloraColors.brand, words.patients, words.patientsHint, () => const PatientSearchScreen()),
+      if (session.can('appointments.view')) _Tile(Icons.event_available_outlined, SaloraColors.info, words.appointments, words.appointmentsHint, () => const AppointmentListScreen()),
+      if (session.can('appointments.view')) _Tile(Icons.format_list_numbered, SaloraColors.accent, words.queues, words.queuesHint, () => const QueueListScreen()),
       if (session.can('prescriptions.dispense')) _Tile(Icons.local_pharmacy_outlined, SaloraColors.green, words.pharmacy, words.pharmacyHint, () => const PharmacyQueueScreen()),
-      if (session.can('referrals.manage')) _Tile(Icons.forward_to_inbox_outlined, SaloraColors.blue, words.referrals, words.referralsHint, () => const ReferralListScreen()),
+      if (session.can('referrals.manage')) _Tile(Icons.forward_to_inbox_outlined, SaloraColors.info, words.referrals, words.referralsHint, () => const ReferralListScreen()),
     ];
     final money = [
-      if (session.can('billing.view')) _Tile(Icons.receipt_long_outlined, SaloraColors.violet, words.billing, words.billingHint, () => const InvoiceListScreen()),
+      if (session.can('billing.view')) _Tile(Icons.receipt_long_outlined, SaloraColors.accent, words.billing, words.billingHint, () => const InvoiceListScreen()),
       if (session.can('pharmacy.manage')) _Tile(Icons.point_of_sale_outlined, SaloraColors.amber, words.counterSales, words.counterSalesHint, () => const SalesListScreen()),
-      if (session.can('insurance.manage')) _Tile(Icons.health_and_safety_outlined, SaloraColors.teal, words.insurance, words.insuranceHint, () => const InsuranceScreen()),
+      if (session.can('insurance.manage')) _Tile(Icons.health_and_safety_outlined, SaloraColors.brand, words.insurance, words.insuranceHint, () => const InsuranceScreen()),
     ];
     final phones = [
       // Offline mode serves vital signs (nurses, doctors), registration and check-in (front desk). The device must be allowed to hold patients.
       if (offline != null && session.can('patients.view') && (session.can('vitals.record') || session.can('patients.register') || session.can('queues.manage'))) _OfflineTile(offline),
-      if (session.can('sync.devices.manage')) _Tile(Icons.phonelink_lock_outlined, SaloraColors.violet, words.phones, words.phonesHint, () => const DeviceScreen()),
+      if (session.can('sync.devices.manage')) _Tile(Icons.phonelink_lock_outlined, SaloraColors.accent, words.phones, words.phonesHint, () => const DeviceScreen()),
     ];
     return Scaffold(
       appBar: AppBar(
@@ -110,7 +110,7 @@ class _Tile extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             ToneIcon(icon, tone),
             const SizedBox(height: 12),
-            Text(title, style: style.titleMedium?.copyWith(color: SaloraColors.navy, fontWeight: FontWeight.w700)),
+            Text(title, style: style.titleMedium?.copyWith(color: SaloraColors.ink, fontWeight: FontWeight.w700)),
             const SizedBox(height: 2),
             Text(hint, style: style.bodySmall?.copyWith(color: alert ? SaloraColors.red : SaloraColors.muted, fontWeight: alert ? FontWeight.w700 : null)),
           ]),

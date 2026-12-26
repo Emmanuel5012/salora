@@ -7,8 +7,8 @@ function Logo() {
     <svg viewBox="0 0 40 40" aria-hidden="true" focusable="false">
       <defs>
         <linearGradient id="logo" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#087f75" />
-          <stop offset="1" stopColor="#2455d6" />
+          <stop offset="0" stopColor="#5b5bea" />
+          <stop offset="1" stopColor="#7a55d8" />
         </linearGradient>
       </defs>
       <path d="M20 1.500c10.800 0 18.500 7.700 18.500 18.500S30.800 38.500 20 38.500H6A4.500 4.500 0 0 1 1.500 34V20C1.500 9.200 9.200 1.500 20 1.500Z" fill="url(#logo)" />

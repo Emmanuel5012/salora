@@ -65,7 +65,7 @@ String _value(String key, Object? v) {
 List<Widget> renderDocument(BuildContext context, Map<String, dynamic> data, int depth) {
   final out = <Widget>[];
   final scalars = <MapEntry<String, dynamic>>[];
-  final style = Theme.of(context).textTheme.apply(displayColor: SaloraColors.navy);
+  final style = Theme.of(context).textTheme.apply(displayColor: SaloraColors.ink);
   for (final e in data.entries) {
     if (_hidden(e.key) || e.value == null || e.value == '') continue;
     final v = e.value;

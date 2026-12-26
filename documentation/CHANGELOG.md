@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Design overhaul, stage 1: one design system
+- **New colours everywhere:** violet and indigo on a pale violet page, measured from the picture the owner chose. They replace teal and blue on the marketplace and in both phone apps, and the administration portal now matches them.
+- **Shared values:** colours, sizes, spacing, corners and shadows are in `tokens.css` on both websites and in the shared phone app theme. Tests check that they stay the same and that words can be read on every background.
+- **Controls:** buttons have their own look when hovered, pressed and unavailable (no longer just faded). Fields, cards, tables, status labels and messages follow one style.
+- **Portal:** white sidebar, the marketplace's font, tables on cards, and a clearer sign-in page.
+- **Guide:** `documentation/DESIGN_SYSTEM.md`. Screen layouts change in the next stages; what each screen does is unchanged.
+
 ### Security update: date library
 - **Security:** `nesbot/carbon` 3.17.0 (two advisories published on 26 December about slow parsing of very long dates, which also stopped CI at its `composer audit` step).
 

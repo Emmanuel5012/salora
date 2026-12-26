@@ -173,7 +173,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(i.description, style: const TextStyle(color: SaloraColors.navy, fontWeight: FontWeight.w600)),
+                        Text(i.description, style: const TextStyle(color: SaloraColors.ink, fontWeight: FontWeight.w600)),
                         Text('${_qtyText(i.quantity)} × ${formatNaira(i.unitPriceMinor)}', style: const TextStyle(color: SaloraColors.muted)),
                       ]),
                     ),

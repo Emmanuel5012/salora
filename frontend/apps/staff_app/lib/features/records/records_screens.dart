@@ -13,7 +13,7 @@ import 'records_repository.dart';
 Pill recordPill(String status) => Pill(humanise(status), switch (status) {
       'paid' || 'approved' || 'completed' || 'dispensed' || 'accepted' || 'verified' => SaloraColors.green,
       'rejected' || 'cancelled' || 'declined' || 'denied' || 'void' || 'voided' || 'expired' => SaloraColors.red,
-      _ => SaloraColors.blue,
+      _ => SaloraColors.info,
     });
 
 /// A list that loads rows from the server and opens one as a document. Shared by referrals, counter sales, claims and pre-authorizations.
@@ -97,7 +97,7 @@ class _ReferralListScreenState extends State<ReferralListScreen> {
         body: _RowList(
           key: ValueKey(_direction),
           icon: Icons.forward_to_inbox_outlined,
-          tone: SaloraColors.blue,
+          tone: SaloraColors.info,
           header: Choices(options: const [('outgoing', 'Sent'), ('incoming', 'Received')], value: _direction, onChanged: (v) => setState(() => _direction = v)),
           load: (r) => r.referrals(direction: _direction),
           titleOf: (r) => '${r['to_name'] ?? r['to_facility_name'] ?? 'Referral'}${r['specialty'] != null ? ' · ${r['specialty']}' : ''}',
@@ -161,7 +161,7 @@ class InsuranceScreen extends StatelessWidget {
           body: TabBarView(children: [
             _RowList(
               icon: Icons.health_and_safety_outlined,
-              tone: SaloraColors.teal,
+              tone: SaloraColors.brand,
               load: (r) => r.claims(),
               titleOf: (r) => '${r['number'] ?? 'Claim'} · ${naira(r['claimed_minor'] ?? r['total_minor'])}',
               subtitleOf: (r) => _date(r['created_at']),
@@ -170,7 +170,7 @@ class InsuranceScreen extends StatelessWidget {
             ),
             _RowList(
               icon: Icons.fact_check_outlined,
-              tone: SaloraColors.blue,
+              tone: SaloraColors.info,
               load: (r) => r.preAuthorizations(),
               titleOf: (r) => '${r['number'] ?? 'Pre-authorization'}',
               subtitleOf: (r) => _date(r['created_at']),

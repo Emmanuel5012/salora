@@ -51,7 +51,7 @@ class _VisitCard extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final what = [visit.hospital, visit.service, visit.doctor].whereType<String>().join(' · ');
     return Panel(
-      color: first ? SaloraColors.navy : null,
+      color: first ? SaloraColors.indigo : null,
       onTap: () async {
         await Navigator.of(context).push(MaterialPageRoute<void>(
             builder: (_) => visit.reference != null
@@ -65,14 +65,14 @@ class _VisitCard extends StatelessWidget {
           const SizedBox(height: 10),
           Text(whenText(visit.startsAt), style: text.titleLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.w700)),
           const SizedBox(height: 4),
-          Text(what, style: const TextStyle(color: Color(0xFFD6E0EC))),
+          Text(what, style: const TextStyle(color: SaloraColors.onDark)),
           const SizedBox(height: 10),
           Row(children: [
             Flexible(child: Text(visit.mustPay ? 'Pay now' : 'See this visit', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700))),
             const Icon(Icons.chevron_right, color: Colors.white),
           ]),
         ] else ...[
-          Text(whenText(visit.startsAt), style: text.titleMedium?.copyWith(color: SaloraColors.navy, fontWeight: FontWeight.w700)),
+          Text(whenText(visit.startsAt), style: text.titleMedium?.copyWith(color: SaloraColors.ink, fontWeight: FontWeight.w700)),
           Text(what),
           const SizedBox(height: 8),
           Pill(label, tone),

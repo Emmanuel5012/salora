@@ -115,7 +115,7 @@ class _EncounterScreenState extends State<EncounterScreen> {
               if (d != null)
                 Pill(
                   open ? 'Open since ${d.summary.startedAt == null ? '' : stamp(d.summary.startedAt!)}' : d.summary.status == 'cancelled' ? 'Cancelled' : 'Completed ${d.summary.endedAt == null ? '' : stamp(d.summary.endedAt!)}${d.summary.disposition == null ? '' : ' · ${dispositionLabel(d.summary.disposition)}'}',
-                  open ? SaloraColors.tealDeep : d.summary.status == 'cancelled' ? SaloraColors.red : SaloraColors.green,
+                  open ? SaloraColors.brandStrong : d.summary.status == 'cancelled' ? SaloraColors.red : SaloraColors.green,
                   icon: open ? Icons.schedule : d.summary.status == 'cancelled' ? Icons.close : Icons.check,
                 ),
             ],

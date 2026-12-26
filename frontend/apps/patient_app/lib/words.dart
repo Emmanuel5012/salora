@@ -33,12 +33,12 @@ Map<DateTime, List<Slot>> byDay(List<Slot> slots) {
       'confirmed' => ('Confirmed', SaloraColors.green),
       'checked_in' => ('You have arrived', SaloraColors.green),
       'in_progress' => ('In progress', SaloraColors.green),
-      'completed' => ('Completed', SaloraColors.blue),
+      'completed' => ('Completed', SaloraColors.info),
       'declined' => ('The hospital could not take this booking', SaloraColors.red),
       'cancelled' => ('Cancelled', SaloraColors.red),
       'expired' => ('Closed: not completed in time', SaloraColors.red),
       'no_show' => ('Missed', SaloraColors.red),
-      _ => (sentence(status), SaloraColors.blue),
+      _ => (sentence(status), SaloraColors.info),
     };
 
 enum StepIs { done, now, todo, stopped }

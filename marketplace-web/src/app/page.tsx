@@ -11,13 +11,13 @@ export const dynamic = 'force-dynamic';
 
 const SERVICES: { href: string; icon: IconName; title: string; what: string; go: string; tint?: string; wide?: string }[] = [
   { href: '/facilities', icon: 'hospital', title: 'Hospitals and clinics', what: 'Compare services, opening hours, insurance and starting prices, then book or call.', go: 'Find a hospital', wide: 'lead-card' },
-  { href: '/doctors', icon: 'doctor', title: 'Find a doctor', what: 'Search by name or specialty and see where each doctor works.', go: 'Find a doctor', wide: 'lead-card blue' },
+  { href: '/doctors', icon: 'doctor', title: 'Find a doctor', what: 'Search by name or specialty and see where each doctor works.', go: 'Find a doctor', wide: 'lead-card violet' },
   { href: '/medicines', icon: 'pill', title: 'Pharmacies and medicines', what: 'See which pharmacies report having a medicine.', go: 'Find a medicine', tint: 'violet' },
   { href: '/facilities?type=laboratory', icon: 'flask', title: 'Laboratories', what: 'Find a laboratory for blood and other tests.', go: 'Find a laboratory', tint: 'amber' },
   { href: '/services?category=imaging', icon: 'scan', title: 'Diagnostic centres and scans', what: 'X-ray, ultrasound and other scans, and how to prepare.', go: 'Find a scan', tint: 'amber' },
   { href: '/care/ambulance', icon: 'ambulance', title: 'Ambulance services', what: 'Who lists an ambulance, and what to do in an emergency.', go: 'See ambulance help' },
-  { href: '/care/home-care', icon: 'home', title: 'Home healthcare', what: 'Nursing, tests and care offered at your home.', go: 'See home care', tint: 'blue' },
-  { href: '/care/telemedicine', icon: 'video', title: 'Telemedicine', what: 'Places that offer care by phone or video.', go: 'See remote care', tint: 'blue' },
+  { href: '/care/home-care', icon: 'home', title: 'Home healthcare', what: 'Nursing, tests and care offered at your home.', go: 'See home care', tint: 'teal' },
+  { href: '/care/telemedicine', icon: 'video', title: 'Telemedicine', what: 'Places that offer care by phone or video.', go: 'See remote care', tint: 'teal' },
   { href: '/care/packages', icon: 'clipboard', title: 'Health packages', what: 'Check-ups and bundles offered by hospitals and labs.', go: 'See packages' },
   { href: '/insurance', icon: 'shield', title: 'Insurance providers', what: 'Find who accepts your health insurance.', go: 'Check your insurance', tint: 'violet' },
 ];

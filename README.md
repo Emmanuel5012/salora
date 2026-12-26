@@ -23,6 +23,7 @@ tests/            Cross-cutting tests (E2E, load, security)
 4. [documentation/SOFTWARE_REQUIREMENTS_SPECIFICATION.md](documentation/SOFTWARE_REQUIREMENTS_SPECIFICATION.md)
 5. [documentation/DATABASE_DESIGN.md](documentation/DATABASE_DESIGN.md) and [DATABASE_ERD.md](documentation/DATABASE_ERD.md)
 6. [documentation/API_DOCUMENTATION.md](documentation/API_DOCUMENTATION.md)
+7. [documentation/DESIGN_SYSTEM.md](documentation/DESIGN_SYSTEM.md): colours, type, spacing and components for every screen
 
 ## Compliance note
 

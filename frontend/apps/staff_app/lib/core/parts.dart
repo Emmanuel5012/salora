@@ -21,7 +21,7 @@ class PatientHeader extends StatelessWidget {
         const SizedBox(width: 14),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(name, style: style.titleLarge?.copyWith(color: SaloraColors.navy, fontWeight: FontWeight.w700)),
+            Text(name, style: style.titleLarge?.copyWith(color: SaloraColors.ink, fontWeight: FontWeight.w700)),
             for (final l in lines) if (l.isNotEmpty) Text(l, style: style.bodyMedium?.copyWith(color: SaloraColors.muted)),
           ]),
         ),
@@ -40,7 +40,7 @@ class PanelTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
-        child: Semantics(header: true, child: Text(text, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: SaloraColors.navy, fontWeight: FontWeight.w700))),
+        child: Semantics(header: true, child: Text(text, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: SaloraColors.ink, fontWeight: FontWeight.w700))),
       );
 }
 
@@ -68,7 +68,7 @@ class SignInFrame extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 36, 16, 24),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Center(child: Container(width: 60, height: 60, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)), child: const Icon(Icons.add_rounded, size: 44, color: SaloraColors.teal))),
+                    Center(child: Container(width: 60, height: 60, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)), child: const Icon(Icons.add_rounded, size: 44, color: SaloraColors.brand))),
                     const SizedBox(height: 14),
                     Text('Salora', textAlign: TextAlign.center, style: style.headlineMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.w700)),
                     Text(subtitle, textAlign: TextAlign.center, style: style.titleMedium?.copyWith(color: Colors.white)),

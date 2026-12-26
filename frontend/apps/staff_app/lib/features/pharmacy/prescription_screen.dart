@@ -98,7 +98,7 @@ class _PrescriptionScreenState extends State<PrescriptionScreen> {
 
   Widget _statusPill(String status) => switch (status) {
         'issued' => const Pill('Waiting for a pharmacist\'s check', SaloraColors.amber, icon: Icons.schedule),
-        'verified' => const Pill('Checked: ready to dispense', SaloraColors.blue, icon: Icons.fact_check_outlined),
+        'verified' => const Pill('Checked: ready to dispense', SaloraColors.info, icon: Icons.fact_check_outlined),
         'dispensed' => const Pill('Fully dispensed', SaloraColors.green, icon: Icons.check),
         'rejected' => const Pill('Rejected', SaloraColors.red, icon: Icons.close),
         'cancelled' => const Pill('Cancelled', SaloraColors.red, icon: Icons.close),
@@ -122,12 +122,12 @@ class _PrescriptionScreenState extends State<PrescriptionScreen> {
               Notice(
                 '${w.type == 'allergy' ? 'ALLERGY' : w.type == 'interaction' ? 'Interaction (${w.severity})' : 'Note'}: ${w.detail}',
                 icon: w.type == 'allergy' ? Icons.warning_amber_rounded : w.type == 'interaction' ? Icons.compare_arrows : Icons.info_outline,
-                tone: w.type == 'unmapped_medication' ? SaloraColors.blue : SaloraColors.red,
+                tone: w.type == 'unmapped_medication' ? SaloraColors.info : SaloraColors.red,
               ),
             const Heading('Items'),
             for (final i in d.items)
               Panel(children: [
-                Text(i.name, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: SaloraColors.navy, fontWeight: FontWeight.w700)),
+                Text(i.name, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: SaloraColors.ink, fontWeight: FontWeight.w700)),
                 if (i.isControlled) const Padding(padding: EdgeInsets.only(top: 6), child: Pill('Controlled', SaloraColors.red, icon: Icons.lock_outline)),
                 if (i.directions.isNotEmpty) IconLine(Icons.schedule, i.directions),
                 if ((i.instructions ?? '').isNotEmpty) IconLine(Icons.notes, i.instructions!),

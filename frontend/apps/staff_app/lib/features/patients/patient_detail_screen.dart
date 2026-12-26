@@ -73,10 +73,10 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
     final facility = widget.facilityId ?? p.registeredFacilityId;
     void go(Widget screen) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
     final actions = [
-      if (session.can('clinical-notes.view')) (Icons.local_hospital_outlined, SaloraColors.teal, 'Visits and notes', () => go(EncounterListScreen(patient: p, facilityId: widget.facilityId))),
-      if (session.can('lab-results.view')) (Icons.science_outlined, SaloraColors.blue, 'Lab results', () => go(LabRequestListScreen(patient: p))),
+      if (session.can('clinical-notes.view')) (Icons.local_hospital_outlined, SaloraColors.brand, 'Visits and notes', () => go(EncounterListScreen(patient: p, facilityId: widget.facilityId))),
+      if (session.can('lab-results.view')) (Icons.science_outlined, SaloraColors.info, 'Lab results', () => go(LabRequestListScreen(patient: p))),
       if (session.can('prescriptions.view')) (Icons.medication_outlined, SaloraColors.green, 'Prescriptions', () => go(PatientPrescriptionsScreen(patient: p))),
-      if (session.can('patients.update')) (Icons.phonelink_outlined, SaloraColors.violet, 'Patient app', () => go(PatientAppScreen(patient: p))),
+      if (session.can('patients.update')) (Icons.phonelink_outlined, SaloraColors.accent, 'Patient app', () => go(PatientAppScreen(patient: p))),
     ];
     return Scaffold(
       appBar: AppBar(title: const Text('Patient')),
@@ -89,7 +89,7 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
             lines: [p.mrn.startsWith('MRN') ? p.mrn : 'MRN ${p.mrn}', [if (p.dateOfBirth.isNotEmpty) 'Born ${p.dateOfBirth}${age == null ? '' : ' ($age years)'}', if (p.sex.isNotEmpty) p.sex].join(' · ')],
             pills: [
               if (p.status.isNotEmpty && p.status != 'active') Pill(p.status, SaloraColors.red),
-              if (_detail?.bloodGroup != null) Pill('Blood group ${_detail!.bloodGroup}', SaloraColors.violet, icon: Icons.bloodtype_outlined),
+              if (_detail?.bloodGroup != null) Pill('Blood group ${_detail!.bloodGroup}', SaloraColors.accent, icon: Icons.bloodtype_outlined),
             ],
           ),
           // Before any button: what is given or prescribed next depends on it.
@@ -112,7 +112,7 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
               child: Column(children: [
                 for (final (i, a) in actions.indexed) ...[
                   if (i > 0) const Divider(height: 1),
-                  ListTile(leading: ToneIcon(a.$1, a.$2), title: Text(a.$3, style: const TextStyle(color: SaloraColors.navy, fontWeight: FontWeight.w600)), trailing: const Icon(Icons.chevron_right), onTap: a.$4),
+                  ListTile(leading: ToneIcon(a.$1, a.$2), title: Text(a.$3, style: const TextStyle(color: SaloraColors.ink, fontWeight: FontWeight.w600)), trailing: const Icon(Icons.chevron_right), onTap: a.$4),
                 ],
               ]),
             ),

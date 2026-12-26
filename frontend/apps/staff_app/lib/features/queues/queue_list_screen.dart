@@ -51,7 +51,7 @@ class _QueueListScreenState extends State<QueueListScreen> {
           if (_queues != null && _queues!.isEmpty) const Empty(icon: Icons.format_list_numbered, title: 'No queues at your facilities yet.'),
           for (final q in _queues ?? const <QueueInfo>[])
             RowCard(
-              leading: const ToneIcon(Icons.format_list_numbered, SaloraColors.violet),
+              leading: const ToneIcon(Icons.format_list_numbered, SaloraColors.accent),
               title: q.name,
               pills: [q.status == 'open' ? const Pill('Open', SaloraColors.green, icon: Icons.check) : Pill(q.status, SaloraColors.muted)],
               onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => QueueBoardScreen(queue: q, repository: widget.repository))),

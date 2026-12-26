@@ -119,7 +119,7 @@ class _QueueBoardScreenState extends State<QueueBoardScreen> {
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Wrap(spacing: 8, runSpacing: 8, children: [
-                for (final (status, words, tone) in const [('waiting', 'waiting', SaloraColors.amber), ('called', 'called', SaloraColors.blue), ('in_service', 'in service', SaloraColors.tealDeep)])
+                for (final (status, words, tone) in const [('waiting', 'waiting', SaloraColors.amber), ('called', 'called', SaloraColors.info), ('in_service', 'in service', SaloraColors.brandStrong)])
                   Pill('${entries.where((e) => e.status == status).length} $words', tone),
               ]),
             ),
@@ -133,8 +133,8 @@ class _QueueBoardScreenState extends State<QueueBoardScreen> {
                   constraints: const BoxConstraints(minWidth: 52, minHeight: 52),
                   padding: const EdgeInsets.all(8),
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(color: SaloraColors.tealSoft, borderRadius: BorderRadius.circular(14)),
-                  child: Text('${e.ticket}', style: Theme.of(context).textTheme.titleLarge?.copyWith(color: SaloraColors.tealDeep, fontWeight: FontWeight.w700)),
+                  decoration: BoxDecoration(color: SaloraColors.brandSoft, borderRadius: BorderRadius.circular(14)),
+                  child: Text('${e.ticket}', style: Theme.of(context).textTheme.titleLarge?.copyWith(color: SaloraColors.brandStrong, fontWeight: FontWeight.w700)),
                 ),
               ),
               title: e.patientName ?? 'Patient ${e.patientId.substring(0, e.patientId.length < 6 ? e.patientId.length : 6)}',
@@ -143,8 +143,8 @@ class _QueueBoardScreenState extends State<QueueBoardScreen> {
                 if (e.priority != 'normal') Pill(e.priority.toUpperCase(), e.priority == 'emergency' ? SaloraColors.red : SaloraColors.amber, icon: Icons.priority_high),
                 switch (e.status) {
                   'waiting' => const Pill('Waiting', SaloraColors.amber, icon: Icons.schedule),
-                  'called' => const Pill('Called', SaloraColors.blue, icon: Icons.campaign_outlined),
-                  'in_service' => const Pill('In service', SaloraColors.tealDeep, icon: Icons.medical_services_outlined),
+                  'called' => const Pill('Called', SaloraColors.info, icon: Icons.campaign_outlined),
+                  'in_service' => const Pill('In service', SaloraColors.brandStrong, icon: Icons.medical_services_outlined),
                   _ => Pill(e.status, SaloraColors.muted),
                 },
               ],
