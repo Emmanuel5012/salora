@@ -29,5 +29,7 @@
   "sectionPhones": "Àwọn fóònù àti iṣẹ́ láìsí íńtánẹ́ẹ̀tì",
   "home": "Ojú-ìwé àkọ́kọ́",
   "criticalResults": "Àwọn èsì eléwu (critical)",
-  "criticalResultsHint": "Àwọn èsì tó nílò ẹnìkan báyìí"
+  "criticalResultsHint": "Àwọn èsì tó nílò ẹnìkan báyìí",
+  "laboratory": "Yàrá àyẹ̀wò (laboratory)",
+  "laboratoryHint": "Àpẹẹrẹ, èsì àti ìfìdímúlẹ̀"
 }

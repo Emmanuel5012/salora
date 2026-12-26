@@ -6,9 +6,11 @@ export interface ActionResult {
   message: string;
   fields?: Record<string, string>;
   secret?: { label: string; value: string; note?: string };
+  /** Facts to read after it worked, such as who can sign in. Nothing secret: that is what `secret` is for. */
+  facts?: { label: string; value: string }[];
 }
 
-export const done = (message: string, secret?: ActionResult['secret']): ActionResult => ({ ok: true, message, ...(secret ? { secret } : {}) });
+export const done = (message: string, secret?: ActionResult['secret'], facts?: ActionResult['facts']): ActionResult => ({ ok: true, message, ...(secret ? { secret } : {}), ...(facts ? { facts } : {}) });
 
 /** Turns a thrown API failure into a message for the form. A 401 is re-thrown so the caller can end the session. */
 export function failure(e: unknown): ActionResult {

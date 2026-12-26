@@ -97,6 +97,8 @@ input:is([type='checkbox'], [type='radio']):focus-visible { outline-offset: 2px;
 .checks { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); margin: 0; padding: 0; border: 0; }
 .checks legend { margin-bottom: var(--s-1); padding: 0; color: var(--ink); font-size: 0.9rem; font-weight: 600; }
 .checks label { display: flex; gap: var(--s-2); align-items: center; min-height: 2rem; font-size: 0.9rem; }
+/* One box on its own: the words wrap beside it, never below it, and the whole line can be pressed. */
+label.checks { flex-wrap: nowrap; gap: var(--s-2); align-items: center; min-height: 2.75rem; }
 .stack { display: flex; flex-direction: column; gap: var(--s-3); }
 .stack .btn { align-self: flex-start; }
 .inline-form { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: flex-end; }
@@ -208,5 +210,10 @@ main > form + .table { margin-top: var(--s-4); }
 }
 @keyframes pulse { to { opacity: 0.45; } }
 
-@media (max-width: 47.99rem) { .card { padding: var(--s-4); } }
+@media (max-width: 47.99rem) {
+  .card { padding: var(--s-4); }
+  /* The name above its value: side by side, a long address or id is broken every few letters. */
+  .kv { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .kv dd { margin-bottom: var(--s-3); }
+}
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: 1ms !important; } }

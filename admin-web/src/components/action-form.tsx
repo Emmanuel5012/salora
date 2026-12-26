@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode, useActionState, useId, useRef } from 'react';
+import { Fragment, type ReactNode, useActionState, useId, useRef } from 'react';
 import type { ActionResult } from '@/lib/result';
 
 type Action = (prev: ActionResult | null, form: FormData) => Promise<ActionResult>;
@@ -56,6 +56,11 @@ export function ActionForm({ action, children, submit, danger, confirm, inline, 
             <code>{state.secret.value}</code>
             <p>{state.secret.note ?? 'Shown once.'} Copy it now: it cannot be shown again.</p>
           </div>
+        )}
+        {state?.facts && (
+          <dl className="kv">
+            {state.facts.map((f) => <Fragment key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></Fragment>)}
+          </dl>
         )}
       </form>
       {confirm && (

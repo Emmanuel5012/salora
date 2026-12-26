@@ -95,4 +95,10 @@ class AppLocalizationsIg extends AppLocalizations {
 
   @override
   String get criticalResultsHint => 'Nsonaazụ chọrọ mmadụ ugbu a';
+
+  @override
+  String get laboratory => 'Ụlọ nyocha (laboratory)';
+
+  @override
+  String get laboratoryHint => 'Ihe nlele, nsonaazụ na nnyocha';
 }

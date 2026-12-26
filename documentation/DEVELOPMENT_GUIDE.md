@@ -59,7 +59,7 @@ backend/tests/Feature                    isolation, authz, auth, audit, access g
 | Command | Purpose |
 |---|---|
 | `php artisan salora:preflight [--strict]` | Production checklist; exits non-zero on failure. |
-| `php artisan salora:seed-demo` | Create the labelled DEMO organization (refuses in production). Prints a one-time generated password. |
+| `php artisan salora:seed-demo [--refresh] [--new-password]` | Create the labelled DEMO hospital with work in every department (refuses in production). Prints a one-time generated password. `--refresh` loads a new day of work into the one that is there. The portal's "Load demo data" button does the same. |
 | `php artisan audit:verify` | Recompute every audit hash chain. |
 | `php artisan marketplace:maintain-requests` / `marketplace:refresh-availability` | Scheduled marketplace upkeep. |
 | `php artisan salora:create-platform-admin {email} {name} [--role=]` | First platform operator (prompts for the password). |

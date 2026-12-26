@@ -119,3 +119,46 @@ class LoadingLines extends StatelessWidget {
 /// What can be done next. On a computer it gets a card of its own beside the work; on a phone the buttons follow the content as they are.
 List<Widget> nextSteps(BuildContext context, List<Widget> buttons, {String title = 'What to do next'}) =>
     buttons.isEmpty || !Desk.of(context) ? buttons : [Panel(children: [PanelTitle(title), const SizedBox(height: 4), Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: buttons)])];
+
+/// Asks why, and closes with the answer or with null. The reason is kept in the record, so the button waits for one.
+class ReasonDialog extends StatefulWidget {
+  const ReasonDialog({super.key, required this.title, required this.text, required this.yes, this.label = 'Reason', this.min = 3, this.common = const []});
+
+  final String title, text, yes, label;
+  final int min;
+
+  /// Usual answers, to pick instead of typing.
+  final List<String> common;
+
+  @override
+  State<ReasonDialog> createState() => _ReasonDialogState();
+}
+
+class _ReasonDialogState extends State<ReasonDialog> {
+  final _why = TextEditingController();
+
+  @override
+  void dispose() {
+    _why.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        scrollable: true,
+        title: Text(widget.title),
+        content: SizedBox(
+          width: 420,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(widget.text),
+            const SizedBox(height: 12),
+            if (widget.common.isNotEmpty) Choices(options: [for (final c in widget.common) (c, c)], value: widget.common.contains(_why.text) ? _why.text : null, onChanged: (c) => setState(() => _why.text = c)),
+            TextField(controller: _why, maxLength: 500, minLines: 1, maxLines: 3, decoration: InputDecoration(labelText: widget.label), onChanged: (_) => setState(() {})),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Back')),
+          FilledButton(onPressed: _why.text.trim().length < widget.min ? null : () => Navigator.pop(context, _why.text.trim()), child: Text(widget.yes)),
+        ],
+      );
+}

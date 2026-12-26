@@ -95,4 +95,10 @@ class AppLocalizationsHa extends AppLocalizations {
 
   @override
   String get criticalResultsHint => 'Sakamakon da ke buƙatar mataki yanzu';
+
+  @override
+  String get laboratory => 'Dakin gwaje-gwaje';
+
+  @override
+  String get laboratoryHint => 'Samfura, sakamako da tantancewa';
 }

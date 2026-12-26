@@ -18,7 +18,12 @@ import 'package:salora_staff/features/encounters/note_screen.dart';
 import 'package:salora_staff/features/home/dashboard.dart';
 import 'package:salora_staff/features/home/home_screen.dart';
 import 'package:salora_staff/features/lab/critical_results_screen.dart';
+import 'package:salora_staff/features/lab/lab_culture_screen.dart';
+import 'package:salora_staff/features/lab/lab_qc_screen.dart';
+import 'package:salora_staff/features/lab/lab_repository.dart';
+import 'package:salora_staff/features/lab/lab_request_screen.dart';
 import 'package:salora_staff/features/lab/lab_screens.dart';
+import 'package:salora_staff/features/lab/lab_worklist_screen.dart';
 import 'package:salora_staff/features/offline/offline_register_screen.dart';
 import 'package:salora_staff/features/offline/offline_screen.dart';
 import 'package:salora_staff/features/offline/offline_vitals_screen.dart';
@@ -47,7 +52,7 @@ import 'offline_helpers.dart';
 const permissions = [
   'patients.view', 'patients.register', 'patients.update', 'patient-history.view', 'appointments.view', 'appointments.manage', 'queues.manage', 'vitals.record', 'clinical-notes.view', 'clinical-notes.write', 'clinical-notes.sign',
   'nursing.manage', 'encounters.manage', 'lab-results.view', 'lab-results.release', 'prescriptions.view', 'prescriptions.dispense', 'inventory.view', 'billing.view', 'billing.manage', 'payments.take', 'pharmacy.manage', 'insurance.manage', 'referrals.manage', 'sync.devices.manage',
-  'critical-results.acknowledge', 'lab-results.enter', 'emergency.manage', 'admissions.manage', 'finance.reports', 'reports.view', 'facilities.manage',
+  'critical-results.acknowledge', 'lab-results.enter', 'lab-results.verify', 'lab-samples.collect', 'lab-samples.manage', 'lab-requests.create', 'lab-qc.manage', 'emergency.manage', 'admissions.manage', 'finance.reports', 'reports.view', 'facilities.manage',
 ];
 
 final patient = PatientSummary(id: 'p1', mrn: 'MRN-0000001', name: 'Oluwadamilola Adeyemi-Okonkwo', dateOfBirth: '1990-05-17', sex: 'female', status: 'active', registeredFacilityId: 'f1');
@@ -74,6 +79,28 @@ final _visit = {
   'notes': [{'id': 'n1', 'type': 'soap', 'latest_version_no': 2, 'signed': true}, {'id': 'n2', 'type': 'nursing', 'latest_version_no': 1, 'signed': false}], 'prescriptions': [{}], 'referrals': [],
 };
 
+const _measures = [{'id': 'hb', 'name': 'Haemoglobin', 'unit': 'g/dL', 'result_type': 'numeric'}, {'id': 'wc', 'name': 'White cells', 'unit': '10^9/L', 'result_type': 'numeric'}, {'id': 'mp', 'name': 'Malaria parasites', 'result_type': 'option', 'options': ['Not seen', 'Seen']}];
+Map<String, dynamic> _labTest(String id, String test, String status, [Map<String, dynamic> more = const {}]) => {'id': id, 'test': test, 'status': status, 'kind': 'standard', 'specimen_type': 'blood', 'container': 'EDTA tube', 'results': [], 'parameters': _measures, 'due_at': '2027-03-02T09:00:00Z', 'overdue': status != 'verified', ...more};
+
+/// A laboratory request with a test at every step.
+final _bench = {
+  'id': 'r2', 'request_number': 'LAB-000002', 'facility_id': 'f1', 'priority': 'stat', 'status': 'in_progress', 'patient': _who, 'clinical_notes': 'Pale and tired for two weeks', 'ordered_by_name': 'Dr Musa Abubakar-Tafawa', 'created_at': '2027-03-02T07:00:00Z', 'needs': [],
+  'items': [
+    _labTest('t1', 'Full blood count', 'pending', {'sent_back_because': 'Clotted sample', 'results': [{'id': 'x1', 'parameter': 'Haemoglobin', 'value': '13', 'unit': 'g/dL', 'flag': 'normal'}]}),
+    _labTest('t2', 'Prothrombin time and international normalised ratio', 'pending', {'parameters': [{'id': 'pt', 'name': 'Prothrombin time', 'unit': 's', 'result_type': 'numeric', 'qc_problem': 'No passing quality-control run for Prothrombin time in the last 24 hours. Run QC before reporting patient results.'}]}),
+    _labTest('t3', 'Urinalysis', 'pending', {'specimen_type': 'urine', 'container': 'Sterile container', 'collection_instructions': 'Midstream sample, first of the morning'}),
+    _labTest('t4', 'Potassium', 'resulted', {'results': [{'id': 'x4', 'parameter': 'Potassium', 'value': '6.9', 'unit': 'mmol/L', 'flag': 'critical_high', 'reference': '3.5 - 5.1', 'comment': 'Not haemolysed', 'delta_flag': true, 'delta_previous': 4.1, 'delta_change_percent': 68.3}]}),
+    _labTest('t5', 'Malaria film', 'verified', {'results': [{'id': 'x5', 'parameter': 'Parasites', 'value': 'Not seen', 'flag': 'unflagged', 'correction_reason': 'Slide was read again'}]}),
+    _labTest('t6', 'Widal', 'cancelled', {'cancel_reason': 'Ordered by mistake'}),
+    _labTest('t7', 'Blood culture', 'pending', {'kind': 'microbiology', 'parameters': []}),
+  ],
+  'samples': [
+    {'id': 's1', 'accession_number': 'ACC-20270302-0001', 'specimen_type': 'blood', 'status': 'received', 'collected_at': '2027-03-02T07:10:00Z'},
+    {'id': 's2', 'accession_number': 'ACC-20270302-0002', 'specimen_type': 'urine', 'status': 'rejected', 'collected_at': '2027-03-02T07:10:00Z', 'rejection_reason': 'Leaking'},
+    {'id': 's3', 'accession_number': 'ACC-20270302-0003', 'specimen_type': 'stool', 'status': 'collected', 'collected_at': '2027-03-02T07:10:00Z'},
+  ],
+};
+
 void _answers(FakeServer s) {
   void list(String path, List<Map<String, dynamic>> rows) => s.routes['GET $path'] = (r) => json({'data': rows, 'next_cursor': null});
   void one(String path, Map<String, dynamic> row) => s.routes['GET $path'] = (r) => json({'data': row});
@@ -94,7 +121,9 @@ void _answers(FakeServer s) {
   list('pharmacy/prescriptions', [{'id': 'rx1', 'status': 'issued', 'patient': _who, 'item_count': 3, 'items_count': 3, 'created_at': '2027-03-02T07:00:00Z'}]);
   one('pharmacy/prescriptions/rx1', _rx('issued'));
   list('stock-locations', [{'id': 'loc1', 'name': 'Main dispensary, ground floor', 'facility_id': 'f1', 'is_active': true}, {'id': 'loc2', 'name': 'Ward', 'facility_id': 'f1', 'is_active': true}]);
-  list('lab-requests', [for (final (i, st, pr) in [('r1', 'completed', 'routine'), ('r2', 'collected', 'stat'), ('r3', 'cancelled', 'urgent')]) {'id': i, 'status': st, 'priority': pr, 'created_at': '2027-03-02T07:00:00Z'}]);
+  list('lab-requests', [for (final (i, st, pr) in [('r1', 'completed', 'routine'), ('r2', 'collected', 'stat'), ('r3', 'cancelled', 'urgent')]) {'id': i, 'status': st, 'priority': pr, 'created_at': '2027-03-02T07:00:00Z', 'request_number': 'LAB-00000$i', 'patient': _who, 'tests': ['Full blood count', 'Malaria film'], 'overdue': st == 'collected', 'needs': [if (st == 'collected') ...['collect', 'receive', 'enter', 'verify']]}]);
+  one('lab-requests/r2', _bench);
+  list('lab-quality-controls', [for (final (i, o) in ['pass', 'fail'].indexed) {'id': 'qc$i', 'parameter': 'Haemoglobin', 'unit': 'g/dL', 'result_type': 'numeric', 'level': 'normal', 'lot_number': 'LOT-2027-11', 'measured_value': '13.5000', 'acceptable_low': '12.0000', 'acceptable_high': '14.0000', 'outcome': o, 'performed_by_name': 'Oluwadamilola Adeyemi-Okonkwo', 'performed_at': '2027-03-02T07:00:00Z'}]);
   one('lab-requests/r1/report', {'request_id': 'r1', 'number': 'LAB-000001', 'patient': _who, 'status': 'completed', 'complete': true, 'tests': [
     {'test': 'Urine culture', 'item_id': 'i3', 'results': [], 'microbiology': {'growth': 'growth', 'gram_stain': 'Gram negative rods', 'comment': 'Repeat after treatment.', 'isolates': [{'organism': 'Escherichia coli', 'colony_count': '>10^5 CFU/mL', 'susceptibilities': [{'antibiotic': 'Nitrofurantoin', 'interpretation': 'S'}, {'antibiotic': 'Ciprofloxacin', 'interpretation': 'I'}, {'antibiotic': 'Ampicillin', 'interpretation': 'R'}]}]}},
     {'test': 'Full blood count', 'item_id': 'i1', 'results': [{'parameter': 'Haemoglobin', 'value': 9.1, 'unit': 'g/dL', 'flag': 'L', 'reference': '12.0 - 15.5'}, {'parameter': 'White cells', 'value': 6.2, 'unit': '10^9/L', 'flag': 'normal', 'reference': '4.0 - 11.0'}]},
@@ -200,6 +229,14 @@ class Screens {
         'dispense': () => DispenseScreen(detail: PrescriptionDetail.fromJson(_rx('verified'))),
         'lab requests': () => LabRequestListScreen(patient: patient),
         'lab report': () => const LabReportScreen(requestId: 'r1', status: 'completed'),
+        'laboratory': () => LabWorklistScreen(lookEvery: null, now: () => _now),
+        'lab request': () => const LabRequestScreen(requestId: 'r2'),
+        'lab culture': () => LabCultureScreen(
+              request: LabRequestDetail.fromJson(_bench),
+              repository: LabRepository(_offline.rig.session.api),
+              item: LabItem.fromJson(_labTest('t8', 'Urine culture', 'resulted', {'kind': 'microbiology', 'microbiology': {'growth': 'growth', 'isolates': [{'organism': 'Escherichia coli', 'colony_count': '>10^5 CFU/mL', 'susceptibilities': [{'antibiotic': 'Nitrofurantoin', 'interpretation': 'S'}]}]}})),
+            ),
+        'lab quality': () => const LabQcScreen(),
         'visits': () => EncounterListScreen(patient: patient),
         'visit': () => EncounterScreen(patient: patient, encounterId: 'v1'),
         'signed note': () => const NoteScreen(noteId: 'n1'),

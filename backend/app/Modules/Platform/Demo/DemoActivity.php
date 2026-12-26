@@ -1,0 +1,483 @@
+<?php
+
+namespace App\Modules\Platform\Demo;
+
+use App\Models\User;
+use App\Modules\Audit\Services\AuditLogger;
+use App\Modules\Clinical\Models\Encounter;
+use App\Modules\Clinical\Models\Prescription;
+use App\Modules\Clinical\Models\Referral;
+use App\Modules\Clinical\Models\VitalSign;
+use App\Modules\Clinical\Services\ClinicalNoteService;
+use App\Modules\Clinical\Services\EncounterService;
+use App\Modules\Clinical\Services\PrescriptionService;
+use App\Modules\Clinical\Services\ReferralService;
+use App\Modules\Facilities\Models\Facility;
+use App\Modules\Finance\Models\BillableService;
+use App\Modules\Finance\Models\Invoice;
+use App\Modules\Finance\Services\BillingService;
+use App\Modules\Finance\Services\PaymentService;
+use App\Modules\Laboratory\Models\CriticalResultAlert;
+use App\Modules\Laboratory\Models\LabReferenceRange;
+use App\Modules\Laboratory\Models\LabRequest;
+use App\Modules\Laboratory\Models\LabRequestItem;
+use App\Modules\Laboratory\Models\LabSample;
+use App\Modules\Laboratory\Models\LabTest;
+use App\Modules\Laboratory\Models\LabTestParameter;
+use App\Modules\Laboratory\Services\LabReleaseService;
+use App\Modules\Laboratory\Services\LabWorkflow;
+use App\Modules\Operations\Models\Admission;
+use App\Modules\Operations\Models\Bed;
+use App\Modules\Operations\Models\EdVisit;
+use App\Modules\Operations\Services\AdmissionService;
+use App\Modules\Operations\Services\EmergencyService;
+use App\Modules\Patients\Models\Patient;
+use App\Modules\Patients\Services\PatientService;
+use App\Modules\Pharmacy\Models\Medication;
+use App\Modules\Pharmacy\Services\PharmacyService;
+use App\Modules\Platform\Models\Organization;
+use App\Modules\Scheduling\Models\Appointment;
+use App\Modules\Scheduling\Models\Queue;
+use App\Modules\Scheduling\Models\QueueEntry;
+use App\Modules\Scheduling\Models\ScheduleSlot;
+use App\Modules\Scheduling\Services\AppointmentService;
+use Carbon\CarbonImmutable;
+
+/**
+ * A working day in the demo hospital: people waiting, visits, laboratory work at every step, bills, beds and emergencies. All of it is invented, and all of it
+ * goes through the services the real screens use, so numbers, histories and audit entries are what a hospital would get.
+ *
+ * Every part looks first at what is there and adds only what is missing. Loading twice changes nothing; loading on another day finishes the visits that were
+ * left open and starts new ones, so that no screen is empty when a client looks at it.
+ */
+class DemoActivity
+{
+    private const PEOPLE = [
+        ['Adaeze', 'Demopatient', 'female', '1988-03-14'], ['Tunde', 'Samplecase', 'male', '1975-11-02'], ['Hauwa', 'Fictional', 'female', '2015-07-21'],
+        ['Bolaji', 'Testperson', 'male', '1979-02-11'], ['Chiamaka', 'Samplewoman', 'female', '1994-07-30'], ['Danladi', 'Examplecase', 'male', '1961-11-05'],
+        ['Efua', 'Placeholder', 'female', '2019-04-22'], ['Farouk', 'Trialuser', 'male', '1985-09-17'], ['Grace', 'Mockpatient', 'female', '1957-01-08'],
+        ['Hassan', 'Demoson', 'male', '2001-12-03'], ['Ifeoma', 'Testcase', 'female', '1990-06-14'], ['Jide', 'Samplename', 'male', '1972-08-26'],
+        ['Kemi', 'Exampleton', 'female', '1998-10-19'],
+    ];
+
+    /** The laboratory's list: code => [name, specimen, container, instructions, kind, hours, price, [parameter: code, name, unit, options, low, high, critical low, critical high, control]]. */
+    private const TESTS = [
+        'K' => ['Potassium', 'blood', 'Lithium heparin tube', null, 'standard', 4, 350000, [['K', 'Potassium', 'mmol/L', null, 3.5, 5.1, 2.8, 6.2, 4.0]]],
+        'FBC' => ['Full blood count', 'blood', 'EDTA tube', null, 'standard', 4, 350000, [['HB', 'Haemoglobin', 'g/dL', null, 12, 16, 7, 20, 13.0], ['WBC', 'White cells', '10^9/L', null, 4, 11, 1, 30, 7.0]]],
+        'MP' => ['Malaria film', 'blood', 'EDTA tube', null, 'standard', 1, 150000, [['MP', 'Parasites', null, ['Not seen', 'Seen +', 'Seen ++', 'Seen +++'], null, null, null, null, 1]]],
+        'UCS' => ['Urine culture', 'urine', 'Sterile container', 'Midstream sample, before any antibiotic', 'microbiology', 72, 600000, []],
+    ];
+
+    /** Given where a rule asks for a clinical reason, for example when a patient already has the same test open from an earlier day. */
+    private const REASON = 'DEMO DATA: invented work for a new demonstration day';
+
+    private Facility $facility;
+
+    /** @var array<string, User> the demo staff by role */
+    private array $staff;
+
+    private string $doctorMembership;
+
+    /** The start of the hospital's own day. What was left open before it belongs to an earlier day. */
+    private CarbonImmutable $today;
+
+    /** @var array<string, Patient> by last name; a patient a visitor deactivated or merged is left out */
+    private array $people = [];
+
+    public function __construct(
+        private readonly PatientService $patients, private readonly AppointmentService $appointments, private readonly EncounterService $encounters,
+        private readonly ClinicalNoteService $notes, private readonly PrescriptionService $prescriptions, private readonly PharmacyService $pharmacy, private readonly ReferralService $referrals,
+        private readonly LabWorkflow $lab, private readonly LabReleaseService $releases, private readonly BillingService $billing, private readonly PaymentService $payments,
+        private readonly AdmissionService $admissions, private readonly EmergencyService $emergency, private readonly AuditLogger $audit,
+    ) {}
+
+    /**
+     * @param  array<string, User>  $staff
+     * @param  callable(string, callable): void  $part  runs one named part; if it cannot be loaded the others still are, and it is reported
+     */
+    public function load(Facility $facility, array $staff, string $doctorMembership, callable $part): void
+    {
+        [$this->facility, $this->staff, $this->doctorMembership] = [$facility, $staff, $doctorMembership];
+        $this->today = CarbonImmutable::parse($this->appointments->localDate($facility->id, now()), $facility->timezone ?: Organization::query()->find($facility->organization_id)->timezone)->utc();
+
+        $part('Patients', $this->registerPeople(...));
+        $part('Earlier days', $this->finishEarlierDays(...));
+        $part('Waiting room', $this->fillQueues(...));
+        $part('Appointments', $this->fillAppointments(...));
+        $part('Visits and prescriptions', $this->fillVisits(...));
+        $part('Laboratory', $this->fillLaboratory(...));
+        $part('Bills and payments', $this->fillBilling(...));
+        $part('Beds', $this->fillBeds(...));
+        $part('Emergency', $this->fillEmergency(...));
+    }
+
+    public function patient(string $lastName): ?Patient
+    {
+        return $this->people[$lastName] ?? null;
+    }
+
+    /** Runs a step as the member of staff who would do it, so the demo hospital's audit trail names them. Who loaded the demo is on the platform's own trail. */
+    private function as(string $role, callable $step): mixed
+    {
+        $before = auth()->user();
+        auth()->setUser($this->staff[$role]);
+        try {
+            return $step($this->staff[$role]);
+        } finally {
+            $before ? auth()->setUser($before) : auth()->forgetUser();
+        }
+    }
+
+    private function registerPeople(): void
+    {
+        $this->people = [];
+        foreach (self::PEOPLE as [$first, $last, $sex, $born]) {
+            $patient = Patient::query()->where('search_name', Patient::searchName($first, null, $last))->first()
+                ?? $this->as('Receptionist', fn (User $by) => $this->patients->register(['first_name' => $first, 'last_name' => $last, 'date_of_birth' => $born, 'sex' => $sex, 'registered_facility_id' => $this->facility->id], $by, true));
+            if ($patient->status === 'active') {
+                $this->people[$last] = $patient;
+            }
+        }
+        foreach ([['Testperson', 'Penicillin', 'severe', 'Anaphylaxis'], ['Examplecase', 'Latex', 'mild', 'Rash']] as [$last, $allergen, $severity, $reaction]) {
+            $patient = $this->patient($last);
+            if ($patient && ! $patient->allergies()->exists()) {
+                $this->as('Doctor', fn (User $by) => $patient->allergies()->create(['allergen' => $allergen, 'severity' => $severity, 'reaction' => $reaction, 'recorded_by' => $by->id]));
+            }
+        }
+    }
+
+    /** @return array<int, string> the invented patients. Work on an earlier day is finished for them only, never for someone a visitor registered. */
+    private function ours(): array
+    {
+        return array_map(fn (Patient $p) => $p->id, array_values($this->people));
+    }
+
+    /** What was left open on an earlier day is closed the ordinary way. */
+    private function finishEarlierDays(): void
+    {
+        $this->as('Doctor', function (User $by) {
+            foreach (Encounter::query()->whereIn('patient_id', $this->ours())->where('status', 'open')->where('started_at', '<', $this->today)->get() as $visit) {
+                $this->encounters->complete($visit, 'discharged', 'Come back if it does not get better.');
+            }
+            foreach (EdVisit::query()->whereIn('patient_id', $this->ours())->whereIn('status', EmergencyService::OPEN)->where('arrived_at', '<', $this->today)->get() as $visit) {
+                if ($visit->status === 'waiting_triage') {
+                    $this->emergency->triage($visit->id, 'green', 'Invented findings, for demonstration.', $by);
+                }
+                if ($visit->status !== 'in_treatment') {
+                    $this->emergency->startTreatment($visit->id, $this->doctorMembership, $by);
+                }
+                $this->emergency->close($visit->id, 'discharged', 'Treated and sent home (invented).', [], $by);
+            }
+            foreach (Admission::query()->whereIn('patient_id', $this->ours())->where('status', 'admitted')->where('admitted_at', '<', $this->today)->get() as $stay) {
+                $this->admissions->discharge($stay->id, 'discharged', 'Better after a night of observation (invented).', $by);
+                $this->admissions->setBedStatus($stay->bed_id, 'available', null);
+            }
+            foreach (CriticalResultAlert::query()->whereIn('patient_id', $this->ours())->where('status', 'open')->where('created_at', '<', $this->today)->get() as $alert) {
+                $alert->forceFill(['status' => 'acknowledged', 'acknowledged_by' => $by->id, 'acknowledged_at' => now(), 'acknowledgement_note' => 'Patient called back and treated (invented).'])->save();
+                $this->audit->record('critical_result.acknowledged', ['entity_type' => 'critical_result_alert', 'entity_id' => $alert->id, 'facility_id' => $alert->facility_id, 'justification' => $alert->acknowledgement_note]);
+            }
+        });
+        $this->as('Receptionist', function (User $by) {
+            foreach (Appointment::query()->whereIn('patient_id', $this->ours())->where('status', 'requested')->where('starts_at', '<', $this->today)->get() as $old) {
+                $this->appointments->cancel($old, $by, 'The day has passed.');
+            }
+        });
+    }
+
+    private function fillQueues(): void
+    {
+        foreach (['General outpatient', 'Antenatal clinic'] as $name) {
+            Queue::query()->firstOrCreate(['facility_id' => $this->facility->id, 'name' => $name], ['status' => 'open']);
+        }
+        $queue = Queue::query()->where('facility_id', $this->facility->id)->where('name', 'General outpatient')->firstOrFail();
+        $here = QueueEntry::query()->where('queue_id', $queue->id)->where('queue_date', $this->appointments->localDate($this->facility->id, now()))->whereIn('status', ['waiting', 'called', 'in_service'])->pluck('patient_id')->all();
+        if ($queue->status !== 'open' || count($here) >= 3) {
+            return;
+        }
+        $this->as('Receptionist', function (User $by) use ($queue, $here) {
+            foreach ([['Testperson', 'normal', 'Headache for three days'], ['Examplecase', 'urgent', 'Short of breath'], ['Mockpatient', 'emergency', 'Chest pain'], ['Demoson', 'normal', 'Follow-up'], ['Testcase', 'normal', null]] as [$last, $priority, $reason]) {
+                if (($p = $this->patient($last)) && ! in_array($p->id, $here, true)) {
+                    $this->appointments->walkIn($queue, $p->id, $by, $reason, $priority);
+                }
+            }
+        });
+    }
+
+    private function fillAppointments(): void
+    {
+        $this->as('Receptionist', function (User $by) {
+            if (Appointment::query()->where('facility_id', $this->facility->id)->where('status', 'requested')->where('starts_at', '>', now())->count() < 3) {
+                foreach ([['Samplewoman', 'Blood pressure review'], ['Placeholder', 'Immunisation'], ['Trialuser', 'Results'], ['Samplename', null], ['Exampleton', 'Antenatal visit'], ['Testperson', 'Wound dressing']] as $n => [$last, $reason]) {
+                    if ($p = $this->patient($last)) {
+                        $this->appointments->request($this->facility->id, $p->id, CarbonImmutable::now()->startOfMinute()->addMinutes(15 + $n * 25), $by, $reason);
+                    }
+                }
+            }
+            foreach ([['Demopatient', 'Blood pressure review'], ['Samplecase', 'Diabetes check']] as [$last, $reason]) {
+                $p = $this->patient($last);
+                if (! $p || Appointment::query()->where('patient_id', $p->id)->where('status', 'confirmed')->where('starts_at', '>', now())->exists()) {
+                    continue;
+                }
+                $slot = ScheduleSlot::query()->where('facility_id', $this->facility->id)->where('status', 'open')->where('starts_at', '>', now()->addHours(2))->orderBy('starts_at')->first();
+                $slot && $this->appointments->bookSlot($slot->id, $p->id, $by, $reason);
+            }
+        });
+    }
+
+    private function fillVisits(): void
+    {
+        foreach ([
+            ['Testperson', 'outpatient', 'Headache for three days, worse in the morning.', 'DEMO Paracetamol'],
+            ['Samplewoman', 'outpatient', 'Blood pressure review.', 'DEMO Amoxicillin'],
+            ['Examplecase', 'outpatient', 'Short of breath when walking.', 'DEMO Paracetamol'],
+            ['Mockpatient', 'emergency', 'Chest pain since this morning.', 'DEMO Amoxicillin'],
+        ] as $n => [$last, $type, $complaint, $medicine]) {
+            if (($p = $this->patient($last)) && ! $this->openVisit($p)) {
+                $this->visit($p, $type, $complaint, $medicine, signed: $n < 2, checked: $n === 0);
+            }
+        }
+        // One of them needs a specialist. In an emergency a referral may go out before consent is recorded, with the reason written down.
+        $p = $this->patient('Mockpatient');
+        if ($p && ($visit = $this->openVisit($p)) && ! Referral::query()->where('patient_id', $p->id)->whereIn('status', ['issued', 'accepted'])->exists()) {
+            $this->as('Doctor', fn (User $by) => $this->referrals->issue($visit, ['to_name' => 'DEMO Heart Centre (invented)', 'specialty' => 'Cardiology', 'urgency' => 'urgent',
+                'reason' => 'Chest pain since this morning. Please see the patient today and advise on treatment.', 'consent_override_reason' => 'Chest pain: the heart centre needs the record at once (invented).'], $by));
+        }
+        // The person whose patient app is shown: a finished visit with a prescription that can still be collected.
+        $p = $this->patient('Demopatient');
+        if ($p && ! Prescription::query()->where('patient_id', $p->id)->whereIn('status', ['issued', 'verified'])->where('valid_until', '>', now()->addDays(2))->exists()) {
+            $visit = $this->visit($p, 'outpatient', 'Sore throat and fever for two days.', 'DEMO Amoxicillin', signed: true, checked: true);
+            $this->as('Doctor', fn () => $this->encounters->complete($visit, 'follow_up', 'Finish all the capsules. Come back in two weeks for the blood pressure review.'));
+        }
+    }
+
+    private function openVisit(Patient $p): ?Encounter
+    {
+        return Encounter::query()->where('patient_id', $p->id)->where('facility_id', $this->facility->id)->where('status', 'open')->orderByDesc('started_at')->first();
+    }
+
+    private function visit(Patient $p, string $type, string $complaint, string $medicine, bool $signed, bool $checked): Encounter
+    {
+        $visit = $this->as('Doctor', fn (User $by) => $this->encounters->start(['patient_id' => $p->id, 'facility_id' => $this->facility->id, 'type' => $type, 'chief_complaint' => $complaint], $by, $this->doctorMembership));
+        $visit->forceFill(['started_at' => now()->toImmutable()->subMinutes(45)->max($this->today)])->save();      // the first readings were taken after the patient came in, today
+        $this->as('Nurse', function (User $by) use ($visit) {
+            foreach ([[128, 82, 74, 36.8, 98], [134, 86, 81, 37.4, 97], [141, 90, 96, 38.1, 93]] as $n => [$systolic, $diastolic, $pulse, $temperature, $oxygen]) {
+                VitalSign::query()->create(['encounter_id' => $visit->id, 'patient_id' => $visit->patient_id, 'recorded_by' => $by->id, 'recorded_at' => now()->subMinutes(40 - $n * 20),
+                    'systolic_mmhg' => $systolic, 'diastolic_mmhg' => $diastolic, 'pulse_bpm' => $pulse, 'temperature_c' => $temperature, 'spo2_percent' => $oxygen, 'weight_kg' => 72.5, 'height_cm' => 171]);
+            }
+        });
+        $this->as('Doctor', function (User $by) use ($visit, $signed, $medicine) {
+            $note = $this->notes->create($visit, 'soap', 'Invented demo note. Seen in clinic, examined, and the plan explained to the patient. Review in two weeks with the readings.', $by);
+            $signed && $this->notes->sign($note, $by);
+            if ($m = Medication::query()->where('generic_name', $medicine)->where('is_active', true)->first()) {
+                $this->prescriptions->issue($visit, [['medication_id' => $m->id, 'medication_name' => $m->generic_name, 'dose' => '1 '.$m->form, 'route' => 'oral', 'frequency' => 'twice daily', 'duration_days' => 5, 'quantity' => 10]],
+                    $by, self::REASON, null, self::REASON, null, ['interaction_override_reason' => self::REASON]);
+            }
+        });
+        $rx = Prescription::query()->where('encounter_id', $visit->id)->first();
+        if ($checked && $rx) {
+            $this->as('Pharmacist', fn (User $by) => $this->pharmacy->verify($rx, 'approved', null, self::REASON, true, [], $by));
+        }
+
+        return $visit;
+    }
+
+    // ---------------------------------------------------------------- laboratory
+
+    private function fillLaboratory(): void
+    {
+        $this->laboratoryList();
+        $this->finishEarlierLaboratory();
+
+        // One request at every step of the bench, two of them with a value that is dangerous, and one the patient can read in the app.
+        if (($p = $this->patient('Demopatient')) && ! $this->hasVerified($p)) {
+            $r = $this->order($p, ['FBC'], 'routine', 'Fever for two days');
+            $this->toBench($r);
+            $item = $this->enter($r, 'FBC', ['HB' => '13.2', 'WBC' => '7.4']);
+            $this->approve($item);
+            $this->as('Doctor', fn (User $by) => $this->releases->release($item->refresh(), 'Your blood count is normal.', $by));
+        }
+        if (($p = $this->patient('Testperson')) && ! CriticalResultAlert::query()->where('patient_id', $p->id)->where('status', 'open')->exists()) {
+            $r = $this->order($p, ['K', 'FBC'], 'routine', 'Tired and pale');
+            $this->toBench($r);
+            $this->approve($this->enter($r, 'K', ['K' => '4.1']));
+            $this->approve($this->enter($r, 'FBC', ['HB' => '6.1', 'WBC' => '7.4']));
+        }
+        if (($p = $this->patient('Samplewoman')) && ! $this->waiting($p, 'verify')) {
+            $r = $this->order($p, ['FBC'], 'urgent', 'Before a small operation');
+            $this->toBench($r);
+            $this->enter($r, 'FBC', ['HB' => '11.2', 'WBC' => '7.4']);
+        }
+        if (($p = $this->patient('Trialuser')) && ! $this->waiting($p, 'collect')) {
+            $this->order($p, ['K', 'FBC'], 'stat', 'Severe asthma attack');
+        }
+        if (($p = $this->patient('Mockpatient')) && ! $this->waiting($p, 'enter')) {
+            $this->toBench($this->order($p, ['K', 'FBC'], 'stat', 'Chest pain since this morning'));
+        }
+        if (($p = $this->patient('Demoson')) && ! $this->waiting($p, 'enter')) {
+            $r = $this->order($p, ['FBC', 'MP'], 'stat', 'High fever and confusion since last night');
+            $this->toBench($r);
+            $this->enter($r, 'FBC', ['HB' => '5.2', 'WBC' => '6.4']);
+        }
+        if (($p = $this->patient('Examplecase')) && ! $this->waiting($p, 'receive')) {
+            $this->toBench($this->order($p, ['MP', 'UCS'], 'urgent', 'Pain when passing urine for three days'), only: 'urine');
+        }
+    }
+
+    private function laboratoryList(): void
+    {
+        foreach (self::TESTS as $code => [$name, $specimen, $container, $instructions, $kind, $hours, $price, $parameters]) {
+            if (LabTest::query()->where('code', $code)->exists()) {
+                continue;
+            }
+            $test = LabTest::query()->create(['code' => $code, 'name' => $name, 'specimen_type' => $specimen, 'container' => $container, 'collection_instructions' => $instructions, 'kind' => $kind, 'turnaround_hours' => $hours, 'price_minor' => $price, 'is_active' => true]);
+            foreach ($parameters as $n => [$c, $label, $unit, $options, $low, $high, $criticalLow, $criticalHigh]) {
+                $p = LabTestParameter::query()->create(['test_id' => $test->id, 'code' => $c, 'name' => $label, 'unit' => $unit, 'result_type' => $options ? 'option' : 'numeric', 'options' => $options, 'sort_order' => $n]);
+                if (! $options) {
+                    LabReferenceRange::query()->create(['parameter_id' => $p->id, 'sex' => 'any', 'low' => $low, 'high' => $high, 'critical_low' => $criticalLow, 'critical_high' => $criticalHigh]);
+                }
+            }
+        }
+        // Results may be entered only after a control that passed in the last 24 hours. A test read in words is kept as 1 for "gave the expected answer".
+        $this->as('Laboratory Scientist', function (User $by) {
+            foreach (self::TESTS as $code => $test) {
+                foreach ($test[7] as [$c, , , $options, , , , , $control]) {
+                    $p = LabTestParameter::query()->where('code', $c)->whereIn('test_id', LabTest::query()->where('code', $code)->select('id'))->first();
+                    if ($p && $this->lab->qcProblem($p, $this->facility->id)) {
+                        $this->lab->recordQc(['facility_id' => $this->facility->id, 'parameter_id' => $p->id, 'level' => 'normal', 'lot_number' => 'DEMO-LOT', 'measured_value' => $control,
+                            'acceptable_low' => $options ? 1 : $control - 0.5, 'acceptable_high' => $options ? 1 : $control + 0.5], $by);
+                    }
+                }
+            }
+        });
+    }
+
+    /** Requests of an earlier day go through the bench to a normal result. A culture that never got its report is cancelled, as when a new sample is asked for. */
+    private function finishEarlierLaboratory(): void
+    {
+        $tests = LabTest::query()->whereIn('code', array_keys(self::TESTS))->get()->keyBy('id');
+        $items = fn (LabRequest $r, string $status) => LabRequestItem::query()->where('request_id', $r->id)->where('status', $status)->whereIn('test_id', $tests->keys())->get();
+
+        foreach (LabRequest::query()->whereIn('patient_id', $this->ours())->whereIn('status', ['ordered', 'collected', 'in_progress'])->where('created_at', '<', $this->today)->get() as $r) {
+            foreach ($items($r, 'pending')->filter(fn (LabRequestItem $i) => $tests[$i->test_id]->kind === 'microbiology') as $culture) {
+                $this->as('Laboratory Scientist', fn () => $this->lab->cancelItem($culture, 'No report in time. A new sample was asked for (invented).'));
+            }
+            if ($items($r, 'pending')->isNotEmpty()) {
+                if (LabRequest::query()->whereKey($r->id)->needing('collect')->exists()) {
+                    $this->as('Nurse', fn (User $by) => $this->lab->collectSamples($r->refresh(), $by));
+                }
+                foreach (LabSample::query()->where('request_id', $r->id)->where('status', 'collected')->get() as $tube) {
+                    $this->as('Laboratory Scientist', fn (User $by) => $this->lab->receiveSample($tube, $by));
+                }
+            }
+            foreach ($items($r, 'pending') as $item) {
+                $this->enter($r, $tests[$item->test_id]->code, ['K' => '4.3', 'HB' => '12.6', 'WBC' => '7.4']);
+            }
+            foreach ($items($r, 'resulted') as $item) {
+                $this->approve($item);
+            }
+        }
+    }
+
+    /** @param array<int, string> $codes */
+    private function order(Patient $p, array $codes, string $priority, string $why): LabRequest
+    {
+        $tests = LabTest::query()->whereIn('code', $codes)->pluck('id')->all();      // one that was switched off is refused by the service, which says so
+
+        return $this->as('Doctor', fn (User $by) => $this->lab->createRequest(['patient_id' => $p->id, 'facility_id' => $this->facility->id, 'encounter_id' => $this->openVisit($p)?->id, 'priority' => $priority, 'clinical_notes' => $why], $tests, $by, self::REASON));
+    }
+
+    private function toBench(LabRequest $r, ?string $only = null): void
+    {
+        $tubes = $this->as('Nurse', fn (User $by) => $this->lab->collectSamples($r, $by));
+        $this->as('Laboratory Scientist', fn (User $by) => $tubes->filter(fn (LabSample $s) => $only === null || $s->specimen_type === $only)->each(fn (LabSample $s) => $this->lab->receiveSample($s, $by)));
+    }
+
+    /** @param array<string, string> $values by the parameter's code */
+    private function enter(LabRequest $r, string $code, array $values): LabRequestItem
+    {
+        $item = LabRequestItem::query()->where('request_id', $r->id)->whereIn('test_id', LabTest::query()->where('code', $code)->select('id'))->firstOrFail();
+        $entries = LabTestParameter::query()->where('test_id', $item->test_id)->get()->map(fn (LabTestParameter $p) => ['parameter_id' => $p->id, 'value' => $values[$p->code] ?? $p->options[0] ?? '1'])->all();
+        $this->as('Laboratory Scientist', fn (User $by) => $this->lab->enterResults($item, $entries, $by));
+
+        return $item->refresh();
+    }
+
+    /** Someone other than the person who entered the values has to verify them. */
+    private function approve(LabRequestItem $item): void
+    {
+        $role = $this->lab->needsSecondPerson($item, $this->staff['Organization Owner']) ? 'Laboratory Scientist' : 'Organization Owner';
+        $this->as($role, fn (User $by) => $this->lab->verify($item->refresh(), 'approved', null, $by, true));
+    }
+
+    private function hasVerified(Patient $p): bool
+    {
+        return LabRequestItem::query()->where('status', 'verified')->whereIn('request_id', LabRequest::query()->where('patient_id', $p->id)->select('id'))->exists();
+    }
+
+    private function waiting(Patient $p, string $step): bool
+    {
+        return LabRequest::query()->where('patient_id', $p->id)->needing($step)->exists();
+    }
+
+    // ------------------------------------------------------ bills, beds, emergency
+
+    private function fillBilling(): void
+    {
+        $service = BillableService::query()->where('code', 'DEMO-CONSULT')->where('is_active', true)->first();
+        if (! $service) {
+            return;
+        }
+        $price = (int) $service->price_minor;
+        $paidToday = Invoice::query()->where('paid_minor', '>', 0)->whereColumn('paid_minor', '>=', 'total_minor')->where('created_at', '>=', $this->today)->exists();
+        $owes = fn (Patient $p) => Invoice::query()->where('patient_id', $p->id)->where('status', 'issued')->whereColumn('paid_minor', '<', 'total_minor')->exists();
+
+        foreach ([
+            ['Testperson', 'cash', $price, fn () => $paidToday], ['Trialuser', 'bank_transfer', $price, fn () => $paidToday],
+            ['Demoson', 'card_pos', intdiv($price * 3, 5), $owes], ['Samplewoman', null, 0, $owes], ['Demopatient', null, 0, $owes],
+        ] as [$last, $method, $amount, $there]) {
+            if (($p = $this->patient($last)) && ! $there($p)) {
+                $id = $this->draft($p, $service);
+                $this->as('Accountant', fn (User $by) => $this->billing->issue($id, $by));
+                $method && $this->as('Cashier', fn (User $by) => $this->payments->record($id, $method, $amount, $method === 'cash' ? null : 'DEMO', 'demo-'.$id, $by));
+            }
+        }
+        if (($p = $this->patient('Samplename')) && ! Invoice::query()->where('patient_id', $p->id)->where('status', 'draft')->exists()) {
+            $this->draft($p, $service);
+        }
+    }
+
+    private function draft(Patient $p, BillableService $service): string
+    {
+        return $this->as('Accountant', function (User $by) use ($p, $service) {
+            $id = $this->billing->create($this->facility->id, $p->id, null, $by)->id;
+            $this->billing->addService($id, $service->id, '1');
+
+            return $id;
+        });
+    }
+
+    /** Two children and mothers in the ward, always leaving beds free so that an admission can be shown. */
+    private function fillBeds(): void
+    {
+        foreach (['Placeholder', 'Exampleton'] as $last) {
+            $free = Bed::query()->where('facility_id', $this->facility->id)->where('status', 'available')->orderBy('label')->get();
+            if (($p = $this->patient($last)) && $free->count() > 2 && ! Admission::query()->where('patient_id', $p->id)->where('status', 'admitted')->exists()) {
+                $this->as('Doctor', fn (User $by) => $this->admissions->admit($this->facility->id, $p->id, $free->first()->id, 'direct', 'Observation overnight (demo)', $this->doctorMembership, null, null, $by));
+            }
+        }
+    }
+
+    private function fillEmergency(): void
+    {
+        $this->as('Nurse', function (User $by) {
+            foreach ([['Samplename', 'Fell from a ladder', 'yellow'], ['Trialuser', 'Severe asthma attack', 'red'], ['Testcase', 'Cut hand', null]] as [$last, $complaint, $category]) {
+                $p = $this->patient($last);
+                if (! $p || EdVisit::query()->where('patient_id', $p->id)->whereIn('status', EmergencyService::OPEN)->exists()) {
+                    continue;
+                }
+                $visit = $this->emergency->register($this->facility->id, $p->id, null, 'walk_in', $complaint, $by);
+                $category && $this->emergency->triage($visit->id, $category, 'Invented findings, for demonstration.', $by);
+            }
+        });
+    }
+}

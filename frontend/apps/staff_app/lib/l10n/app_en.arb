@@ -30,5 +30,7 @@
   "sectionPhones": "Phones and offline work",
   "home": "Home",
   "criticalResults": "Critical results",
-  "criticalResultsHint": "Dangerous values that need someone now"
+  "criticalResultsHint": "Dangerous values that need someone now",
+  "laboratory": "Laboratory",
+  "laboratoryHint": "Samples, results and checks"
 }

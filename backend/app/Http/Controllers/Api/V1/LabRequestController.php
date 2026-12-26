@@ -15,6 +15,7 @@ use App\Modules\Laboratory\Models\LabResult;
 use App\Modules\Laboratory\Models\LabResultVerification;
 use App\Modules\Laboratory\Models\LabSample;
 use App\Modules\Laboratory\Models\LabSampleEvent;
+use App\Modules\Laboratory\Models\LabTest;
 use App\Modules\Laboratory\Models\LabTestParameter;
 use App\Modules\Laboratory\Services\LabReleaseService;
 use App\Modules\Laboratory\Services\LabWorkflow;
@@ -43,26 +44,48 @@ class LabRequestController extends Controller
     {
         Gate::authorize('lab-results.view');
         $data = $request->validate(['status' => ['nullable', Rule::in(['ordered', 'collected', 'in_progress', 'completed', 'cancelled'])],
-            'patient_id' => ['nullable', 'string'], 'encounter_id' => ['nullable', 'string'], 'priority' => ['nullable', Rule::in(['routine', 'urgent', 'stat'])], 'overdue' => ['nullable', 'boolean']]);
-        $query = LabRequest::query()->orderByRaw("case priority when 'stat' then 0 when 'urgent' then 1 else 2 end")->orderBy('created_at');
-        if (($ids = $this->tenant->membership()->accessibleFacilityIds()) !== null) {
-            $query->whereIn('facility_id', $ids);
-        }
+            'patient_id' => ['nullable', 'string'], 'encounter_id' => ['nullable', 'string'], 'priority' => ['nullable', Rule::in(['routine', 'urgent', 'stat'])], 'overdue' => ['nullable', 'boolean'],
+            'needs' => ['nullable', Rule::in(['open', ...LabRequest::STEPS])], 'q' => ['nullable', 'string', 'max:40'], 'counts' => ['nullable', 'boolean']]);
+        // The rank is a selected column, not a raw ORDER BY: a cursor leaves raw orders out of its condition, and the next page would then miss older routine requests.
+        $query = LabRequest::query()->select('lab_requests.*')->selectRaw("(case priority when 'stat' then 0 when 'urgent' then 1 else 2 end) as urgency")
+            ->orderBy('urgency')->orderBy('created_at')->orderBy('id');
+        $this->limitFacilities($query);
+        $mine = clone $query;
         foreach (['status', 'patient_id', 'encounter_id', 'priority'] as $f) {
             if (! empty($data[$f])) {
                 $query->where($f, $data[$f]);
             }
         }
-        if ($request->boolean('overdue')) {   // at least one test still waiting for a verified result past its due time
-            $query->whereIn('id', LabRequestItem::query()->whereIn('status', ['pending', 'resulted'])->where('due_at', '<', now())->select('request_id'))
-                ->whereIn('status', ['ordered', 'collected', 'in_progress']);
+        if (! empty($data['needs'])) {
+            $query->needing($data['needs']);
+        }
+        if (! empty($data['q'])) {   // the number on the request or on a tube: typed, or read by a barcode scanner
+            $q = addcslashes(trim($data['q']), '%_\\');
+            $query->where(fn ($x) => $x->where('request_number', 'like', "{$q}%")->orWhereIn('id', LabSample::query()->where('accession_number', 'like', "{$q}%")->select('request_id')));
+        }
+        if ($request->boolean('overdue')) {
+            $this->onlyLate($query);
         }
         $page = $query->cursorPaginate(50);
         $people = $this->who($page->pluck('patient_id'));
+        $ids = $page->pluck('id');
+        $tests = LabRequestItem::query()->whereIn('request_id', $ids)->where('status', '!=', 'cancelled')->orderBy('id')->get(['request_id', 'test_name'])->groupBy('request_id');
+        $late = $this->onlyLate(LabRequest::query()->whereIn('id', $ids))->pluck('id')->flip();
+        $needs = collect(LabRequest::STEPS)->mapWithKeys(fn ($step) => [$step => LabRequest::query()->whereIn('id', $ids)->needing($step)->pluck('id')->flip()]);
         $page->through(fn (LabRequest $r) => ['id' => $r->id, 'request_number' => $r->request_number, 'patient_id' => $r->patient_id, 'facility_id' => $r->facility_id, 'priority' => $r->priority,
-            'status' => $r->status, 'encounter_id' => $r->encounter_id, 'created_at' => $r->created_at, 'patient' => $people[$r->patient_id] ?? null]);
+            'urgency' => (int) $r->urgency, 'status' => $r->status, 'encounter_id' => $r->encounter_id, 'created_at' => $r->created_at, 'patient' => $people[$r->patient_id] ?? null,
+            'tests' => ($tests[$r->id] ?? collect())->pluck('test_name')->all(), 'overdue' => $late->has($r->id), 'needs' => $needs->filter(fn ($has) => $has->has($r->id))->keys()->all()]);
 
-        return response()->json($page);
+        // How much is waiting at each step, for the whole list rather than this page.
+        return response()->json($page->toArray() + ($request->boolean('counts') ? ['counts' => collect(['open', ...LabRequest::STEPS])->mapWithKeys(fn ($step) => [$step => (clone $mine)->needing($step)->count()])
+            ->put('overdue', $this->onlyLate(clone $mine)->count())] : []));
+    }
+
+    /** At least one test still waits for a verified result past its due time. */
+    private function onlyLate($query)
+    {
+        return $query->whereIn('id', LabRequestItem::query()->whereIn('status', ['pending', 'resulted'])->where('due_at', '<', now())->select('request_id'))
+            ->whereIn('status', ['ordered', 'collected', 'in_progress']);
     }
 
     public function store(Request $request): JsonResponse
@@ -355,7 +378,11 @@ class LabRequestController extends Controller
             $query->where('parameter_id', $request->string('parameter_id'));
         }
 
-        return response()->json(['data' => $query->get()]);
+        $runs = $query->get();
+        $parameters = LabTestParameter::query()->whereIn('id', $runs->pluck('parameter_id')->unique())->get(['id', 'name', 'unit', 'result_type'])->keyBy('id');
+        $people = \App\Models\User::query()->whereIn('id', $runs->pluck('performed_by')->unique())->pluck('name', 'id');
+
+        return response()->json(['data' => $runs->map(fn ($r) => $r->toArray() + ['parameter' => $parameters->get($r->parameter_id)?->name, 'unit' => $parameters->get($r->parameter_id)?->unit, 'result_type' => $parameters->get($r->parameter_id)?->result_type, 'performed_by_name' => $people[$r->performed_by] ?? null])]);
     }
 
     // ---------------------------------------------------------------- internals
@@ -394,14 +421,42 @@ class LabRequestController extends Controller
     private function present(LabRequest $labRequest, Request $request): array
     {
         $isLabStaff = $request->user()->can('lab-results.enter') || $request->user()->can('lab-results.verify');
-        $items = LabRequestItem::query()->where('request_id', $labRequest->id)->get();
+        $mayEnter = $request->user()->can('lab-results.enter');
+        $items = LabRequestItem::query()->where('request_id', $labRequest->id)->orderBy('id')->get();
+        $tests = LabTest::query()->whereIn('id', $items->pluck('test_id'))->get()->keyBy('id');
+        $names = \App\Models\User::query()->whereKey($labRequest->ordered_by)->pluck('name', 'id');
+        $p = Gate::allows('patients.view') ? Patient::query()->find($labRequest->patient_id) : null;
 
         return $labRequest->only(['id', 'request_number', 'patient_id', 'facility_id', 'encounter_id', 'external_requester', 'priority', 'status', 'clinical_notes', 'cancel_reason', 'created_at'])
+            // Whose tubes and values these are: nothing is labelled or typed without it.
+            + ['patient' => $p ? ['id' => $p->id, 'mrn' => $p->mrn, 'name' => $p->fullName(), 'date_of_birth' => $p->date_of_birth?->toDateString(), 'sex' => $p->sex] : null,
+                'ordered_by_name' => $labRequest->external_requester ?? $names->first(),
+                'needs' => collect(LabRequest::STEPS)->filter(fn ($step) => LabRequest::query()->whereKey($labRequest->id)->needing($step)->exists())->values()->all()]
             + ['items' => $items->map(fn ($item) => ['id' => $item->id, 'test_id' => $item->test_id, 'test' => $item->test_name, 'status' => $item->status, 'cancel_reason' => $item->cancel_reason,
                 'released_to_patient_at' => app(LabReleaseService::class)->standing($item)?->released_at,
                 'due_at' => $item->due_at, 'overdue' => $item->due_at !== null && $item->due_at->isPast() && in_array($item->status, ['pending', 'resulted'], true),
-                'results' => ($isLabStaff || $item->status === 'verified') ? $this->lab->currentResults($item)->map(fn ($r) => $this->resultRow($r))->all() : []]),
+                'results' => ($isLabStaff || $item->status === 'verified') ? $this->lab->currentResults($item)->map(fn ($r) => $this->resultRow($r))->all() : [],
+                'microbiology' => ($isLabStaff || $item->status === 'verified') ? $this->microFor($item) : null]
+                + $this->bench($item, $tests[$item->test_id] ?? null, $labRequest, $request, $isLabStaff, $mayEnter)),
                 'samples' => LabSample::query()->where('request_id', $labRequest->id)->get()];
+    }
+
+    /** What someone at the bench needs for the next step of a test: the tube, the values to fill in, why it came back, and who may check it. */
+    private function bench(LabRequestItem $item, ?LabTest $test, LabRequest $labRequest, Request $request, bool $isLabStaff, bool $mayEnter): array
+    {
+        $out = ['kind' => $test?->kind, 'specimen_type' => $test?->specimen_type, 'container' => $test?->container, 'collection_instructions' => $test?->collection_instructions];
+        if (! $isLabStaff) {
+            return $out;
+        }
+        $last = $item->status === 'pending' ? LabResultVerification::query()->where('request_item_id', $item->id)->orderByDesc('verified_at')->orderByDesc('id')->first() : null;
+        $out += ['sent_back_because' => $last?->outcome === 'rejected' ? $last->comment : null, 'second_person_needed' => $item->status === 'resulted' && $this->lab->needsSecondPerson($item, $request->user())];
+        if ($mayEnter && $test) {
+            $out['parameters'] = LabTestParameter::query()->where('test_id', $test->id)->orderBy('sort_order')->orderBy('id')->get()->map(fn (LabTestParameter $p) => [
+                'id' => $p->id, 'name' => $p->name, 'unit' => $p->unit, 'result_type' => $p->result_type, 'options' => $p->options,
+                'qc_problem' => $this->lab->qcProblem($p, $labRequest->facility_id)?->getMessage()])->all();
+        }
+
+        return $out;
     }
 
     private function resultRow(LabResult $r): array

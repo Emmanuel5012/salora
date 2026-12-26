@@ -8,12 +8,13 @@ import '../../core/ui.dart';
 import '../patients/patient_repository.dart';
 import '../vitals/vitals_screen.dart' show stamp;
 import 'lab_repository.dart';
+import 'lab_request_screen.dart' show labRequestPage;
 
 Pill labStatusPill(String status) => Pill(labStatusText(status), switch (status) { 'completed' => SaloraColors.green, 'cancelled' => SaloraColors.red, _ => SaloraColors.amber });
 
 Pill labPriorityPill(String priority) => Pill(priorityText(priority), priority == 'stat' ? SaloraColors.red : priority == 'urgent' ? SaloraColors.amber : SaloraColors.muted, icon: priority == 'stat' ? Icons.priority_high : null);
 
-/// A patient's laboratory requests, newest first. Read-only: ordering and entering results stay in the laboratory's own tools.
+/// A patient's laboratory requests, newest first. The laboratory's own list, for every patient, is LabWorklistScreen.
 class LabRequestListScreen extends StatefulWidget {
   const LabRequestListScreen({super.key, required this.patient, this.repository});
 
@@ -70,7 +71,7 @@ class _LabRequestListScreenState extends State<LabRequestListScreen> {
               leading: ToneIcon(r.status == 'completed' ? Icons.science_outlined : r.status == 'cancelled' ? Icons.block : Icons.hourglass_empty, r.status == 'completed' ? SaloraColors.green : r.status == 'cancelled' ? SaloraColors.muted : SaloraColors.amber),
               title: r.createdAt == null ? 'Request' : 'Requested ${stamp(r.createdAt!)}',
               pills: [labStatusPill(r.status), labPriorityPill(r.priority)],
-              onTap: r.status == 'cancelled' ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => LabReportScreen(requestId: r.id, status: r.status, repository: widget.repository))),
+              onTap: r.status == 'cancelled' ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => labRequestPage(context.read<Session>(), r, repository: widget.repository))),
             ),
           ]),
         ],
@@ -147,8 +148,8 @@ class _LabReportScreenState extends State<LabReportScreen> {
             for (final t in r.tests)
               Panel(children: [
                 PanelTitle(t.test),
-                if (t.results.isNotEmpty) _Results(t.results),
-                if (t.culture != null) _Culture(t.culture!),
+                if (t.results.isNotEmpty) LabResults(t.results),
+                if (t.culture != null) LabCultureView(t.culture!),
                 if (t.results.isEmpty && t.culture == null) const Text('This test has no values to show here. Ask the laboratory for the report.'),
                 if (t.releasedAt != null)
                   IconLine(Icons.phonelink_outlined, 'Released to the patient ${stamp(t.releasedAt!)}')
@@ -162,10 +163,13 @@ class _LabReportScreenState extends State<LabReportScreen> {
   }
 }
 
+/// Names a specimen with a capital: "Blood", "CSF".
+String specimenText(String s) => s.isEmpty ? 'Sample' : s == 'csf' ? 'CSF' : '${s[0].toUpperCase()}${s.substring(1)}';
+
 /// The values of one test: lines with four columns on a computer, short cards on a phone. A value outside its range is marked by an icon, a word and
 /// weight as well as by colour.
-class _Results extends StatelessWidget {
-  const _Results(this.rows);
+class LabResults extends StatelessWidget {
+  const LabResults(this.rows, {super.key});
 
   final List<LabResultRow> rows;
 
@@ -221,13 +225,14 @@ class _Results extends StatelessWidget {
                       ]),
               ),
             ),
+          for (final r in rows) if (r.comment.isNotEmpty) IconLine(Icons.notes, '${r.parameter}: ${r.comment}'),
         ]);
       });
 }
 
 /// What grew, and which medicines work against it. Said in words and grouped, because "S", "I" and "R" are easily misread.
-class _Culture extends StatelessWidget {
-  const _Culture(this.c);
+class LabCultureView extends StatelessWidget {
+  const LabCultureView(this.c, {super.key});
 
   final LabCulture c;
 

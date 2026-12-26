@@ -7,6 +7,8 @@ import '../appointments/appointment_list_screen.dart';
 import '../billing/invoice_list_screen.dart';
 import '../devices/device_screen.dart';
 import '../lab/critical_results_screen.dart';
+import '../lab/lab_request_screen.dart' show worksInLab;
+import '../lab/lab_worklist_screen.dart';
 import '../patients/patient_search_screen.dart';
 import '../pharmacy/pharmacy_queue_screen.dart';
 import '../queues/queue_list_screen.dart';
@@ -29,6 +31,7 @@ List<(String, List<Place>)> placesFor(Session session, AppLocalizations words) =
         if (session.can('patients.view')) Place('patients', Icons.people_alt_outlined, SaloraColors.brand, words.patients, words.patientsHint, () => const PatientSearchScreen()),
         if (session.can('appointments.view')) Place('appointments', Icons.event_available_outlined, SaloraColors.info, words.appointments, words.appointmentsHint, () => const AppointmentListScreen()),
         if (session.can('appointments.view')) Place('queues', Icons.format_list_numbered, SaloraColors.accent, words.queues, words.queuesHint, () => const QueueListScreen()),
+        if (worksInLab(session)) Place('laboratory', Icons.science_outlined, SaloraColors.info, words.laboratory, words.laboratoryHint, () => const LabWorklistScreen()),
         if (session.can('critical-results.acknowledge')) Place('critical', Icons.warning_amber_rounded, SaloraColors.red, words.criticalResults, words.criticalResultsHint, () => const CriticalResultsScreen()),
         if (session.can('prescriptions.dispense')) Place('pharmacy', Icons.local_pharmacy_outlined, SaloraColors.green, words.pharmacy, words.pharmacyHint, () => const PharmacyQueueScreen()),
         if (session.can('referrals.manage')) Place('referrals', Icons.forward_to_inbox_outlined, SaloraColors.info, words.referrals, words.referralsHint, () => const ReferralListScreen()),

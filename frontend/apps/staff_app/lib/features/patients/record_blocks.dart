@@ -11,6 +11,7 @@ import '../encounters/encounter_list_screen.dart';
 import '../encounters/encounter_repository.dart';
 import '../encounters/encounter_screen.dart';
 import '../lab/lab_repository.dart';
+import '../lab/lab_request_screen.dart' show labRequestPage;
 import '../lab/lab_screens.dart';
 import '../records/document_screen.dart';
 import '../records/records_repository.dart';
@@ -106,7 +107,7 @@ List<Widget> recordBlocks(BuildContext context, PatientSummary p, {String? facil
                     title: r.number ?? 'Request',
                     text: r.createdAt == null ? '' : stamp(r.createdAt!),
                     pills: [labStatusPill(r.status), if (r.priority != 'routine') labPriorityPill(r.priority)],
-                    onTap: r.status == 'cancelled' ? null : () => go(LabReportScreen(requestId: r.id, status: r.status)),
+                    onTap: r.status == 'cancelled' ? null : () => go(labRequestPage(session, r)),
                   ),
               ]),
       ),

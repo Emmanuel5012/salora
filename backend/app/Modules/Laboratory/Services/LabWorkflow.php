@@ -342,8 +342,7 @@ class LabWorkflow
                 throw new LabException('invalid_transition', "A {$item->status} test cannot be verified.", 409);
             }
             $current = $this->currentResults($item);
-            $micro = \App\Modules\Laboratory\Models\MicroReport::query()->where('request_item_id', $item->id)->orderByDesc('version')->first();
-            if (config('salora.lab.require_second_person', true) && ($current->contains(fn ($r) => (int) $r->entered_by === $actor->id) || ($micro && (int) $micro->entered_by === $actor->id))) {
+            if ($this->needsSecondPerson($item, $actor)) {
                 throw new LabException('second_person_required', 'Results must be verified by someone other than the person who entered them.', 403);
             }
             if ($outcome === 'approved' && $current->contains(fn ($r) => $r->delta_flag) && ! $deltaReviewed) {
@@ -364,6 +363,17 @@ class LabWorkflow
 
             return $item;
         });
+    }
+
+    /** Whether this person entered any of the current results, so that somebody else has to verify them. */
+    public function needsSecondPerson(LabRequestItem $item, User $actor): bool
+    {
+        if (! config('salora.lab.require_second_person', true)) {
+            return false;
+        }
+        $micro = \App\Modules\Laboratory\Models\MicroReport::query()->where('request_item_id', $item->id)->orderByDesc('version')->first();
+
+        return $this->currentResults($item)->contains(fn ($r) => (int) $r->entered_by === $actor->id) || ($micro && (int) $micro->entered_by === $actor->id);
     }
 
     /** @return Collection<int, LabResult> the latest (non-superseded) result per parameter */
@@ -390,16 +400,26 @@ class LabWorkflow
      */
     private function assertQcPassing(LabTestParameter $parameter, string $facilityId): void
     {
+        if ($problem = $this->qcProblem($parameter, $facilityId)) {
+            throw $problem;
+        }
+    }
+
+    /** Why patient results cannot be reported for this parameter right now, or null when quality control is in order. */
+    public function qcProblem(LabTestParameter $parameter, string $facilityId): ?LabException
+    {
         $latest = LabQualityControl::query()->where('parameter_id', $parameter->id)->where('facility_id', $facilityId)->orderByDesc('performed_at')->orderByDesc('id')->first();
         if ($latest && $latest->outcome === 'fail') {
-            throw new LabException('qc_failed', "The latest quality-control run for {$parameter->name} failed. Repeat QC successfully before reporting patient results.", 409);
+            return new LabException('qc_failed', "The latest quality-control run for {$parameter->name} failed. Repeat QC successfully before reporting patient results.", 409);
         }
         if (config('salora.lab.qc_required', true)) {
             $hours = (int) config('salora.lab.qc_max_age_hours', 24);
             if (! $latest || $latest->performed_at->lt(now()->subHours($hours))) {
-                throw new LabException('qc_required', "No passing quality-control run for {$parameter->name} in the last {$hours} hours. Run QC before reporting patient results.", 409);
+                return new LabException('qc_required', "No passing quality-control run for {$parameter->name} in the last {$hours} hours. Run QC before reporting patient results.", 409);
             }
         }
+
+        return null;
     }
 
     // ------------------------------------------------------------------ internals

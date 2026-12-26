@@ -129,4 +129,5 @@ export interface ProviderProfile {
 }
 
 /** A hospital or provider on the platform. demo_expires_at is set only for a demo organization. */
+export interface DemoLoad { organization: PlatformOrganization; created: boolean; added: Record<string, number> | []; not_loaded: { part: string; reason: string }[]; accounts: { role: string; email: string }[]; password: string | null }
 export interface PlatformOrganization { id: string; name: string; type: string; status: string; verified_at: string | null; demo_expires_at: string | null }

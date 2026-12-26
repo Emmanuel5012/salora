@@ -14,7 +14,8 @@ import '../billing/invoice_list_screen.dart' show invoicePill;
 import '../billing/invoice_screen.dart';
 import '../billing/money.dart';
 import '../lab/lab_repository.dart';
-import '../lab/lab_screens.dart' show LabReportScreen, labPriorityPill, labStatusPill;
+import '../lab/lab_request_screen.dart';
+import '../lab/lab_screens.dart' show labPriorityPill, labStatusPill;
 import '../patients/register_patient_screen.dart';
 import '../pharmacy/pharmacy_repository.dart';
 import '../pharmacy/prescription_screen.dart';
@@ -152,7 +153,7 @@ class _DashboardState extends State<Dashboard> {
           return ('${real.length}', ask > 0 ? '$ask to confirm' : '${real.where((a) => a.status == 'checked_in').length} arrived', false);
         }, () => _go('appointments')),
       if (_m.lab.shown)
-        _figure(_m.lab, Icons.science_outlined, SaloraColors.info, 'Lab requests open', (l) => ('${l.rows.length}${l.more ? '+' : ''}', l.overdue > 0 ? '${l.overdue} overdue' : 'None overdue', l.overdue > 0), null),
+        _figure(_m.lab, Icons.science_outlined, SaloraColors.info, 'Lab requests open', (l) => ('${l.open}', l.overdue > 0 ? '${l.overdue} overdue' : 'None overdue', l.overdue > 0), () => _go('laboratory')),
       if (_m.prescriptions.shown)
         _figure(_m.prescriptions, Icons.local_pharmacy_outlined, SaloraColors.green, 'Prescriptions to check', (list) => ('${list.where((r) => r.status == 'issued').length}${list.length >= 100 ? '+' : ''}', '${list.where((r) => r.status == 'verified').length} ready to dispense', false), () => _go('pharmacy')),
       if (_m.owed.shown)
@@ -226,7 +227,7 @@ class _DashboardState extends State<Dashboard> {
         ]);
       });
 
-  Widget _lab() => _Section('Laboratory requests', part: _m.lab, show: (l) {
+  Widget _lab() => _Section('Laboratory requests', onAll: () => _go('laboratory'), part: _m.lab, show: (l) {
         if (l.rows.isEmpty) return const Empty(icon: Icons.science_outlined, title: 'No laboratory requests are open.');
         return Rows(titleHead: 'Patient', stateHead: 'State', children: [
           for (final LabRequestSummary r in l.rows.take(10))
@@ -235,7 +236,7 @@ class _DashboardState extends State<Dashboard> {
               title: r.patientName ?? r.number ?? 'Request',
               text: [if (r.mrn != null) r.mrn!, if (r.patientName != null && r.number != null) r.number!, if (r.createdAt != null) stamp(r.createdAt!)].join(' · '),
               pills: [labStatusPill(r.status), if (r.priority != 'routine') labPriorityPill(r.priority)],
-              onTap: () => _show(null, LabReportScreen(requestId: r.id, status: r.status)),
+              onTap: () => _show('laboratory', LabRequestScreen(requestId: r.id)),
             ),
         ]);
       });

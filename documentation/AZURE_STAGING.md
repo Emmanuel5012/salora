@@ -78,6 +78,8 @@ The last command prompts for a password; do not script it. Afterwards run `chown
 ## Demo organization
 In the SSH console: `php artisan salora:seed-demo --allow-production` (once; it prints one generated password, shown once). The demo is suspended automatically 72 hours later by the hourly scheduler (it runs inside the container); data is kept. A platform operator extends it from the admin portal (Organizations > Extend 72 hours), or reactivates or suspends any organization there.
 
+Before showing it to a client, press **Load demo data** on the same page: it fills every department with invented work for today and gives the demo a fresh 72 hours. The accounts keep their password unless you tick the box for a new one, which is then shown once. The demo made by the command above, also an older and smaller one, is filled the same way.
+
 ## Admin portal (`admin-web`) against staging
 The portal is not hosted yet. Run it on your PC, pointed at the staging API (its server makes the API calls, so no CORS setup is needed):
 ```powershell

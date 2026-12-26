@@ -1,6 +1,6 @@
-import { organizationAction } from '@/app/actions';
+import { loadDemoAction, organizationAction } from '@/app/actions';
 import { ActionForm } from '@/components/action-form';
-import { Badge, Empty, Problem, safely, Table } from '@/components/ui';
+import { Badge, Card, Empty, Problem, safely, Table } from '@/components/ui';
 import { call } from '@/lib/api';
 import { requireViewer } from '@/lib/auth';
 import { label, when } from '@/lib/format';
@@ -28,6 +28,14 @@ export default async function Page() {
     <>
       <h1>Organizations</h1>
       <p className="lead">Every hospital and provider on the platform. Suspending an organization stops its people from using it; nothing is deleted and reactivating restores it. A demo organization is suspended automatically 72 hours after it is created or extended.</p>
+      {loaded.ok && (
+        <Card title="Demo hospital">
+          <p>Fill the demo hospital before you show it to a client: people waiting, visits, laboratory work, bills, beds, emergencies and bookings, all invented. On a new day it finishes the old work and starts a new day. It can take a minute.</p>
+          <ActionForm action={loadDemoAction} submit="Load demo data" confirm="Load the demo data? The demo hospital is created if there is none, gets today's work and a fresh 72 hours. No other organization is touched.">
+            <label className="checks"><input type="checkbox" name="new_password" value="1" /> Give the demo accounts a new password, and sign everyone out of the demo</label>
+          </ActionForm>
+        </Card>
+      )}
       {!loaded.ok ? <Problem error={loaded.error} /> : loaded.data.length === 0 ? <Empty>No organizations yet.</Empty> : (
         <Table name="Organizations" heads={['Name', 'Type', 'Status', 'Demo', 'Action']}>
           {loaded.data.map((o) => (

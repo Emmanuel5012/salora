@@ -276,6 +276,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Dangerous values that need someone now'**
   String get criticalResultsHint;
+
+  /// No description provided for @laboratory.
+  ///
+  /// In en, this message translates to:
+  /// **'Laboratory'**
+  String get laboratory;
+
+  /// No description provided for @laboratoryHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Samples, results and checks'**
+  String get laboratoryHint;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
