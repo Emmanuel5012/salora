@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import type { CSSProperties, ReactNode } from 'react';
 import { ApiError } from '@/lib/api';
 import { label, tone } from '@/lib/format';
@@ -72,12 +73,12 @@ export function Problem({ error }: { error: unknown }) {
   );
 }
 
-/** Loads a page's data; an API failure becomes a message in place of the page, not a crash. */
+/** Loads a page's data; an API failure becomes a message in place of the page, not a crash. A sign-in that ended meanwhile leads to the sign-in page. */
 export async function safely<T>(load: () => Promise<T>): Promise<{ ok: true; data: T } | { ok: false; error: unknown }> {
   try {
     return { ok: true, data: await load() };
   } catch (e) {
-    if (e instanceof ApiError && e.isUnauthorised) throw e;
+    if (e instanceof ApiError && e.isUnauthorised) redirect('/login');
     return { ok: false, error: e };
   }
 }
