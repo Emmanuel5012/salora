@@ -29,5 +29,7 @@
   "sectionPhones": "Wayoyi da aiki ba intanet",
   "home": "Shafin farko",
   "criticalResults": "Sakamako mai haɗari (critical)",
-  "criticalResultsHint": "Sakamakon da ke buƙatar mataki yanzu"
+  "criticalResultsHint": "Sakamakon da ke buƙatar mataki yanzu",
+  "laboratory": "Dakin gwaje-gwaje",
+  "laboratoryHint": "Samfura, sakamako da tantancewa"
 }

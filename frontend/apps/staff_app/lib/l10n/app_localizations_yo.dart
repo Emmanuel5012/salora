@@ -95,4 +95,10 @@ class AppLocalizationsYo extends AppLocalizations {
 
   @override
   String get criticalResultsHint => 'Àwọn èsì tó nílò ẹnìkan báyìí';
+
+  @override
+  String get laboratory => 'Yàrá àyẹ̀wò (laboratory)';
+
+  @override
+  String get laboratoryHint => 'Àpẹẹrẹ, èsì àti ìfìdímúlẹ̀';
 }

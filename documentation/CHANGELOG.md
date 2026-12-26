@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Laboratory worklist in the staff app
+- **New place in the menu, "Laboratory",** for people who collect, receive, enter or verify. It shows what each request is waiting for, most urgent first, with a count for every step and for overdue work. Typing or scanning a request or tube number opens that request.
+- **One page for a request:** patient, tests and samples together. Record the collection (the numbers for the tubes come back), receive or reject a sample, enter results, verify or send back, correct a value with a reason, and cancel a test.
+- **Safety rules stay on the server and are now explained before someone types:** a test without a passing quality control says so and offers to record one, and the person who entered a result is told that someone else has to verify it. A critical value is confirmed in words straight after saving. A large change from the last result has to be read before it is verified.
+- **Culture reports** (what grew, which medicines work) and a **quality control** page.
+- **The list does not move by itself.** It looks for changes every minute and offers "Show the new list", so a row never moves under someone's finger.
+- **Dashboard:** the laboratory figure counts all open requests and says how many are overdue.
+- **Fixed, API:** page two of the laboratory worklist could leave out older routine requests, and requests made in the same second. Every request now appears exactly once.
+- **API:** new filters and fields on `lab-requests` and `lab-quality-controls`, see API_DOCUMENTATION.md. No database change.
+- **Not in the app yet:** ordering tests, editing the test catalogue, sending a test to an outside laboratory, results from instruments, and cancelling a whole request at once.
+
 ### Design overhaul, stage 3: the hospital workspace and the administration portal
 - **Staff app on a computer:** it is now a workspace with a menu at the side, a patient search in the top bar on every page (Ctrl K), notifications, and a red button while a critical result waits. Phones keep the phone layout.
 - **A dashboard for each role:** what is waiting, today's appointments, laboratory requests, prescriptions, invoices, beds, emergency, low stock, money received and the last 30 days. Everything comes from the hospital's own records and follows the person's permissions. A number that could not be loaded says so instead of showing 0.

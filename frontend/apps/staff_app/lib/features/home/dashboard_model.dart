@@ -47,7 +47,7 @@ typedef WardBeds = ({String name, int occupied, int free, int other});
 typedef EmergencyState = ({int waitingTriage, int waiting, int inTreatment, Map<String, int> byColour});
 typedef StockItem = ({String name, String onHand, String level, String unit});
 typedef Owed = ({List<InvoiceRow> rows, int minor});
-typedef LabWork = ({List<LabRequestSummary> rows, bool more, int overdue});
+typedef LabWork = ({List<LabRequestSummary> rows, int open, int overdue});
 
 class DashboardModel extends ChangeNotifier {
   DashboardModel(this.session, {DateTime Function()? now}) : _now = now ?? DateTime.now;
@@ -105,12 +105,8 @@ class DashboardModel extends ChangeNotifier {
   }
 
   Future<LabWork> _lab() async {
-    final repo = LabRepository(_api);
-    final open = await Future.wait([for (final s in const ['ordered', 'collected', 'in_progress']) repo.worklist(status: s)]);
-    final late = await repo.worklist(overdue: true);
-    int rank(LabRequestSummary r) => switch (r.priority) { 'stat' => 0, 'urgent' => 1, _ => 2 };
-    final rows = [for (final o in open) ...o.rows]..sort((a, b) => rank(a) != rank(b) ? rank(a) - rank(b) : (a.createdAt ?? DateTime(9999)).compareTo(b.createdAt ?? DateTime(9999)));
-    return (rows: rows, more: open.any((o) => o.more), overdue: late.rows.length);
+    final p = await LabRepository(_api).worklist(needs: 'open', counts: true);
+    return (rows: p.rows, open: p.counts['open'] ?? p.rows.length, overdue: p.counts['overdue'] ?? 0);
   }
 
   Future<List<WardBeds>> _beds() async {

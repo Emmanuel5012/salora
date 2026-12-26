@@ -388,6 +388,97 @@ class LaboratoryTest extends TestCase
 
     // ------------------------------------------------------------ review findings
 
+    public function test_every_open_request_is_reached_by_paging_and_none_twice(): void
+    {
+        $base = ['organization_id' => $this->org->id, 'facility_id' => $this->f1->id, 'patient_id' => $this->patient->id, 'status' => 'ordered', 'external_requester' => 'Clinic'];
+        // Older routine requests, newer urgent ones, and a tie on the time: page one ends inside the urgent group.
+        foreach (range(1, 20) as $i) {
+            DB::table('lab_requests')->insert($base + ['id' => (string) \Illuminate\Support\Str::ulid(), 'priority' => 'routine', 'request_number' => "R{$i}", 'created_at' => now()->subDays(3), 'updated_at' => now()]);
+        }
+        foreach (range(1, 60) as $i) {
+            DB::table('lab_requests')->insert($base + ['id' => (string) \Illuminate\Support\Str::ulid(), 'priority' => 'urgent', 'request_number' => "U{$i}", 'created_at' => now()->subDay(), 'updated_at' => now()]);
+        }
+        $first = $this->as($this->sciA)->getJson('/api/v1/lab-requests')->assertOk();
+        $second = $this->as($this->sciA)->getJson('/api/v1/lab-requests?cursor='.$first->json('next_cursor'))->assertOk();
+        $seen = [...$first->json('data.*.id'), ...$second->json('data.*.id')];
+        $this->assertNull($second->json('next_cursor'));
+        $this->assertCount(80, $seen);
+        $this->assertCount(80, array_unique($seen));
+        $this->assertSame(array_merge(array_fill(0, 60, 'urgent'), array_fill(0, 20, 'routine')), [...$first->json('data.*.priority'), ...$second->json('data.*.priority')]);
+    }
+
+    public function test_the_worklist_says_what_each_request_is_waiting_for(): void
+    {
+        $urine = $this->as($this->sciA)->postJson('/api/v1/lab-tests', ['code' => 'UR', 'name' => 'Urinalysis', 'specimen_type' => 'urine'])->json('data.id');
+        [$id, $items] = $this->order([$this->hbTest, $urine]);
+        $needs = fn () => $this->as($this->sciA)->getJson('/api/v1/lab-requests?needs=open')->assertOk()->json('data.0.needs');
+        $counts = fn () => $this->as($this->sciA)->getJson('/api/v1/lab-requests?counts=1')->assertOk()->json('counts');
+        $this->assertSame(['collect'], $needs());
+        $this->assertSame(['open' => 1, 'collect' => 1, 'receive' => 0, 'enter' => 0, 'verify' => 0, 'overdue' => 0], $counts());
+        $row = $this->as($this->nurse)->getJson('/api/v1/lab-requests?needs=collect')->assertOk()->json('data.0');
+        $this->assertSame(['Haemoglobin', 'Urinalysis'], collect($row['tests'])->sort()->values()->all());
+        $this->assertFalse($row['overdue']);
+
+        $samples = collect($this->as($this->nurse)->postJson("/api/v1/lab-requests/{$id}/samples")->assertCreated()->json('data'))->keyBy('specimen_type');
+        $this->assertSame(['receive'], $needs());
+        $this->as($this->sciA)->postJson("/api/v1/lab-samples/{$samples['blood']['id']}/receive")->assertOk();
+        $this->assertSame(['receive', 'enter'], $needs());
+        // A rejected tube has to be taken again, while the other one can already be worked on.
+        $this->as($this->sciA)->postJson("/api/v1/lab-samples/{$samples['urine']['id']}/reject", ['reason' => 'Leaking container'])->assertOk();
+        $this->assertSame(['collect', 'enter'], $needs());
+        $this->enterHb($items[$this->hbTest], 13)->assertCreated();
+        $this->assertSame(['collect', 'verify'], $needs());
+        $this->as($this->sciA)->getJson('/api/v1/lab-requests?needs=enter')->assertOk()->assertJsonCount(0, 'data');
+
+        // The number on a tube finds its request; a wildcard finds nothing.
+        $this->as($this->sciA)->getJson('/api/v1/lab-requests?q='.$samples['blood']['accession_number'])->assertOk()->assertJsonPath('data.0.id', $id);
+        $this->as($this->sciA)->getJson('/api/v1/lab-requests?q=%25')->assertOk()->assertJsonCount(0, 'data');
+        $this->as($this->sciA)->getJson('/api/v1/lab-requests?needs=lunch')->assertStatus(422);
+
+        $this->travel(5)->hours();   // haemoglobin was promised in four
+        $this->assertSame(1, $counts()['overdue']);
+        $this->as($this->sciA)->getJson('/api/v1/lab-requests?needs=open')->assertJsonPath('data.0.overdue', true);
+
+        // Somebody at another facility counts only their own.
+        $f2 = $this->makeFacility($this->org, 'F2');
+        $other = $this->member($this->org, 'Laboratory Scientist', [$f2->id]);
+        $this->assertSame(0, $this->as($other)->getJson('/api/v1/lab-requests?counts=1')->assertOk()->json('counts.open'));
+    }
+
+    public function test_a_request_names_its_patient_and_tells_the_bench_what_to_fill_in(): void
+    {
+        config(['salora.lab.qc_required' => true]);
+        [$id, $items] = $this->order([$this->hbTest]);
+        $show = fn ($who) => $this->as($who)->getJson("/api/v1/lab-requests/{$id}")->assertOk()->json('data');
+        $this->receive($id);
+
+        $seen = $show($this->sciA);
+        $this->assertSame([$this->patient->mrn, $this->patient->fullName(), 'female'], [$seen['patient']['mrn'], $seen['patient']['name'], $seen['patient']['sex']]);
+        $this->assertSame($this->doctor->name, $seen['ordered_by_name']);
+        $this->assertSame(['enter'], $seen['needs']);
+        $this->assertSame(['Haemoglobin', 'g/dL', 'numeric'], [$seen['items'][0]['parameters'][0]['name'], $seen['items'][0]['parameters'][0]['unit'], $seen['items'][0]['parameters'][0]['result_type']]);
+        $this->assertStringContainsString('No passing quality-control run', $seen['items'][0]['parameters'][0]['qc_problem']);
+
+        $this->as($this->sciA)->postJson('/api/v1/lab-quality-controls', ['facility_id' => $this->f1->id, 'parameter_id' => $this->hbParam, 'level' => 'normal', 'measured_value' => 13, 'acceptable_low' => 12, 'acceptable_high' => 14])->assertCreated();
+        $this->assertNull($show($this->sciA)['items'][0]['parameters'][0]['qc_problem']);
+        $this->as($this->sciA)->getJson('/api/v1/lab-quality-controls')->assertOk()->assertJsonPath('data.0.parameter', 'Haemoglobin')->assertJsonPath('data.0.result_type', 'numeric')->assertJsonPath('data.0.performed_by_name', $this->sciA->name);
+
+        // The person who entered the values is told before trying that someone else must check them.
+        $this->enterHb($items[$this->hbTest], 13)->assertCreated();
+        $this->assertTrue($show($this->sciA)['items'][0]['second_person_needed']);
+        $this->assertFalse($show($this->sciB)['items'][0]['second_person_needed']);
+        $this->as($this->sciB)->postJson("/api/v1/lab-request-items/{$items[$this->hbTest]}/verify", ['outcome' => 'rejected', 'comment' => 'Clotted sample'])->assertOk();
+        $this->assertSame('Clotted sample', $show($this->sciA)['items'][0]['sent_back_because']);
+
+        // The ward sees which tube to use, and none of the unchecked work.
+        $ward = $show($this->nurse)['items'][0];
+        $this->assertSame('blood', $ward['specimen_type']);
+        $this->assertSame([], $ward['results']);
+        foreach (['parameters', 'sent_back_because', 'second_person_needed'] as $private) {
+            $this->assertArrayNotHasKey($private, $ward);
+        }
+    }
+
     public function test_a_recent_passing_qc_run_is_required_before_results_can_be_entered(): void
     {
         config(['salora.lab.qc_required' => true]);

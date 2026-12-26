@@ -89,7 +89,7 @@ Weights: 400 for text, 600 for labels and navigation, 700 for buttons and small 
 
 On the marketplace: pages fade when the address changes, and a photo on a home page tile grows into the heading of the page it opens; sections of the home page and the first four search results settle in; menus, the filter sheet and the short message slide in and out.
 
-In the hospital workspace: the menu entry and buttons change colour, a page fades in once, the menu narrows, and a loading outline stands still. Numbers, readings, results, allergies and queues never move, count up or fade when they are refreshed. In the portal: the phone drawer, the confirmation box and the loading outline.
+In the hospital workspace: the menu entry and buttons change colour, a page fades in once, the menu narrows, and a loading outline stands still. Numbers, readings, results, allergies and queues never move, count up or fade when they are refreshed. A worklist that people press on (the laboratory) does not reorder itself either: it says that the work has changed and waits for a press on "Show the new list". In the portal: the phone drawer, the confirmation box and the loading outline.
 
 Rules:
 

@@ -95,4 +95,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get criticalResultsHint => 'Dangerous values that need someone now';
+
+  @override
+  String get laboratory => 'Laboratory';
+
+  @override
+  String get laboratoryHint => 'Samples, results and checks';
 }

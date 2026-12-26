@@ -29,5 +29,7 @@
   "sectionPhones": "Ekwentị na ọrụ na-enweghị ịntanetị",
   "home": "Ibe mbụ",
   "criticalResults": "Nsonaazụ dị ize ndụ (critical)",
-  "criticalResultsHint": "Nsonaazụ chọrọ mmadụ ugbu a"
+  "criticalResultsHint": "Nsonaazụ chọrọ mmadụ ugbu a",
+  "laboratory": "Ụlọ nyocha (laboratory)",
+  "laboratoryHint": "Ihe nlele, nsonaazụ na nnyocha"
 }
