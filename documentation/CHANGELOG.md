@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Design overhaul, stage 3: the hospital workspace and the administration portal
+- **Staff app on a computer:** it is now a workspace with a menu at the side, a patient search in the top bar on every page (Ctrl K), notifications, and a red button while a critical result waits. Phones keep the phone layout.
+- **A dashboard for each role:** what is waiting, today's appointments, laboratory requests, prescriptions, invoices, beds, emergency, low stock, money received and the last 30 days. Everything comes from the hospital's own records and follows the person's permissions. A number that could not be loaded says so instead of showing 0.
+- **Lists are tables** on a computer: patients, appointments, queues, visits, laboratory, pharmacy, billing, records and phones. On a phone they are cards, as before.
+- **Patient record on one page:** identity and allergies first, then visits, vital signs, laboratory, appointments and prescriptions.
+- **Allergies are always in view** on the patient, visit, prescription and dispensing pages, for people who may read them. "Could not be loaded" is never shown as "none recorded". Where a medicine is approved or given, the box also says that the automatic check compares names and ingredients only (ADR-025).
+- **New screen: critical results,** with the patient, the value and an acknowledgement note. It uses the existing API.
+- **Registration** has two fields to a row on a computer, so it fits on one screen.
+- **Typed words are kept:** going back or choosing in the menu asks first when a form has unsaved words.
+- **Administration portal:** a menu with icons that marks the open page and becomes a drawer on a phone, tables that become cards on a phone, its own confirmation box with "Cancel" first, a loading outline, and an error page.
+- **Fixed, laboratory report:** a result with no reference range was shown in red as if it were abnormal. It now says "No reference range". Flags are written in words ("High", "Critically low") instead of codes. The report names the patient and the tests still to come, and shows culture results (what grew, which medicines work), which were left out before.
+- **Fixed, appointments:** a day with more than 50 appointments showed only the first 50.
+- **API:** the laboratory worklist and the critical results list also say which patient each row is about. Only people who may see patients get this.
+- **Unchanged:** permissions, addresses, database, and what is sent when something is saved.
+
 ### Marketplace website: photos, one short film and movement
 - **Photos:** fourteen, on the home page, the headings of the search and care pages, and the sign-in page. They are free stock pictures kept in the project, each with its source and licence in `documentation/DESIGN_ASSETS_AND_ATTRIBUTION.md`. None is on a listing, profile or record, and "How this site works" tells visitors that they do not show places or people on Salora.
 - **Film:** five silent seconds in a new home page section, "Care that comes to you", with a pause button. It is fetched only when in view, and does not start by itself for people who ask for less movement, save data or are on a slow line.

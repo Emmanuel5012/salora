@@ -1,6 +1,6 @@
 import { platformDomainAction } from '@/app/actions';
 import { ActionForm } from '@/components/action-form';
-import { Badge, Empty, Field, Problem, safely } from '@/components/ui';
+import { Badge, Empty, Field, Problem, safely, Table } from '@/components/ui';
 import { call } from '@/lib/api';
 import { requireViewer } from '@/lib/auth';
 import { label, when } from '@/lib/format';
@@ -26,28 +26,25 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         <button className="btn quiet" type="submit">Filter</button>
       </form>
       {!loaded.ok ? <Problem error={loaded.error} /> : loaded.data.length === 0 ? <Empty>No domains match.</Empty> : (
-        <table>
-          <thead><tr><th>Hostname</th><th>Hospital</th><th>Status</th><th>Certificate</th><th>Action</th></tr></thead>
-          <tbody>
-            {loaded.data.map((d) => (
-              <tr key={d.id}>
-                <td>{d.hostname}<br /><small>{label(d.purpose)}</small></td>
-                <td>{d.organization_name ?? d.organization_id}</td>
-                <td><Badge status={d.status} />{d.suspended_reason && <><br /><small>{d.suspended_reason}</small></>}</td>
-                <td>{label(d.certificate_status ?? 'unknown')}{d.certificate_expires_at && <><br /><small>until {when(d.certificate_expires_at)}</small></>}</td>
-                <td>
-                  {d.status === 'suspended' ? (
-                    <ActionForm action={platformDomainAction} submit="Reinstate" inline><input type="hidden" name="id" value={d.id} /><input type="hidden" name="action" value="reinstate" /></ActionForm>
-                  ) : d.status === 'active' ? (
-                    <ActionForm action={platformDomainAction} submit="Suspend" danger inline confirm="Suspend this domain?">
-                      <input type="hidden" name="id" value={d.id} /><input type="hidden" name="action" value="suspend" /><Field name="reason" label="Reason" required />
-                    </ActionForm>
-                  ) : null}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <Table name="Domains" heads={['Hostname', 'Hospital', 'Status', 'Certificate', 'Action']}>
+          {loaded.data.map((d) => (
+            <tr key={d.id}>
+              <th scope="row">{d.hostname}<br /><small>{label(d.purpose)}</small></th>
+              <td>{d.organization_name ?? d.organization_id}</td>
+              <td><Badge status={d.status} />{d.suspended_reason && <><br /><small>{d.suspended_reason}</small></>}</td>
+              <td>{label(d.certificate_status ?? 'unknown')}{d.certificate_expires_at && <><br /><small>until {when(d.certificate_expires_at)}</small></>}</td>
+              <td>
+                {d.status === 'suspended' ? (
+                  <ActionForm action={platformDomainAction} submit="Reinstate" inline><input type="hidden" name="id" value={d.id} /><input type="hidden" name="action" value="reinstate" /></ActionForm>
+                ) : d.status === 'active' ? (
+                  <ActionForm action={platformDomainAction} submit="Suspend" danger inline confirm="Suspend this domain?">
+                    <input type="hidden" name="id" value={d.id} /><input type="hidden" name="action" value="suspend" /><Field name="reason" label="Reason" required />
+                  </ActionForm>
+                ) : null}
+              </td>
+            </tr>
+          ))}
+        </Table>
       )}
     </>
   );

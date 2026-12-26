@@ -393,7 +393,7 @@ class _Ready extends StatelessWidget {
               final unsent = manager.unsentCount + manager.needsAttentionCount;
               final ok = await showDialog<bool>(
                 context: context,
-                builder: (_) => AlertDialog(
+                builder: (context) => AlertDialog(
                   title: const Text('Remove offline data?'),
                   content: Text(unsent == 0 ? 'All patient data and the PIN are erased from this phone.' : 'You have $unsent reading(s) that have not been accepted by the server. They will be LOST. Sync first if you can.'),
                   actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Erase'))],

@@ -5,6 +5,7 @@ import '../../core/parts.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
 import '../patients/patient_repository.dart';
+import '../patients/record_blocks.dart' show VitalsTable;
 import 'vitals_form.dart';
 import 'vitals_repository.dart';
 
@@ -86,6 +87,7 @@ class _VitalsScreenState extends State<VitalsScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Vital signs')),
       body: ScreenList(
+        wide: true,
         children: [
           PatientHeader(name: p.name, lines: [[p.mrn, if (p.dateOfBirth.isNotEmpty) 'born ${p.dateOfBirth}'].join(' · ')]),
           if (_loading) const Padding(padding: EdgeInsets.only(bottom: 12), child: LinearProgressIndicator()),
@@ -97,6 +99,8 @@ class _VitalsScreenState extends State<VitalsScreen> {
               text: 'This patient has no open visit at this facility, so readings have nowhere to go yet.${canStart ? '' : ' Ask someone who can start visits to open one.'}',
               action: canStart ? FilledButton(onPressed: _starting ? null : _startVisit, child: const Text('Start a visit')) : null,
             ),
+          // On a computer the earlier readings stand beside the form; on a phone they follow it.
+          Sides(main: [
           if (_encounter != null)
             VitalsForm(
               onSubmit: (values, notes) async {
@@ -105,12 +109,14 @@ class _VitalsScreenState extends State<VitalsScreen> {
               },
               onUncertain: () => _loadHistory(session),
             ),
+          ], side: [
           if (_history != null) ...[
-            const Heading('Recent readings'),
+            if (Desk.of(context)) const PanelTitle('Recent readings') else const Heading('Recent readings'),
             if (_history!.isEmpty) const Text('None recorded yet.'),
-            for (final r in _history!) RowCard(title: r.summary.isEmpty ? '(no values)' : r.summary, text: r.recordedAt == null ? '' : stamp(r.recordedAt!)),
+            if (Desk.of(context) && _history!.isNotEmpty) VitalsTable(_history!) else for (final r in _history!) RowCard(title: r.summary.isEmpty ? '(no values)' : r.summary, text: r.recordedAt == null ? '' : stamp(r.recordedAt!)),
           ],
           if (_historyNote != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_historyNote!)),
+          ]),
         ],
       ),
     );

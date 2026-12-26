@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import Link from 'next/link';
+import type { CSSProperties, ReactNode } from 'react';
 import { ApiError } from '@/lib/api';
 import { label, tone } from '@/lib/format';
 
@@ -22,6 +23,31 @@ export function Card({ title, children, actions }: { title?: string; children: R
 
 export function Empty({ children }: { children: ReactNode }) {
   return <p className="empty">{children}</p>;
+}
+
+/** The states a list can be narrowed to, as one row of links. The one in use is marked, and always shown. */
+export function Filters({ links }: { links: { href: string; text: string; here: boolean }[] }) {
+  return (
+    <nav aria-label="Filter by status" className="filters">
+      {links.map((l) => <Link key={l.href} href={l.href} prefetch={false} aria-current={l.here ? 'page' : undefined}>{l.text}</Link>)}
+    </nav>
+  );
+}
+
+/**
+ * A table with a name. On a wide page the rows can be scrolled sideways with their first column staying in view; when there is no room for that,
+ * each row becomes a card in which every value carries its column's heading. The first cell of a row is a `<th scope="row">`.
+ */
+export function Table({ name, heads, children }: { name: string; heads: string[]; children: ReactNode }) {
+  const labels = Object.fromEntries(heads.map((h, i) => [`--h${i + 1}`, JSON.stringify(h)])) as CSSProperties;
+  return (
+    <div className="table" role="region" aria-label={name} tabIndex={0}>
+      <table style={labels}>
+        <thead><tr>{heads.map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
+        <tbody>{children}</tbody>
+      </table>
+    </div>
+  );
 }
 
 export function Field({ name, label: text, type = 'text', required, hint, placeholder, autoComplete }: { name: string; label: string; type?: string; required?: boolean; hint?: string; placeholder?: string; autoComplete?: string }) {
@@ -62,13 +88,10 @@ interface DnsStep { step?: string; type?: string; name?: string; value?: string;
 export function DnsInstructions({ steps }: { steps: unknown }) {
   if (!Array.isArray(steps)) return <p className="empty">No instructions are available.</p>;
   return (
-    <table>
-      <thead><tr><th>Step</th><th>Type</th><th>Name</th><th>Value</th><th>Why</th></tr></thead>
-      <tbody>
-        {(steps as DnsStep[]).map((r, i) => (
-          <tr key={i}><td>{label(String(r.step ?? ''))}</td><td>{String(r.type ?? '')}</td><td><code>{String(r.name ?? '')}</code></td><td><code>{String(r.value ?? '')}</code></td><td>{String(r.note ?? '')}</td></tr>
+    <Table name="Records to publish" heads={['Step', 'Type', 'Name', 'Value', 'Why']}>
+      {(steps as DnsStep[]).map((r, i) => (
+          <tr key={i}><th scope="row">{label(String(r.step ?? ''))}</th><td>{String(r.type ?? '')}</td><td><code>{String(r.name ?? '')}</code></td><td><code>{String(r.value ?? '')}</code></td><td>{String(r.note ?? '')}</td></tr>
         ))}
-      </tbody>
-    </table>
+    </Table>
   );
 }

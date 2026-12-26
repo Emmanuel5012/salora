@@ -20,21 +20,34 @@ a { color: var(--brand-strong); text-underline-offset: 3px; }
 code { font-size: 0.92em; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
 main:focus { outline: none; }
+.icon { width: 1.25rem; height: 1.25rem; flex: none; }
 .skip { position: absolute; left: -999px; }
 .skip:focus { left: 8px; top: 8px; z-index: 10; padding: var(--s-2) var(--s-4); border-radius: var(--r-s); background: var(--surface); }
 .sr { position: absolute; left: -999px; }
 .lead { color: var(--muted); max-width: 75ch; margin: 0 0 var(--s-6); }
 .empty { color: var(--muted); }
+/* A page with nothing on it yet. */
+main > .empty { margin: 0; padding: var(--s-8) var(--s-6); border: 1.5px dashed var(--brand-line); border-radius: var(--r-m); background: var(--surface); text-align: center; }
 
 /* ------------------------------------------------------------------ frame */
 
 .shell { display: grid; grid-template-columns: 16.5rem minmax(0, 1fr); min-height: 100vh; }
-aside { display: flex; flex-direction: column; gap: var(--s-4); padding: var(--s-6) var(--s-4); background: var(--surface); border-right: 1px solid var(--line); }
-.brand { margin: 0; padding-inline: var(--s-3); color: var(--ink); font-size: 1.0625rem; font-weight: 800; letter-spacing: -0.02em; }
+/* One menu for every screen: beside the page when there is room, otherwise a native popover shown as a drawer. */
+aside { display: flex; flex-direction: column; gap: var(--s-4); position: sticky; inset: 0 auto auto 0; width: auto; height: 100dvh; margin: 0; padding: var(--s-6) var(--s-4); overflow-y: auto; background: var(--surface); color: inherit; border: 0; border-right: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: var(--s-3); margin: 0; padding-inline: var(--s-2); color: var(--ink); font-size: 1.0625rem; font-weight: 800; line-height: 1.2; letter-spacing: -0.02em; }
+.brand small { display: block; color: var(--muted); font-size: var(--t-xs); font-weight: 600; letter-spacing: 0; }
+.mark { display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 0.75rem; background: var(--band); color: #fff; }
+.mark .icon { width: 1.6rem; height: 1.6rem; stroke-width: 2.4; }
+.topbar, .side-head .icon-button { display: none; }
+.icon-button { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; border-radius: var(--r-s); background: none; color: var(--text); cursor: pointer; }
+.icon-button:hover { background: var(--brand-faint); color: var(--brand-strong); }
 .nav-heading { margin: var(--s-4) var(--s-3) var(--s-1); color: var(--muted); font-size: var(--t-xs); font-weight: 700; }
 nav ul { list-style: none; margin: 0; padding: 0; }
-nav li a { display: flex; align-items: center; min-height: 2.5rem; padding: var(--s-1) var(--s-3); border-radius: var(--r-s); color: var(--text); font-weight: 600; text-decoration: none; }
+nav li a { display: flex; align-items: center; gap: var(--s-3); min-height: 2.5rem; padding: var(--s-1) var(--s-3); border-radius: var(--r-s); color: var(--text); font-weight: 600; text-decoration: none; transition: background-color var(--quick), color var(--quick); }
+nav li a .icon { color: var(--muted); }
 nav li a:hover { background: var(--brand-faint); color: var(--brand-strong); }
+nav li a[aria-current] { background: var(--brand-soft); color: var(--brand-strong); font-weight: 700; box-shadow: inset 3px 0 0 var(--brand); }
+nav li a:is(:hover, [aria-current]) .icon { color: inherit; }
 .who { display: flex; flex-direction: column; gap: var(--s-1); margin-top: auto; padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-m); font-size: var(--t-s); }
 .who span { color: var(--ink); font-weight: 700; }
 .who small { color: var(--muted); overflow-wrap: anywhere; }
@@ -46,13 +59,23 @@ nav li a:hover { background: var(--brand-faint); color: var(--brand-strong); }
 main { width: 100%; max-width: 76rem; padding: var(--s-8); }
 @media (max-width: 63.99rem) {
   .shell { grid-template-columns: minmax(0, 1fr); align-content: start; }
-  aside { border-right: 0; border-bottom: 1px solid var(--line); }
+  aside { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
   main { padding: var(--s-6) var(--s-4); }
+  /* Without popover support the menu simply stays at the top of the page, and the button that would open it is not shown. */
+  @supports selector(:popover-open) {
+    .topbar { display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 5; padding: var(--s-2) var(--s-4); background: var(--surface); border-bottom: 1px solid var(--line); }
+    aside[popover] { position: fixed; inset: 0 auto 0 0; width: min(20rem, 86vw); height: 100dvh; max-height: none; border: 0; box-shadow: var(--shadow-3); overscroll-behavior: contain; }
+    aside[popover]:not(:popover-open) { display: none; }
+    .side-head { display: flex; align-items: center; justify-content: space-between; }
+    .side-head .icon-button { display: grid; }
+    nav li a { min-height: 2.75rem; }
+  }
 }
+aside[popover]::backdrop { background: var(--veil); }
 
 /* ------------------------------------------------------------------ controls */
 
-.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 2.5rem; padding: 0.4rem 1.1rem; border: 1.5px solid var(--brand); border-radius: var(--r-full); background: var(--brand); color: #fff; font: inherit; font-weight: 700; line-height: 1.25; cursor: pointer; transition: background-color var(--quick), border-color var(--quick); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); min-height: 2.5rem; padding: 0.4rem 1.1rem; border: 1.5px solid var(--brand); border-radius: var(--r-full); background: var(--brand); color: #fff; font: inherit; font-weight: 700; line-height: 1.25; cursor: pointer; transition: background-color var(--quick), border-color var(--quick); }
 .btn:hover { background: var(--brand-strong); border-color: var(--brand-strong); }
 .btn:active { background: var(--brand-press); border-color: var(--brand-press); }
 .btn.danger { background: var(--bad); border-color: var(--bad); }
@@ -84,20 +107,48 @@ details summary { cursor: pointer; color: var(--brand-strong); font-weight: 600;
 
 .card { margin: 0 0 var(--s-4); padding: var(--s-6); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-m); box-shadow: var(--shadow-1); }
 .card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s-2) var(--s-4); margin-bottom: var(--s-3); }
-.card .kv + form, .card form + form { margin-top: var(--s-4); }
-main nav.row { margin-bottom: var(--s-4); }
+.card .kv + form, .card form ~ form { margin-top: var(--s-4); }
+.card .kv + details, .card details ~ .row, .card .kv + .row { margin-top: var(--s-4); }
+.row:has(> form .field) { align-items: flex-end; }
+.filters { display: flex; flex-wrap: wrap; gap: var(--s-1); width: fit-content; max-width: 100%; margin-bottom: var(--s-4); padding: var(--s-1); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-m); }
+.filters a { display: flex; align-items: center; min-height: 2.25rem; padding: 0 var(--s-3); border-radius: 0.75rem; color: var(--text); font-weight: 600; text-decoration: none; transition: background-color var(--quick), color var(--quick); }
+.filters a:hover { background: var(--brand-faint); color: var(--brand-strong); }
+.filters a[aria-current] { background: var(--brand); color: #fff; }
 
+/* Tables are made with <Table>. The frame measures itself, so a table in a narrow card behaves as it would on a small screen. */
+.table { container-type: inline-size; max-width: 100%; overflow-x: auto; border-radius: var(--r-s); }
 table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.9rem; }
 th, td { padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
-th { background: var(--bg); color: var(--muted); font-size: 0.8125rem; font-weight: 700; white-space: nowrap; }
+thead th { background: var(--bg); color: var(--muted); font-size: 0.8125rem; font-weight: 700; white-space: nowrap; }
+tbody th { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--surface); color: var(--ink); font-weight: 650; }
+tbody th small { color: var(--muted); font-weight: 400; }
 thead th:first-child { border-radius: var(--r-s) 0 0 var(--r-s); }
 thead th:last-child { border-radius: 0 var(--r-s) var(--r-s) 0; }
 tbody tr:last-child > * { border-bottom: 0; }
-tbody tr:hover { background: var(--brand-faint); }
-td form + form { margin-top: var(--s-2); }
-.card:has(table) { overflow-x: auto; }
+tbody tr:hover, tbody tr:hover > th { background: var(--brand-faint); }
+td form ~ form { margin-top: var(--s-2); }
 /* A table that is not inside a card is a card itself. */
-main > table { padding: var(--s-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-m); box-shadow: var(--shadow-1); }
+main > .table { padding: var(--s-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-m); box-shadow: var(--shadow-1); }
+main > form + .table { margin-top: var(--s-4); }
+@container (width < 40rem) {
+  .table table, .table tbody, .table tr, .table th, .table td { display: block; }
+  .table thead, .table td:empty { display: none; }
+  .table tr { padding: var(--s-3) 0; border-bottom: 1px solid var(--line); }
+  .table tr:last-child { border-bottom: 0; }
+  .table tbody :is(th, td) { padding: var(--s-1) var(--s-2); border: 0; overflow-wrap: anywhere; }
+  .table tbody th { position: static; background: none; font-size: 1rem; }
+  .table td::before { color: var(--muted); font-size: 0.8125rem; font-weight: 600; }
+  .table td:nth-child(2)::before { content: var(--h2) ': '; }
+  .table td:nth-child(3)::before { content: var(--h3) ': '; }
+  .table td:nth-child(4)::before { content: var(--h4) ': '; }
+  .table td:nth-child(5)::before { content: var(--h5) ': '; }
+  .table td:nth-child(6)::before { content: var(--h6) ': '; }
+  .table td:nth-child(7)::before { content: var(--h7) ': '; }
+  .table td:nth-child(8)::before { content: var(--h8) ': '; }
+  .table td:nth-child(9)::before { content: var(--h9) ': '; }
+  .table td:nth-child(n):has(form)::before { content: none; }          /* a button says itself what it does */
+  .table td:has(form) { padding-top: var(--s-2); }
+}
 
 .badge { display: inline-block; padding: 0.15rem 0.65rem; border-radius: var(--r-full); background: var(--off); color: var(--text); font-size: 0.8125rem; font-weight: 700; white-space: nowrap; }
 .badge.good { background: var(--good-soft); color: var(--good-text); }
@@ -118,12 +169,44 @@ main > table { padding: var(--s-2); background: var(--surface); border: 1px soli
 .problem { padding: var(--s-4); border: 1px solid var(--bad-line); border-radius: var(--r-m); background: var(--bad-soft); color: var(--bad-press); }
 .problem p { margin: var(--s-1) 0 0; }
 
+/* "Are you sure?" */
+.ask { width: min(27rem, calc(100vw - 2rem)); padding: 0; border: 0; border-radius: var(--r-l); background: var(--surface); color: var(--text); box-shadow: var(--shadow-3); }
+.ask:modal { overscroll-behavior: contain; }
+.ask::backdrop { overflow: hidden; overscroll-behavior: contain; background: var(--veil); }
+.ask form { padding: var(--s-6); }
+.ask h1 { margin: 0; font-size: var(--t-l); overflow-wrap: anywhere; }
+.ask p { margin: var(--s-2) 0 0; }
+.ask-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); margin-top: var(--s-6); }
+.ask .btn { min-height: 2.75rem; }
+
+.skeleton { display: block; border-radius: var(--r-s); background: #e9e7f5; }
+
 /* Signing in: a card with a brand heading. */
 .narrow { max-width: 27rem; margin: 12vh auto; padding: 0 var(--s-4); }
 .narrow h1 { margin: 0; padding: var(--s-6) var(--s-6) 0; border-radius: var(--r-l) var(--r-l) 0 0; background: var(--indigo); color: #fff; }
 .narrow .lead { margin: -1px 0 0; padding: var(--s-1) var(--s-6) var(--s-6); background: var(--indigo); color: var(--on-dark); }
 .narrow .card { border-top: 0; border-radius: 0 0 var(--r-l) var(--r-l); box-shadow: var(--shadow-2); }
 .narrow .stack .btn { align-self: stretch; min-height: 2.75rem; }
+.narrow .stack p { margin: 0; }
+
+/* ------------------------------------------------------------------ movement: only the drawer, the question and the placeholders */
+
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton { animation: pulse 1.2s ease-in-out infinite alternate; }
+  .ask, .ask::backdrop, aside[popover]::backdrop { opacity: 0; transition: opacity var(--quick), translate var(--quick), overlay var(--quick), display var(--quick); transition-behavior: allow-discrete; }
+  .ask { translate: 0 0.5rem; }
+  .ask[open], .ask[open]::backdrop, aside[popover]:popover-open::backdrop { opacity: 1; translate: 0 0; }
+  @starting-style {
+    .ask[open], .ask[open]::backdrop, aside[popover]:popover-open::backdrop { opacity: 0; }
+    .ask[open] { translate: 0 0.5rem; }
+  }
+  @media (max-width: 63.99rem) {
+    aside[popover] { translate: -100% 0; transition: translate var(--steady), overlay var(--steady), display var(--steady); transition-behavior: allow-discrete; }
+    aside[popover]:popover-open { translate: 0 0; }
+    @starting-style { aside[popover]:popover-open { translate: -100% 0; } }
+  }
+}
+@keyframes pulse { to { opacity: 0.45; } }
 
 @media (max-width: 47.99rem) { .card { padding: var(--s-4); } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: 1ms !important; } }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salora_staff/app.dart';
+import 'package:salora_staff/core/parts.dart';
 import 'package:salora_staff/core/theme.dart';
 import 'package:salora_staff/features/appointments/appointment_list_screen.dart';
 import 'package:salora_staff/features/appointments/book_appointment_screen.dart';
@@ -14,7 +15,9 @@ import 'package:salora_staff/features/devices/device_screen.dart';
 import 'package:salora_staff/features/encounters/encounter_list_screen.dart';
 import 'package:salora_staff/features/encounters/encounter_screen.dart';
 import 'package:salora_staff/features/encounters/note_screen.dart';
+import 'package:salora_staff/features/home/dashboard.dart';
 import 'package:salora_staff/features/home/home_screen.dart';
+import 'package:salora_staff/features/lab/critical_results_screen.dart';
 import 'package:salora_staff/features/lab/lab_screens.dart';
 import 'package:salora_staff/features/offline/offline_register_screen.dart';
 import 'package:salora_staff/features/offline/offline_screen.dart';
@@ -44,6 +47,7 @@ import 'offline_helpers.dart';
 const permissions = [
   'patients.view', 'patients.register', 'patients.update', 'patient-history.view', 'appointments.view', 'appointments.manage', 'queues.manage', 'vitals.record', 'clinical-notes.view', 'clinical-notes.write', 'clinical-notes.sign',
   'nursing.manage', 'encounters.manage', 'lab-results.view', 'lab-results.release', 'prescriptions.view', 'prescriptions.dispense', 'inventory.view', 'billing.view', 'billing.manage', 'payments.take', 'pharmacy.manage', 'insurance.manage', 'referrals.manage', 'sync.devices.manage',
+  'critical-results.acknowledge', 'lab-results.enter', 'emergency.manage', 'admissions.manage', 'finance.reports', 'reports.view', 'facilities.manage',
 ];
 
 final patient = PatientSummary(id: 'p1', mrn: 'MRN-0000001', name: 'Oluwadamilola Adeyemi-Okonkwo', dateOfBirth: '1990-05-17', sex: 'female', status: 'active', registeredFacilityId: 'f1');
@@ -91,13 +95,18 @@ void _answers(FakeServer s) {
   one('pharmacy/prescriptions/rx1', _rx('issued'));
   list('stock-locations', [{'id': 'loc1', 'name': 'Main dispensary, ground floor', 'facility_id': 'f1', 'is_active': true}, {'id': 'loc2', 'name': 'Ward', 'facility_id': 'f1', 'is_active': true}]);
   list('lab-requests', [for (final (i, st, pr) in [('r1', 'completed', 'routine'), ('r2', 'collected', 'stat'), ('r3', 'cancelled', 'urgent')]) {'id': i, 'status': st, 'priority': pr, 'created_at': '2027-03-02T07:00:00Z'}]);
-  one('lab-requests/r1/report', {'request_id': 'r1', 'status': 'completed', 'complete': true, 'tests': [
+  one('lab-requests/r1/report', {'request_id': 'r1', 'number': 'LAB-000001', 'patient': _who, 'status': 'completed', 'complete': true, 'tests': [
+    {'test': 'Urine culture', 'item_id': 'i3', 'results': [], 'microbiology': {'growth': 'growth', 'gram_stain': 'Gram negative rods', 'comment': 'Repeat after treatment.', 'isolates': [{'organism': 'Escherichia coli', 'colony_count': '>10^5 CFU/mL', 'susceptibilities': [{'antibiotic': 'Nitrofurantoin', 'interpretation': 'S'}, {'antibiotic': 'Ciprofloxacin', 'interpretation': 'I'}, {'antibiotic': 'Ampicillin', 'interpretation': 'R'}]}]}},
     {'test': 'Full blood count', 'item_id': 'i1', 'results': [{'parameter': 'Haemoglobin', 'value': 9.1, 'unit': 'g/dL', 'flag': 'L', 'reference': '12.0 - 15.5'}, {'parameter': 'White cells', 'value': 6.2, 'unit': '10^9/L', 'flag': 'normal', 'reference': '4.0 - 11.0'}]},
     {'test': 'Malaria film', 'item_id': 'i2', 'released_at': '2027-03-02T08:00:00Z', 'results': [{'parameter': 'Parasites', 'value': 'Not seen'}]},
   ]});
   list('encounters', [_visit, {..._visit, 'id': 'v2', 'type': 'emergency', 'status': 'completed', 'disposition': 'discharged'}, {..._visit, 'id': 'v3', 'status': 'cancelled'}]);
   one('encounters/v1', _visit);
-  list('patients/p1/vital-signs', []);
+  list('patients/p1/vital-signs', [
+    {'recorded_at': '2027-03-02T07:10:00Z', 'pulse_bpm': 80, 'temperature_c': 38.2, 'systolic_mmhg': 120, 'diastolic_mmhg': 80, 'respiratory_rate': 18, 'spo2_percent': 97, 'weight_kg': 82.5, 'height_cm': 178, 'bmi': 26.0, 'glucose_mmol_l': 5.4, 'pain_score': 3},
+    {'recorded_at': '2027-03-01T07:10:00Z', 'pulse_bpm': 84},
+  ]);
+  dashboardAnswers(s);
   one('clinical-notes/n1', {'id': 'n1', 'encounter_id': 'v1', 'patient_id': 'p1', 'type': 'soap', 'latest_version_no': 2, 'signed': true, 'content': 'S: cough and fever for three days.\nO: temperature 38.2.\nA: malaria.\nP: treat and review.', 'versions': [for (final v in [1, 2]) {'version_no': v, 'kind': 'draft', 'content': 'S: cough', 'created_at': '2027-03-02T07:30:00Z', 'signed_at': v == 2 ? '2027-03-02T07:40:00Z' : null}], 'amendments': [{'reason': 'Wrong temperature'}]});
   s.routes['GET clinical-notes/n2'] = (r) => json({'data': {'id': 'n2', 'encounter_id': 'v1', 'patient_id': 'p1', 'type': 'nursing', 'latest_version_no': 1, 'signed': false, 'content': 'Patient comfortable.', 'versions': [], 'amendments': []}});
   list('referrals', [{'id': 'rf1', 'to_name': 'Teaching Hospital', 'specialty': 'Cardiology', 'status': 'sent', 'urgency': 'urgent', 'created_at': '2027-03-02T07:00:00Z'}]);
@@ -106,6 +115,25 @@ void _answers(FakeServer s) {
   list('claims', [{'id': 'c1', 'number': 'CLM-0001', 'claimed_minor': 2500000, 'status': 'rejected', 'created_at': '2027-03-02T07:00:00Z'}]);
   list('pre-authorizations', [{'id': 'pa1', 'number': 'PA-0001', 'status': 'approved', 'created_at': '2027-03-02T07:00:00Z'}]);
   list('sync/devices', [for (final (i, st) in [('d1', 'requested'), ('d2', 'approved')]) {'id': i, 'name': 'Ward phone', 'platform': 'android', 'status': st, 'requested_at': '2027-03-02T07:00:00Z', 'approved_at': '2027-03-02T07:00:00Z'}]);
+}
+
+/// What the dashboard asks for besides the lists.
+void dashboardAnswers(FakeServer s) {
+  void data(String path, Object value) => s.routes['GET $path'] = (r) => json({'data': value});
+  data('patients/p1/appointments', [_appt('a1', 'confirmed', 9)]);
+  data('critical-results', [
+    {'id': 'c1', 'patient_id': 'p1', 'summary': 'Critical Potassium: 6.9 mmol/L (critical_high)', 'pending_verification': false, 'created_at': '2027-03-02T07:00:00Z', 'patient': _who},
+    {'id': 'c2', 'patient_id': 'p1', 'summary': 'A critical value is waiting', 'pending_verification': true, 'created_at': '2027-03-02T07:00:00Z', 'patient': _who},
+  ]);
+  s.routes['GET notifications/unread-count'] = (r) => json({'data': {'unread': 3}});
+  data('notifications', [{'id': 'm1', 'kind': 'critical_result', 'title': 'A critical result is waiting', 'body': 'Open it now.', 'read_at': null, 'created_at': '2027-03-02T07:00:00Z'}]);
+  data('wards', [{'id': 'w1', 'name': 'Female medical ward, second floor'}, {'id': 'w2', 'name': 'Maternity'}]);
+  data('admissions/occupancy', {'w1': {'occupied': 18, 'available': 2, 'cleaning': 1}, 'w2': {'available': 6}});
+  data('emergency/board', [for (final (st, c) in [('waiting_triage', null), ('waiting', 'red'), ('waiting', 'yellow'), ('in_treatment', 'red')]) {'id': 'em$c$st', 'status': st, 'triage_category': c}]);
+  data('inventory/reorder-alerts', [{'name': 'Paracetamol 500mg tablets', 'on_hand': '10.000', 'reorder_level': '50.000', 'unit': 'tablet'}]);
+  data('inventory/expiring', [{'expired': false}, {'expired': true}]);
+  data('finance/collections', [{'method': 'cash', 'payments': 4, 'total_minor': 125000000}, {'method': 'bank_transfer', 'payments': 2, 'total_minor': 60000000}]);
+  data('reports/operations', {'appointments': {'completed': 120, 'no_show': 14}, 'encounters': {'outpatient': 98, 'emergency': 22}, 'admissions': {'admitted': 12, 'discharged': 9}, 'emergency': {'visits': 22, 'average_wait_to_treatment_minutes': 17.6}});
 }
 
 /// A signed-in person with every permission, and a phone unlocked for offline work with something waiting on it.
@@ -138,11 +166,11 @@ class Screens {
 
   OfflineManager get manager => _offline.manager;
 
-  Widget app(Widget home, {double text = 1}) => ChangeNotifierProviderHost(
+  Widget app(Widget home, {double text = 1, bool desk = false}) => ChangeNotifierProviderHost(
         session: _offline.rig.session,
         child: OfflineScope(
           manager: manager,
-          child: MaterialApp(debugShowCheckedModeBanner: false, theme: saloraTheme(), builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(text)), child: child!), home: home),
+          child: MaterialApp(debugShowCheckedModeBanner: false, theme: saloraTheme(), builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(text)), child: child!), home: Desk(on: desk, child: home)),
         ),
       );
 
@@ -153,6 +181,8 @@ class Screens {
         'forgot': () => const ForgotPasswordScreen(),
         'reset': () => const ResetPasswordScreen(justSent: true),
         'home': () => const HomeScreen(),
+        'dashboard': () => Dashboard(again: ValueNotifier(0), now: () => _now),
+        'critical results': () => const CriticalResultsScreen(),
         'patients': () => const PatientSearchScreen(),
         'register': () => const RegisterPatientScreen(),
         'patient': () => PatientDetailScreen(patient: patient),
@@ -189,13 +219,14 @@ class Screens {
 }
 
 /// Every screen with data in it. Tall enough that everything on it is laid out; anything too wide fails the test.
-Future<void> everyScreen(WidgetTester t, Size size, double text, Future<void> Function(String name) check) async {
+/// [desk] draws them the way the hospital's computers do: tables and two columns.
+Future<void> everyScreen(WidgetTester t, Size size, double text, Future<void> Function(String name) check, {bool desk = false}) async {
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
   final screens = (await t.runAsync(Screens.open))!;
   for (final MapEntry(key: name, value: screen) in screens.all.entries) {
-    await t.pumpWidget(screens.app(KeyedSubtree(key: UniqueKey(), child: screen()), text: text));
+    await t.pumpWidget(screens.app(KeyedSubtree(key: UniqueKey(), child: screen()), text: text, desk: desk));
     await t.pumpAndSettle();
     expect(t.takeException(), isNull, reason: '"$name" at ${size.width.toInt()} wide, text x$text');
     expect(find.textContaining('No route in test'), findsNothing, reason: '"$name" must be checked with data in it');

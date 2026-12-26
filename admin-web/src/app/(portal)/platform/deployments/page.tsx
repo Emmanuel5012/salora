@@ -1,4 +1,4 @@
-import { Badge, Card, Empty, Problem, safely } from '@/components/ui';
+import { Badge, Card, Empty, Problem, safely, Table } from '@/components/ui';
 import { call } from '@/lib/api';
 import { requireViewer } from '@/lib/auth';
 import { label, when } from '@/lib/format';
@@ -23,10 +23,8 @@ export default async function Page() {
             <dt>Hospitals / active domains</dt><dd>{d.organizations} / {d.active_domains}</dd>
           </dl>
           {d.environments.length > 0 && (
-            <table>
-              <thead><tr><th>Environment</th><th>Address</th><th>Version</th><th>Status</th></tr></thead>
-              <tbody>{d.environments.map((e) => <tr key={e.id}><td>{label(e.kind)}</td><td>{e.base_url}</td><td>{e.version ?? ''}</td><td><Badge status={e.status} /></td></tr>)}</tbody>
-            </table>
+            <Table name="Environments" heads={['Environment', 'Address', 'Version', 'Status']}>{d.environments.map((e) => <tr key={e.id}><th scope="row">{label(e.kind)}</th><td>{e.base_url}</td><td>{e.version ?? ''}</td><td><Badge status={e.status} /></td></tr>)}
+            </Table>
           )}
         </Card>
       ))}

@@ -14,6 +14,8 @@ One look for the marketplace, the administration portal and both phone apps. Agr
 | Portal components | `admin-web/src/app/globals.css`, `admin-web/src/components/` |
 | Phone app colours and theme | `frontend/packages/salora_core/lib/theme.dart` |
 | Phone app components | `frontend/packages/salora_core/lib/parts.dart` |
+| Computer layout of the staff app (tables, two columns, charts, asking before typed words are lost) | `frontend/packages/salora_core/lib/desk.dart` |
+| Staff app workspace (menu, top bar, dashboard) | `frontend/apps/staff_app/lib/features/home/` |
 
 To change a token, edit both `tokens.css` files and `theme.dart`. Two tests fail if they drift apart or if words become hard to read: `marketplace-web/src/app/tokens.test.ts` and `frontend/apps/patient_app/test/theme_test.dart`.
 
@@ -87,6 +89,8 @@ Weights: 400 for text, 600 for labels and navigation, 700 for buttons and small 
 
 On the marketplace: pages fade when the address changes, and a photo on a home page tile grows into the heading of the page it opens; sections of the home page and the first four search results settle in; menus, the filter sheet and the short message slide in and out.
 
+In the hospital workspace: the menu entry and buttons change colour, a page fades in once, the menu narrows, and a loading outline stands still. Numbers, readings, results, allergies and queues never move, count up or fade when they are refreshed. In the portal: the phone drawer, the confirmation box and the loading outline.
+
 Rules:
 
 1. Movement shows where something came from or that a press was noticed. Nothing moves only to be noticed.
@@ -105,6 +109,8 @@ Rules:
 | Computer | 1024 px (64rem) | Sidebars, filters beside results |
 | Wide | 1280 px (80rem) | The full menu in the marketplace header |
 
+The staff app shows its workspace in a browser, and in any window that has been 1024 px or wider; phones keep the phone app. Under 1240 px the workspace menu shows icons only, and the names appear when it is opened or pointed at. With large text (over 1.3 times) tables become cards and columns go under each other again.
+
 ## Components
 
 | Component | Marketplace | Portal | Phone apps |
@@ -113,13 +119,13 @@ Rules:
 | Fields | `.field`, `.check`, `.radios`, `.error` | `.field`, `.checks`, `.field-errors` | Theme for `TextFormField`, `PasswordField` |
 | Card | `.card`, `.panel` | `Card` (`.card`) | `Panel`, `RowCard` |
 | Status label | `.badge` | `Badge` | `Pill` |
-| Choice | `.chip`, `.times`, `.days` | Filter links | `Choices` |
+| Choice | `.chip`, `.times`, `.days` | `Filters` | `Choices` |
 | Message | `.notice`, `.problem`, `.success`, `.info`, `.emergency` | `.problem`, `.msg`, `.secret` | `Notice`, `ErrorBanner` |
 | Short message | `.toast` | Beside the button | `SnackBar` |
-| Loading | `.skeleton`, the bar across the top | None yet | `Placeholders` |
+| Loading | `.skeleton`, the bar across the top | `loading.tsx` (`.skeleton`) | `Placeholders`, `LoadingLines` |
 | Nothing to show | `Empty` | `Empty` | `Empty` |
-| Drawer or dialog | Native popover: menu and filters | Browser confirmation | `ask()` |
-| Table | `table.lines`, `table.hours` | `table` | Cards on a phone |
+| Drawer or dialog | Native popover: menu and filters | Native popover: menu. Native `<dialog>`: `confirm` on `ActionForm` | `ask()` |
+| Table | `table.lines`, `table.hours` | `Table`: scrolls sideways, and becomes cards when narrow | `Rows` of `RowCard`: a table on a computer, cards on a phone |
 
 Only in the marketplace:
 
@@ -138,6 +144,23 @@ Only in the marketplace:
 | Photo | `Photo` | One of the site's own pictures, by name, in the size the screen needs. Decorative: the words beside it say what it stands for. In a page heading, pass `photo` to `PageHead` |
 | Film | `Clip` | A short silent film over its still picture, with a pause button |
 | Page change | `PageMotion` | Around every page, once, in the layout |
+
+Only in the hospital workspace (staff app on a computer):
+
+| Component | Where | Use |
+|---|---|---|
+| Workspace | `Workspace` | The menu, the top bar and one page. Opening a part of the menu replaces the page, so screens do not pile up |
+| Menu places | `placesFor` in `places.dart` | The one list of what a person may open. The phone home and the computer menu are both made from it |
+| Patient finder | `PatientFinder` | In the top bar on every page. Ctrl K (Cmd K on a Mac) goes to it. Enter opens only a patient found with the words now in the box, never one from the search before |
+| Critical results | The red button in the top bar | Shown on every page while a dangerous result waits. Its number and words say what it is, not only its colour |
+| Dashboard | `Dashboard`, `DashboardModel` | Parts appear by permission, in the order of the person's work. A part that could not be loaded says so and **never shows 0** |
+| Two columns | `Sides` | The work, and beside it what helps with it. The patient's identity and allergies come first |
+| What to do next | `nextSteps` | The buttons that move the work on, in one place beside it |
+| Bars | `Bars`, `Fraction` | One colour, longest first, every value written beside its bar. Used instead of a chart that must be read off a scale |
+| Allergies | `AllergyBox` | On the patient, visit, prescription and dispensing pages. It has four states: checking, none recorded, the list in red, and could not be loaded. "Could not be loaded" is never shown as "none" |
+| Unsaved words | `KeepTyping` | Around every form. Going back or choosing in the menu asks first when something was typed |
+
+A clinical value outside its range is marked by an icon, a word ("High", "Critically low") and weight, as well as by colour. A result with no reference range is not marked: it says "No reference range". Every page with results, medicines or money names the patient (`PatientHeader`).
 
 A drop-down list in a form that can come back with mistakes needs `key={the value sent back}`, or it silently returns to its first choice.
 

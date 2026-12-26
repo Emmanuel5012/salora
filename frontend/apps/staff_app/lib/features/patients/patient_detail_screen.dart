@@ -6,11 +6,14 @@ import '../../core/theme.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
 import '../vitals/vitals_screen.dart';
+import 'allergy_box.dart';
+import '../appointments/book_appointment_screen.dart';
 import '../encounters/encounter_list_screen.dart';
 import '../lab/lab_screens.dart';
 import '../records/records_screens.dart';
 import 'patient_app_screen.dart';
 import 'patient_repository.dart';
+import 'record_blocks.dart';
 
 class PatientDetailScreen extends StatefulWidget {
   const PatientDetailScreen({super.key, required this.patient, this.repository, this.facilityId});
@@ -26,9 +29,7 @@ class PatientDetailScreen extends StatefulWidget {
 
 class _PatientDetailScreenState extends State<PatientDetailScreen> {
   PatientDetail? _detail;
-  List<Allergy>? _allergies;
   String? _error;
-  String? _allergyNote;
   bool _loading = true;
 
   @override
@@ -45,15 +46,6 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
       if (mounted) setState(() => _detail = d);
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));
-    }
-    // Allergies are clinical history: only asked for when the role may read it (the server decides, and may still refuse).
-    if (session.can('patient-history.view')) {
-      try {
-        final a = await repo.allergies(widget.patient.id);
-        if (mounted) setState(() => _allergies = a);
-      } catch (e) {
-        if (mounted) setState(() => _allergyNote = 'Allergies could not be loaded: ${friendlyError(e)}');
-      }
     }
     if (mounted) setState(() => _loading = false);
   }
@@ -72,18 +64,26 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
     final age = p.ageOn(DateTime.now());
     final facility = widget.facilityId ?? p.registeredFacilityId;
     void go(Widget screen) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+    final desk = Desk.of(context);
     final actions = [
-      if (session.can('clinical-notes.view')) (Icons.local_hospital_outlined, SaloraColors.brand, 'Visits and notes', () => go(EncounterListScreen(patient: p, facilityId: widget.facilityId))),
-      if (session.can('lab-results.view')) (Icons.science_outlined, SaloraColors.info, 'Lab results', () => go(LabRequestListScreen(patient: p))),
-      if (session.can('prescriptions.view')) (Icons.medication_outlined, SaloraColors.green, 'Prescriptions', () => go(PatientPrescriptionsScreen(patient: p))),
+      if (session.can('appointments.manage')) (Icons.event_available_outlined, SaloraColors.info, 'Book an appointment', () => go(BookAppointmentScreen(patient: p))),
+      if (!desk && session.can('clinical-notes.view')) (Icons.local_hospital_outlined, SaloraColors.brand, 'Visits and notes', () => go(EncounterListScreen(patient: p, facilityId: widget.facilityId))),
+      // On a computer the newest of these are on the page itself, with a way to all of them.
+      if (!desk && session.can('lab-results.view')) (Icons.science_outlined, SaloraColors.info, 'Lab results', () => go(LabRequestListScreen(patient: p))),
+      if (!desk && session.can('prescriptions.view')) (Icons.medication_outlined, SaloraColors.green, 'Prescriptions', () => go(PatientPrescriptionsScreen(patient: p))),
       if (session.can('patients.update')) (Icons.phonelink_outlined, SaloraColors.accent, 'Patient app', () => go(PatientAppScreen(patient: p))),
     ];
     return Scaffold(
       appBar: AppBar(title: const Text('Patient')),
       body: ScreenList(
+        wide: true,
         children: [
-          if (_loading) const Padding(padding: EdgeInsets.only(bottom: 12), child: LinearProgressIndicator()),
+          // On a computer the line has a place of its own, so nothing below it moves when the record has loaded.
+          if (desk) SizedBox(height: 12, child: _loading ? const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator()) : null),
+          if (!desk && _loading) const Padding(padding: EdgeInsets.only(bottom: 12), child: LinearProgressIndicator()),
           if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ErrorBanner(_error!)),
+          // Who it is and what they are allergic to always come first and stay where they are: beside each other on a computer, one under the other on a phone.
+          Sides(main: [
           PatientHeader(
             name: p.name,
             lines: [p.mrn.startsWith('MRN') ? p.mrn : 'MRN ${p.mrn}', [if (p.dateOfBirth.isNotEmpty) 'Born ${p.dateOfBirth}${age == null ? '' : ' ($age years)'}', if (p.sex.isNotEmpty) p.sex].join(' · ')],
@@ -92,18 +92,21 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
               if (_detail?.bloodGroup != null) Pill('Blood group ${_detail!.bloodGroup}', SaloraColors.accent, icon: Icons.bloodtype_outlined),
             ],
           ),
+          ], side: [
           // Before any button: what is given or prescribed next depends on it.
-          if (_allergies != null && _allergies!.isNotEmpty)
-            Panel(color: SaloraColors.redSoft, children: [
-              const PanelTitle('Allergies'),
-              for (final a in _allergies!) IconLine(Icons.warning_amber_rounded, '${a.allergen} (${a.severity.replaceAll('_', ' ')})', tone: SaloraColors.red),
-            ]),
-          if (_allergies != null && _allergies!.isEmpty) const Panel(children: [PanelTitle('Allergies'), Text('None recorded')]),
-          if (_allergyNote != null) Notice(_allergyNote!, icon: Icons.warning_amber_rounded, tone: SaloraColors.amber),
+          AllergyBox(p.id, repository: widget.repository),
+          ]),
+          Sides(main: desk ? recordBlocks(context, p, facilityId: widget.facilityId) : const [], side: [
+          if (desk) const SizedBox(height: 16),
           if (session.can('vitals.record') && facility != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: FilledButton.icon(icon: const Icon(Icons.monitor_heart_outlined), label: const Text('Record vital signs'), onPressed: () => go(VitalsScreen(patient: p, facilityId: facility))),
+            ),
+          if (desk && session.can('encounters.manage') && facility != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: OutlinedButton.icon(icon: const Icon(Icons.add), label: const Text('Start a visit'), onPressed: () => go(EncounterListScreen(patient: p, facilityId: widget.facilityId, startNow: true))),
             ),
           if (actions.isNotEmpty)
             Card(
@@ -121,6 +124,7 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
           // Last and quiet, so it is never pressed on the way to something else. The screen it opens asks again.
           if (session.can('clinical-notes.sign') && facility != null)
             Center(child: TextButton(style: TextButton.styleFrom(foregroundColor: SaloraColors.muted), onPressed: () => go(DeathRecordScreen(patient: p, facilityId: facility)), child: const Text('Record a death'))),
+          ]),
         ],
       ),
     );

@@ -17,13 +17,15 @@ class PersonFields extends StatelessWidget {
     return Panel(children: [
       const PanelTitle('Who they are'),
       const SizedBox(height: 8),
-      name(first, 'First name'),
-      name(middle, 'Middle name (optional)'),
-      name(last, 'Last name'),
-      TextField(
-        controller: dob,
-        keyboardType: TextInputType.datetime,
-        decoration: InputDecoration(labelText: 'Date of birth (year-month-day)', hintText: '1990-04-23', suffixIcon: IconButton(tooltip: 'Pick a date', icon: const Icon(Icons.calendar_month_outlined), onPressed: onPickDate)),
+      Pair(name(first, 'First name'), name(middle, 'Middle name (optional)'), from: 520),
+      Pair(
+        name(last, 'Last name'),
+        TextField(
+          controller: dob,
+          keyboardType: TextInputType.datetime,
+          decoration: InputDecoration(labelText: 'Date of birth (year-month-day)', hintText: '1990-04-23', suffixIcon: IconButton(tooltip: 'Pick a date', icon: const Icon(Icons.calendar_month_outlined), onPressed: onPickDate)),
+        ),
+        from: 520,
       ),
       const SizedBox(height: 14),
       const Text('Sex'),

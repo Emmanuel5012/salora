@@ -9,6 +9,10 @@ import '../patients/patient_repository.dart';
 import '../vitals/vitals_screen.dart' show stamp;
 import 'lab_repository.dart';
 
+Pill labStatusPill(String status) => Pill(labStatusText(status), switch (status) { 'completed' => SaloraColors.green, 'cancelled' => SaloraColors.red, _ => SaloraColors.amber });
+
+Pill labPriorityPill(String priority) => Pill(priorityText(priority), priority == 'stat' ? SaloraColors.red : priority == 'urgent' ? SaloraColors.amber : SaloraColors.muted, icon: priority == 'stat' ? Icons.priority_high : null);
+
 /// A patient's laboratory requests, newest first. Read-only: ordering and entering results stay in the laboratory's own tools.
 class LabRequestListScreen extends StatefulWidget {
   const LabRequestListScreen({super.key, required this.patient, this.repository});
@@ -53,22 +57,22 @@ class _LabRequestListScreenState extends State<LabRequestListScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Lab results')),
       body: ScreenList(
+        wide: true,
         onRefresh: _load,
         children: [
           PatientHeader(name: p.name, lines: [[p.mrn, if (p.dateOfBirth.isNotEmpty) 'born ${p.dateOfBirth}'].join(' · ')]),
           if (_error != null) ErrorBanner(_error!),
           if (_items == null && _error == null) const Placeholders(),
           if (_items != null && _items!.isEmpty) const Empty(icon: Icons.science_outlined, title: 'No laboratory requests for this patient.'),
+          Rows(titleHead: 'Request', stateHead: 'State', children: [
           for (final r in _items ?? const <LabRequestSummary>[])
             RowCard(
               leading: ToneIcon(r.status == 'completed' ? Icons.science_outlined : r.status == 'cancelled' ? Icons.block : Icons.hourglass_empty, r.status == 'completed' ? SaloraColors.green : r.status == 'cancelled' ? SaloraColors.muted : SaloraColors.amber),
               title: r.createdAt == null ? 'Request' : 'Requested ${stamp(r.createdAt!)}',
-              pills: [
-                Pill(labStatusText(r.status), switch (r.status) { 'completed' => SaloraColors.green, 'cancelled' => SaloraColors.red, _ => SaloraColors.amber }),
-                Pill(priorityText(r.priority), r.priority == 'stat' ? SaloraColors.red : r.priority == 'urgent' ? SaloraColors.amber : SaloraColors.muted, icon: r.priority == 'stat' ? Icons.priority_high : null),
-              ],
+              pills: [labStatusPill(r.status), labPriorityPill(r.priority)],
               onTap: r.status == 'cancelled' ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => LabReportScreen(requestId: r.id, status: r.status, repository: widget.repository))),
             ),
+          ]),
         ],
       ),
     );
@@ -127,41 +131,25 @@ class _LabReportScreenState extends State<LabReportScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Lab report')),
       body: ScreenList(
+        wide: true,
         onRefresh: _load,
         children: [
           if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ErrorBanner(_error!)),
           if (r == null && _error == null) const Placeholders(),
           if (r != null) ...[
-            r.complete ? const Notice('All results are verified.', icon: Icons.verified_outlined) : const Notice('Some results are not ready yet. Only verified results are shown; pull down to refresh.', icon: Icons.hourglass_empty, tone: SaloraColors.amber),
+            if (r.patient['name'] != null)
+              PatientHeader(name: r.patient['name']!, lines: [
+                [r.patient['mrn'], if (r.patient['date_of_birth'] != null) 'born ${r.patient['date_of_birth']}', r.patient['sex']].whereType<String>().join(' · '),
+                r.number,
+              ]),
+            r.complete ? const Notice('All results are verified.', icon: Icons.verified_outlined) : Notice('Some results are not ready yet${r.pending.isEmpty ? '' : ': ${r.pending.join(', ')}'}. Only verified results are shown.', icon: Icons.hourglass_empty, tone: SaloraColors.amber),
             if (r.tests.isEmpty) const Empty(icon: Icons.science_outlined, title: 'No verified results yet.'),
             for (final t in r.tests)
               Panel(children: [
                 PanelTitle(t.test),
-                for (final row in t.results)
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 6),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    decoration: BoxDecoration(color: row.abnormal ? SaloraColors.redSoft : SaloraColors.page, borderRadius: BorderRadius.circular(10)),
-                    child: Row(
-                      children: [
-                        if (row.abnormal) const Padding(padding: EdgeInsets.only(right: 8), child: Icon(Icons.warning_amber_rounded, size: 18, color: SaloraColors.red)),
-                        Expanded(
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(row.parameter),
-                            if ((row.reference ?? '').isNotEmpty) Text('Reference ${row.reference}', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: SaloraColors.muted)),
-                          ]),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            '${row.value}${row.unit == null || row.unit!.isEmpty ? '' : ' ${row.unit}'}${row.abnormal ? '  (${row.flag})' : ''}',
-                            textAlign: TextAlign.end,
-                            style: TextStyle(fontWeight: row.abnormal ? FontWeight.w700 : FontWeight.w600, color: row.abnormal ? SaloraColors.red : SaloraColors.ink),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                if (t.results.isNotEmpty) _Results(t.results),
+                if (t.culture != null) _Culture(t.culture!),
+                if (t.results.isEmpty && t.culture == null) const Text('This test has no values to show here. Ask the laboratory for the report.'),
                 if (t.releasedAt != null)
                   IconLine(Icons.phonelink_outlined, 'Released to the patient ${stamp(t.releasedAt!)}')
                 else if (mayRelease && t.itemId != null)
@@ -171,6 +159,101 @@ class _LabReportScreenState extends State<LabReportScreen> {
         ],
       ),
     );
+  }
+}
+
+/// The values of one test: lines with four columns on a computer, short cards on a phone. A value outside its range is marked by an icon, a word and
+/// weight as well as by colour.
+class _Results extends StatelessWidget {
+  const _Results(this.rows);
+
+  final List<LabResultRow> rows;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final style = Theme.of(context).textTheme;
+        final muted = style.bodyMedium?.copyWith(color: SaloraColors.muted);
+        final head = style.labelMedium?.copyWith(color: SaloraColors.muted, fontWeight: FontWeight.w600);
+        final table = Desk.of(context) && box.maxWidth >= 640 && !largeText(context);
+        TextStyle value(LabResultRow r) => TextStyle(fontWeight: r.abnormal ? FontWeight.w700 : FontWeight.w600, color: r.abnormal ? SaloraColors.red : SaloraColors.ink, fontFeatures: const [FontFeature.tabularFigures()]);
+        Widget mark(LabResultRow r) => Pill(r.flagText, SaloraColors.red, icon: r.critical ? Icons.priority_high : Icons.warning_amber_rounded);
+        Widget line(List<Widget> cells) => Row(children: [for (final (i, c) in cells.indexed) ...[if (i > 0) const SizedBox(width: 16), Expanded(flex: const [4, 3, 3, 3][i], child: Align(alignment: Alignment.centerLeft, child: c))]]);
+        const none = 'No reference range';
+
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (table)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(color: SaloraColors.page, borderRadius: BorderRadius.circular(8)),
+              child: line([Text('Measured', style: head), Text('Result', style: head), Text('Compared with the range', style: head), Text('Reference range', style: head)]),
+            ),
+          for (final r in rows)
+            Container(
+              margin: table ? null : const EdgeInsets.only(bottom: 6),
+              padding: EdgeInsets.symmetric(horizontal: table ? 12 : 10, vertical: table ? 10 : 8),
+              decoration: BoxDecoration(
+                color: r.abnormal ? SaloraColors.redSoft : (table ? null : SaloraColors.page),
+                borderRadius: table ? null : BorderRadius.circular(10),
+                border: table ? const Border(bottom: BorderSide(color: SaloraColors.line)) : null,
+              ),
+              child: MergeSemantics(
+                child: table
+                    ? line([
+                        Text(r.parameter, style: style.bodyLarge?.copyWith(fontSize: 15, color: SaloraColors.ink)),
+                        Text(r.withUnit, style: value(r)),
+                        r.abnormal ? mark(r) : Text(r.unchecked ? 'Not compared' : (r.flag ?? '').isEmpty ? '' : 'Within range', style: muted),
+                        Text((r.reference ?? '').isNotEmpty ? r.reference! : r.unchecked ? none : '', style: muted),
+                      ])
+                    : Row(children: [
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(r.parameter),
+                            if ((r.reference ?? '').isNotEmpty || r.unchecked) Text((r.reference ?? '').isNotEmpty ? 'Reference ${r.reference}' : none, style: style.bodySmall?.copyWith(color: SaloraColors.muted)),
+                          ]),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                            Text(r.withUnit, textAlign: TextAlign.end, style: value(r)),
+                            if (r.abnormal) Padding(padding: const EdgeInsets.only(top: 4), child: mark(r)),
+                          ]),
+                        ),
+                      ]),
+              ),
+            ),
+        ]);
+      });
+}
+
+/// What grew, and which medicines work against it. Said in words and grouped, because "S", "I" and "R" are easily misread.
+class _Culture extends StatelessWidget {
+  const _Culture(this.c);
+
+  final LabCulture c;
+
+  @override
+  Widget build(BuildContext context) {
+    final strong = Theme.of(context).textTheme.bodyLarge?.copyWith(color: SaloraColors.ink, fontWeight: FontWeight.w700);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text(switch (c.growth) { 'no_growth' => 'No growth', 'growth' => 'Growth', 'contaminated' => 'Contaminated sample', _ => c.growth }, style: strong),
+      if (c.gramStain.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text('Gram stain: ${c.gramStain}')),
+      for (final i in c.isolates)
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text([i.organism, if (i.count.isNotEmpty) i.count].join(' · '), style: strong),
+            const SizedBox(height: 4),
+            for (final (letter, word, icon, tone) in const [
+              ('S', 'Susceptible', Icons.check_circle_outline, SaloraColors.green),
+              ('I', 'Intermediate', Icons.remove_circle_outline, SaloraColors.amber),
+              ('R', 'Resistant', Icons.block, SaloraColors.red),
+            ])
+              if (i.medicines.any((m) => m.answer == letter)) IconLine(icon, '$word: ${[for (final m in i.medicines) if (m.answer == letter) m.name].join(', ')}', tone: tone),
+          ]),
+        ),
+      if (c.comment.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(c.comment)),
+      const SizedBox(height: 6),
+    ]);
   }
 }
 

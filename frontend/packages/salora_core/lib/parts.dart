@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
+import 'desk.dart';
 import 'theme.dart';
 import 'ui.dart';
+
+export 'desk.dart';
 
 /// Loads something, shows it, and lets the person pull down or press a button to try again.
 class LoadView<T> extends StatefulWidget {
@@ -297,21 +300,32 @@ class _PasswordFieldState extends State<PasswordField> {
       );
 }
 
-/// A screen's content: scrolls, can be pulled down to refresh, and stays a comfortable width on a tablet.
+/// A screen's content: scrolls, can be pulled down to refresh, and stays a comfortable width on a tablet. On a computer it lines up with the page's
+/// title on the left; [wide] lets lists and records use the room there.
 class ScreenList extends StatelessWidget {
-  const ScreenList({super.key, required this.children, this.onRefresh, this.underButton = false});
+  const ScreenList({super.key, required this.children, this.onRefresh, this.underButton = false, this.wide = false});
 
   final List<Widget> children;
   final Future<void> Function()? onRefresh;
 
   /// Leaves room at the end so a floating button never covers the last entry.
   final bool underButton;
+  final bool wide;
+
+  /// The space at the left of a page on a computer; its title starts there too.
+  static const deskEdge = 28.0;
 
   @override
   Widget build(BuildContext context) {
+    final desk = Desk.of(context);
     final list = LayoutBuilder(builder: (context, box) {
       final side = box.maxWidth > 752 ? (box.maxWidth - 720) / 2 : 16.0;
-      return ListView(physics: const AlwaysScrollableScrollPhysics(), padding: EdgeInsets.fromLTRB(side, 16, side, underButton ? 96 : 24), children: children);
+      final right = box.maxWidth - deskEdge - (wide ? 1360 : 760);
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: desk ? EdgeInsets.fromLTRB(deskEdge, 8, right < deskEdge ? deskEdge : right, 32) : EdgeInsets.fromLTRB(side, 16, side, underButton ? 96 : 24),
+        children: children,
+      );
     });
     return onRefresh == null ? list : RefreshIndicator(onRefresh: onRefresh!, child: list);
   }
@@ -322,15 +336,19 @@ bool largeText(BuildContext context) => MediaQuery.textScalerOf(context).scale(1
 
 /// Two things side by side, or one under the other when there is no room for both.
 class Pair extends StatelessWidget {
-  const Pair(this.first, this.second, {super.key});
+  const Pair(this.first, this.second, {super.key, this.gap = 12, this.from = 280});
 
   final Widget first, second;
+  final double gap;
+
+  /// The width from which they are side by side. Names and addresses need more room than numbers do.
+  final double from;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-        builder: (context, box) => largeText(context) || box.maxWidth < 280
+        builder: (context, box) => largeText(context) || box.maxWidth < from
             ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [first, second])
-            : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: first), const SizedBox(width: 12), Expanded(child: second)]),
+            : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: first), SizedBox(width: gap), Expanded(child: second)]),
       );
 }
 
@@ -352,6 +370,8 @@ class RowCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = Theme.of(context).textTheme;
+    final columns = RowTable.of(context);
+    if (columns != null) return _line(style, columns);
     final below = trailing != null && largeText(context);
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
@@ -381,6 +401,28 @@ class RowCard extends StatelessWidget {
       ),
     );
   }
+
+  /// The same entry as one line of a table (see [Rows]).
+  Widget _line(TextTheme style, RowColumns columns) => InkWell(
+        onTap: onTap,
+        focusColor: SaloraColors.brandSoft,
+        hoverColor: SaloraColors.page,
+        child: Container(
+          decoration: BoxDecoration(border: Border(left: BorderSide(color: edge ?? Colors.transparent, width: 4))),
+          padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
+          child: columns.line(
+            leading: leading == null ? null : SizedBox(height: 40, child: FittedBox(child: leading)),
+            title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: style.titleSmall?.copyWith(fontSize: 15, color: SaloraColors.ink, fontWeight: FontWeight.w700)),
+              if ((text ?? '').isNotEmpty) Text(text!, style: style.bodyMedium?.copyWith(color: SaloraColors.muted)),
+            ]),
+            state: pills.isEmpty ? null : Wrap(spacing: 6, runSpacing: 6, children: pills),
+            trailing: trailing,
+            actions: actions.isEmpty ? null : Wrap(alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 4, children: actions),
+            arrow: onTap != null,
+          ),
+        ),
+      );
 }
 
 /// Pick one of a few. The choices wrap onto the next line instead of being squeezed.

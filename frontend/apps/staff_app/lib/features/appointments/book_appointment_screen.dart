@@ -119,7 +119,9 @@ class _BookAppointmentScreenState extends State<BookAppointmentScreen> {
     final ready = _patient != null && _slotId != null && !_booking;
     return Scaffold(
       appBar: AppBar(title: const Text('Book an appointment')),
-      body: ScreenList(
+      body: KeepTyping(
+        fields: [_reason],
+        child: ScreenList(
         children: [
           const Heading('Who is coming'),
           RowCard(
@@ -155,7 +157,7 @@ class _BookAppointmentScreenState extends State<BookAppointmentScreen> {
           if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ErrorBanner(_error!)),
           FilledButton(onPressed: ready ? _book : null, child: Text(_booking ? 'Booking…' : 'Book')),
         ],
-      ),
+      )),
     );
   }
 }

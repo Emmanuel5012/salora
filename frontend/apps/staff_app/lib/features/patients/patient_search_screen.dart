@@ -87,17 +87,14 @@ class _PatientSearchScreenState extends State<PatientSearchScreen> {
   @override
   Widget build(BuildContext context) {
     final today = DateTime.now();
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.pickMode ? 'Choose a patient' : 'Patients')),
+    return WorkScreen(
+      title: widget.pickMode ? 'Choose a patient' : 'Patients',
+      icon: Icons.person_add_alt_1,
+      label: 'Register',
       // Registering is for people who may register; the server enforces it too. Not offered while choosing a patient for something else.
-      floatingActionButton: !widget.pickMode && _mayRegister(context)
-          ? FloatingActionButton.extended(
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RegisterPatientScreen(repository: widget.repository))),
-              icon: const Icon(Icons.person_add_alt_1),
-              label: const Text('Register'),
-            )
-          : null,
+      onPressed: !widget.pickMode && _mayRegister(context) ? () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RegisterPatientScreen(repository: widget.repository))) : null,
       body: ScreenList(
+        wide: true,
         underButton: true,
         children: [
           TextField(
@@ -114,6 +111,7 @@ class _PatientSearchScreenState extends State<PatientSearchScreen> {
             _searched
                 ? const Empty(icon: Icons.person_search_outlined, title: 'No matching patients.', text: 'Check the spelling, or search by MRN or phone number.')
                 : const Empty(icon: Icons.search, title: 'Type at least 2 characters to search.'),
+          Rows(titleHead: 'Patient', stateHead: _results.any((p) => p.status.isNotEmpty && p.status != 'active') ? 'State' : '', children: [
           for (final p in _results)
             RowCard(
               leading: Initials(p.name, person: true),
@@ -124,6 +122,7 @@ class _PatientSearchScreenState extends State<PatientSearchScreen> {
                   ? Navigator.of(context).pop(p)
                   : Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PatientDetailScreen(patient: p, repository: widget.repository))),
             ),
+          ]),
         ],
       ),
     );

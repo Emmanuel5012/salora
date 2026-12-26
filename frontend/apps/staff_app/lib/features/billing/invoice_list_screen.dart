@@ -89,10 +89,13 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
   @override
   Widget build(BuildContext context) {
     final mayManage = context.watch<Session>().can('billing.manage');
-    return Scaffold(
-      appBar: AppBar(title: const Text('Billing')),
-      floatingActionButton: mayManage ? FloatingActionButton.extended(onPressed: _create, icon: const Icon(Icons.add), label: const Text('New invoice')) : null,
+    return WorkScreen(
+      title: 'Billing',
+      icon: Icons.add,
+      label: 'New invoice',
+      onPressed: mayManage ? _create : null,
       body: ScreenList(
+        wide: true,
         onRefresh: _load,
         underButton: true,
         children: [
@@ -107,6 +110,7 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
           if (_error != null) ErrorBanner(_error!),
           if (_items == null && _error == null) const Placeholders(),
           if (_items != null && _items!.isEmpty) Empty(icon: Icons.receipt_long_outlined, title: _filter == 'unpaid' ? 'Nothing is waiting to be collected.' : _filter == 'draft' ? 'No drafts.' : 'No invoices yet.'),
+          Rows(titleHead: 'Patient and invoice', stateHead: 'State', trailingHead: 'Total', children: [
           for (final r in _items ?? const <InvoiceRow>[])
             RowCard(
               title: r.patientName ?? 'Patient',
@@ -118,6 +122,7 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
                 if (mounted) await _load();
               },
             ),
+          ]),
         ],
       ),
     );

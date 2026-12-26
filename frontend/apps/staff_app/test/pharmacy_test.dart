@@ -141,6 +141,14 @@ void main() {
       expect(find.textContaining('Checked and approved'), findsOneWidget);
     });
 
+    testWidgets('a recorded allergy is in view even when the server warns of nothing, with what its check cannot see', (t) async {
+      final rig = await rigFor(rx('issued', items: [rxItem('i1', 'Amoxicillin', medicationId: 'm-i1')], states: [state('i1', name: 'Amoxicillin')]), permissions: [..._perms, 'patient-history.view']);
+      rig.server.routes['GET patients/p1/medical-history'] = (r) => json({'data': {'allergies': [{'allergen': 'penicillin', 'severity': 'severe', 'status': 'active'}]}});
+      await openRx(t, rig);
+      expect(find.text('penicillin (severe)'), findsOneWidget);
+      expect(find.textContaining('does not know related medicines'), findsOneWidget);
+    });
+
     testWidgets('a free-text item must be linked to the formulary first, and the link is sent with the approval', (t) async {
       final rig = await rigFor(rx('issued', items: [rxItem('i1', 'Cough syrup')], states: [state('i1', mapped: false, remaining: null)]));
       rig.server.routes['GET medications'] = (r) => json({'data': [{'id': 'med9', 'generic_name': 'Dextromethorphan', 'brand_name': null, 'form': 'syrup', 'strength': '15 mg/5 mL', 'is_controlled': false}]});

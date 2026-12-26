@@ -72,7 +72,7 @@ class OutboxScreen extends StatelessWidget {
   Future<void> _dismiss(BuildContext context, String id) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (context) => AlertDialog(
         title: const Text('Remove from the list?'),
         content: const Text('Only do this once the reading has been entered again or you are sure it is not needed. It cannot be brought back.'),
         actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep')), FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Remove'))],

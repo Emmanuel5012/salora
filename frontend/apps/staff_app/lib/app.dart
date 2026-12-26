@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
@@ -9,6 +10,7 @@ import 'features/auth/login_screen.dart';
 import 'features/auth/mfa_screen.dart';
 import 'features/auth/organization_screen.dart';
 import 'features/home/home_screen.dart';
+import 'features/home/workspace.dart';
 import 'l10n/app_localizations.dart';
 
 class SaloraApp extends StatelessWidget {
@@ -89,18 +91,28 @@ class _LockWhenAwayState extends State<_LockWhenAway> with WidgetsBindingObserve
 }
 
 /// Shows the screen that matches where the person is in signing in.
-class AuthGate extends StatelessWidget {
+class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
+
+  @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  /// On in a browser, and once a window has been wide enough for the menu. It stays on after that, so making the window narrow does not close the open
+  /// screen. A phone never gets there.
+  bool _workspace = kIsWeb;
 
   @override
   Widget build(BuildContext context) {
     final session = context.watch<Session>();
+    _workspace = _workspace || MediaQuery.sizeOf(context).width >= Workspace.from;
     return switch (session.status) {
       SessionStatus.restoring => const Scaffold(body: Center(child: CircularProgressIndicator())),
       SessionStatus.loggedOut => const LoginScreen(),
       SessionStatus.mfaRequired => const MfaScreen(),
       SessionStatus.chooseOrganization => const OrganizationScreen(),
-      SessionStatus.ready => const HomeScreen(),
+      SessionStatus.ready => _workspace ? Workspace(key: ValueKey(session.current!.organizationId)) : const HomeScreen(),
     };
   }
 }

@@ -1,36 +1,46 @@
-import Link from 'next/link';
 import { logout, switchOrganization } from '@/app/actions';
 import { can, seesBookings, type Viewer } from '@/lib/auth';
+import { Icon, type IconName } from './icon';
+import { MenuLink, SideMenu } from './side-menu';
 
-export interface NavItem { href: string; text: string }
+export interface NavItem { href: string; text: string; icon: IconName }
 
 /** The links a person can use. Hiding is a convenience: the API refuses what they may not do. */
 export function navFor(v: Pick<Viewer, 'me' | 'membership'>): { heading: string; items: NavItem[] }[] {
   const groups: { heading: string; items: NavItem[] }[] = [];
   if (v.membership) {
     const items: NavItem[] = [];
-    if (can(v, 'integrations.view')) items.push({ href: '/hospital/connection', text: 'Platform connection' });
-    if (seesBookings(v)) items.push({ href: '/hospital/bookings', text: 'Bookings' });
-    if (can(v, 'refunds.approve')) items.push({ href: '/hospital/refunds', text: 'Booking refunds' });
-    if (can(v, 'marketplace.manage')) items.push({ href: '/hospital/online-booking', text: 'Online booking' });
-    if (can(v, 'domains.view') || can(v, 'deployment.view')) items.push({ href: '/hospital/deployment', text: 'Deployment and domains' });
+    if (can(v, 'integrations.view')) items.push({ href: '/hospital/connection', text: 'Platform connection', icon: 'link' });
+    if (seesBookings(v)) items.push({ href: '/hospital/bookings', text: 'Bookings', icon: 'calendar' });
+    if (can(v, 'refunds.approve')) items.push({ href: '/hospital/refunds', text: 'Booking refunds', icon: 'wallet' });
+    if (can(v, 'marketplace.manage')) items.push({ href: '/hospital/online-booking', text: 'Online booking', icon: 'clock' });
+    if (can(v, 'domains.view') || can(v, 'deployment.view')) items.push({ href: '/hospital/deployment', text: 'Deployment and domains', icon: 'globe' });
     if (items.length) groups.push({ heading: v.membership.organization_name ?? 'Your hospital', items });
   }
   if (v.me.is_platform_staff) {
     groups.push({
       heading: 'Platform',
       items: [
-        { href: '/platform/organizations', text: 'Organizations' },
-        { href: '/platform/connections', text: 'Connections' },
-        { href: '/platform/profiles', text: 'Provider profiles' },
-        { href: '/platform/listings', text: 'Marketplace listings' },
-        { href: '/platform/domains', text: 'Domains' },
-        { href: '/platform/deployments', text: 'Deployments' },
-        { href: '/platform/packages', text: 'Packages' },
+        { href: '/platform/organizations', text: 'Organizations', icon: 'hospital' },
+        { href: '/platform/connections', text: 'Connections', icon: 'link' },
+        { href: '/platform/profiles', text: 'Provider profiles', icon: 'profile' },
+        { href: '/platform/listings', text: 'Marketplace listings', icon: 'listing' },
+        { href: '/platform/domains', text: 'Domains', icon: 'globe' },
+        { href: '/platform/deployments', text: 'Deployments', icon: 'server' },
+        { href: '/platform/packages', text: 'Packages', icon: 'box' },
       ],
     });
   }
   return groups;
+}
+
+function Brand() {
+  return (
+    <p className="brand">
+      <span className="mark"><Icon name="plus" /></span>
+      <span>Salora <small>Administration</small></span>
+    </p>
+  );
 }
 
 export function Shell({ viewer, children }: { viewer: Viewer; children: React.ReactNode }) {
@@ -38,8 +48,16 @@ export function Shell({ viewer, children }: { viewer: Viewer; children: React.Re
   return (
     <div className="shell">
       <a className="skip" href="#content">Skip to the content</a>
-      <aside>
-        <p className="brand">Salora administration</p>
+      {/* Small screens only: the menu is behind a button there. */}
+      <header className="topbar">
+        <Brand />
+        <button className="btn quiet" type="button" popoverTarget="side-menu"><Icon name="menu" />Menu</button>
+      </header>
+      <SideMenu>
+        <div className="side-head">
+          <Brand />
+          <button className="icon-button" type="button" popoverTarget="side-menu" popoverTargetAction="hide" aria-label="Close the menu"><Icon name="close" /></button>
+        </div>
         <nav aria-label="Main">
           {groups.map((g) => (
             <div key={g.heading}>
@@ -47,7 +65,7 @@ export function Shell({ viewer, children }: { viewer: Viewer; children: React.Re
               <ul>
                 {g.items.map((i) => (
                   <li key={i.href}>
-                    <Link href={i.href}>{i.text}</Link>
+                    <MenuLink {...i} />
                   </li>
                 ))}
               </ul>
@@ -74,7 +92,7 @@ export function Shell({ viewer, children }: { viewer: Viewer; children: React.Re
             <button type="submit" className="btn quiet">Sign out</button>
           </form>
         </div>
-      </aside>
+      </SideMenu>
       <main id="content" tabIndex={-1}>{children}</main>
     </div>
   );

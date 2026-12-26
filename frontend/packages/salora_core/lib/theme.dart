@@ -79,8 +79,12 @@ ThemeData saloraTheme() {
   );
   OutlineInputBorder box(Color color, [double width = 1]) => OutlineInputBorder(borderRadius: BorderRadius.circular(SaloraRadius.field), borderSide: BorderSide(color: color, width: width));
   const line = BorderSide(color: SaloraColors.line);
+  // Whoever works with a keyboard sees a clear ring around the button they are on.
+  ButtonStyle ringed(ButtonStyle s, Color ring) => s.copyWith(side: WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.focused) ? BorderSide(color: ring, width: 2.5) : s.side?.resolve(states)));
   return ThemeData(
     useMaterial3: true,
+    focusColor: SaloraColors.brandLine,
+    hoverColor: SaloraColors.brand.withOpacity(0.06),
     visualDensity: VisualDensity.standard,
     colorScheme: scheme,
     scaffoldBackgroundColor: SaloraColors.page,
@@ -103,8 +107,10 @@ ThemeData saloraTheme() {
       labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(fontSize: 12, fontWeight: s.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500, color: s.contains(WidgetState.selected) ? SaloraColors.brandStrong : SaloraColors.muted)),
     ),
     chipTheme: const ChipThemeData(backgroundColor: Colors.white, selectedColor: SaloraColors.brandSoft, side: line, shape: StadiumBorder()),
-    filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(minimumSize: const Size(64, 48), disabledBackgroundColor: SaloraColors.off, disabledForegroundColor: SaloraColors.offText)),
-    outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(minimumSize: const Size(64, 48), backgroundColor: Colors.white, foregroundColor: SaloraColors.brandStrong, side: const BorderSide(color: SaloraColors.brandLine))),
+    filledButtonTheme: FilledButtonThemeData(style: ringed(FilledButton.styleFrom(minimumSize: const Size(64, 48), disabledBackgroundColor: SaloraColors.off, disabledForegroundColor: SaloraColors.offText), SaloraColors.ink)),
+    outlinedButtonTheme: OutlinedButtonThemeData(style: ringed(OutlinedButton.styleFrom(minimumSize: const Size(64, 48), backgroundColor: Colors.white, foregroundColor: SaloraColors.brandStrong, side: const BorderSide(color: SaloraColors.brandLine)), SaloraColors.brandPress)),
+    textButtonTheme: TextButtonThemeData(style: ringed(const ButtonStyle(), SaloraColors.brand)),
+    iconButtonTheme: IconButtonThemeData(style: ringed(const ButtonStyle(), SaloraColors.brand)),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: Colors.white,

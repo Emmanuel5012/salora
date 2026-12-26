@@ -258,6 +258,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Phones and offline work'**
   String get sectionPhones;
+
+  /// No description provided for @home.
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get home;
+
+  /// No description provided for @criticalResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Critical results'**
+  String get criticalResults;
+
+  /// No description provided for @criticalResultsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Dangerous values that need someone now'**
+  String get criticalResultsHint;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

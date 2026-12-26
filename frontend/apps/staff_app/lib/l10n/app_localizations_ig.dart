@@ -86,4 +86,13 @@ class AppLocalizationsIg extends AppLocalizations {
 
   @override
   String get sectionPhones => 'Ekwentị na ọrụ na-enweghị ịntanetị';
+
+  @override
+  String get home => 'Ibe mbụ';
+
+  @override
+  String get criticalResults => 'Nsonaazụ dị ize ndụ (critical)';
+
+  @override
+  String get criticalResultsHint => 'Nsonaazụ chọrọ mmadụ ugbu a';
 }

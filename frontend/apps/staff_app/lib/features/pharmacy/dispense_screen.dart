@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../core/api_client.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
+import '../patients/allergy_box.dart';
 import 'pharmacy_repository.dart';
 
 String _qty(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toString();
@@ -145,9 +146,12 @@ class _DispenseScreenState extends State<DispenseScreen> {
     final d = widget.detail;
     return Scaffold(
       appBar: AppBar(title: const Text('Dispense')),
-      body: ScreenList(
+      body: KeepTyping(
+        fields: [..._qty0.values, _override],
+        child: ScreenList(
         children: [
           PatientHeader(name: d.patientName ?? 'Patient', lines: [[if (d.mrn != null) d.mrn!, if (d.dateOfBirth != null) 'born ${d.dateOfBirth}'].join(' · ')]),
+          if (d.patientId != null) AllergyBox(d.patientId!, givingMedicine: true),
           if (_locations == null && _error == null) const Center(child: CircularProgressIndicator()),
           if (_locations != null && _locations!.isEmpty) const Notice.info('There is no stock location at this pharmacy for you to dispense from.'),
           if (_locations != null && _locations!.length > 1)
@@ -202,7 +206,7 @@ class _DispenseScreenState extends State<DispenseScreen> {
           if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ErrorBanner(_error!)),
           FilledButton(onPressed: _busy || _items.isEmpty ? null : _submit, child: Text(_busy ? 'Dispensing…' : 'Dispense')),
         ],
-      ),
+      )),
     );
   }
 }

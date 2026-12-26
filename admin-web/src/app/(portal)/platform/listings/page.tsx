@@ -1,6 +1,6 @@
 import { reviewListing, setSettlementAccount } from '@/app/actions';
 import { ActionForm } from '@/components/action-form';
-import { Badge, Card, Empty, Field, Problem, safely } from '@/components/ui';
+import { Badge, Card, Empty, Field, Filters, Problem, safely } from '@/components/ui';
 import { call } from '@/lib/api';
 import { requireViewer } from '@/lib/auth';
 import { label } from '@/lib/format';
@@ -19,9 +19,7 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
     <>
       <h1>Marketplace listings</h1>
       <p className="lead">Listings of hospitals that run on Salora itself. Externally hosted hospitals are under Provider profiles.</p>
-      <nav aria-label="Filter by status" className="row">
-        {STATUSES.map((s) => <a key={s} href={`/platform/listings?status=${s}`} aria-current={status === s ? 'true' : undefined}>{label(s)}</a>)}
-      </nav>
+      <Filters links={STATUSES.map((s) => ({ href: `/platform/listings?status=${s}`, text: label(s), here: status === s }))} />
       {!loaded.ok ? <Problem error={loaded.error} /> : loaded.data.length === 0 ? <Empty>No listings with status {label(status).toLowerCase()}.</Empty> : loaded.data.map((p) => (
         <Card key={p.id} title={p.display_name} actions={<Badge status={p.status} />}>
           <dl className="kv">

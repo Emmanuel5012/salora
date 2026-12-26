@@ -224,6 +224,9 @@ class LaboratoryTest extends TestCase
         $this->assertSame('A critical result is awaiting laboratory verification.', $alerts[0]['summary'], 'Clinicians do not see the unverified value.');
         $this->assertStringContainsString('critical_low', $this->as($this->sciA)->getJson('/api/v1/critical-results')->json('data.0.summary'));
         $this->assertSame($this->doctor->id, $alerts[0]['ordered_by']);
+        $this->assertSame(['id', 'mrn', 'name'], array_keys($alerts[0]['patient']), 'An alert says who it is about, and nothing more about them.');
+        $this->assertSame($alerts[0]['patient_id'], $alerts[0]['patient']['id']);
+        $this->assertSame($alerts[0]['patient'], $this->as($this->sciA)->getJson('/api/v1/lab-requests')->assertOk()->json('data.0.patient'), 'So does the laboratory work list.');
 
         $this->as($this->doctor)->postJson("/api/v1/critical-results/{$alerts[0]['id']}/acknowledge", [])->assertStatus(422);
         $this->as($this->doctor)->postJson("/api/v1/critical-results/{$alerts[0]['id']}/acknowledge", ['note' => 'Patient called back, transfusion arranged'])->assertOk();

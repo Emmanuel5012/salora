@@ -4,10 +4,11 @@ The first client of the Salora API. **Early foundation, not a finished app.** Wh
 
 - Sign in with email and password, two-step verification (TOTP or recovery code), choosing the organization when a person belongs to several.
 - A home screen that shows only the screens the person's role allows (the server still checks every request).
+- **On a computer** (a browser, or a window that has been 1024 px or wider) the app is the hospital workspace: a menu at the side, patient search in the top bar on every page (Ctrl K), notifications, critical results, and a dashboard whose parts follow the person's permissions. Lists become tables, and a patient's record is one page. Code: `lib/features/home/` and `salora_core/lib/desk.dart`. The home screen of the phone and the menu of the computer come from one list, `placesFor` in `places.dart`: add a new screen there.
 - Patient search (name, MRN or phone number) and a patient detail screen (demographics, contacts, masked identifiers, and allergies for roles that may read clinical history).
 - **Billing:** invoices "To collect", "Drafts" and "All", each naming the patient and showing what is due. People who manage billing start an invoice for a patient, add services from the price list or another charge, set a discount (a written reason of at least 10 characters), issue it (prices are then fixed) or void it (reason, not possible once payments exist). People who take payments record cash, card (POS) or bank transfer against an issued invoice: the amount starts at what is due and cannot exceed it, and a card or transfer needs its reference. Money is held and sent in whole kobo, never as fractions, and shown as naira. **A retry cannot charge twice:** every payment carries a one-time key; if the connection drops and the outcome is unknown, entering the same payment again reuses the key (the server answers "already recorded"), while a different payment gets a new key. Not built: refunds and their approval, insurance claims, online (gateway) payments, printing receipts.
 - **Pharmacy:** for people who may dispense. A queue of prescriptions "To check" and "Ready to dispense", each naming the patient. A prescription shows what is prescribed, what each item maps to in the formulary, and the warnings the system found (allergy, interaction). A pharmacist links free-text items to the formulary, then approves or rejects: an allergy or a contraindicated interaction needs the warning read and a written reason (at least 15 characters, as the server requires); a major interaction needs it read. Dispensing is from a stock location, with quantities starting at what is left and checked before sending; the server is all-or-nothing and refuses an allergy found at the bench unless a written reason is given. A **controlled medicine needs a witness**: another pharmacy staff member chosen from a list the server supplies, who types THEIR OWN password on the phone when Dispense is pressed. That password is sent once with the dispense, only on the controlled line, and is never stored or shown. Not built: over-the-counter sales, dispensing history, cancelling a prescription.
-- **Lab results (read-only):** from a patient, "Lab results" lists their laboratory requests (newest first, with stage and urgency) and opens the verified report: each test with values, units, the reference range, and anything the laboratory flagged as abnormal in bold. Only verified results are shown; a request still in progress says results are not ready. Ordering tests and entering or verifying results stay in the laboratory's own tools. Not yet checked against the real API (it needs a laboratory catalogue and a verified result to exist).
+- **Lab results (read-only):** from a patient, "Lab results" lists their laboratory requests (newest first, with stage and urgency) and opens the verified report: each test with values, units, the reference range, anything the laboratory flagged as abnormal in bold with a word for it, and what grew in a culture with the medicines that work. Only verified results are shown; a request still in progress says results are not ready. Ordering tests and entering or verifying results stay in the laboratory's own tools. Not yet checked against the real API (it needs a laboratory catalogue and a verified result to exist).
 - **Releasing a lab result:** doctors see "Release to patient" on a verified test. The patient sees it (with an optional message) in their app only after that; a corrected result has to be released again.
 - **Connecting a patient's app:** from a patient, "Patient app" (for people who may edit patients). Check the person's ID, then type the 8-character code shown on their phone. If the name or date of birth differs, the screen asks for a second look. The same screen disconnects them.
 - **Forgot password and invitations:** on the sign-in screen, "Forgot password, or have an invitation code?" asks for the email address and sends a one-time code to it (the answer is the same whether or not an account exists); the second step takes the code and a new password (12+ characters, capital and small letters, a number; checked before sending). The same second step is how an invited person chooses their first password. Setting a password signs the person out everywhere else. The email must actually be delivered by a configured mail provider (see DEPLOYMENT_GUIDE); in development the code is in the server log.
@@ -28,6 +29,14 @@ flutter pub get
 flutter run --dart-define=SALORA_API=http://10.0.2.2:8000/api/v1     # Android emulator -> API on this computer
 ```
 
+In a browser, to work on the computer layout:
+
+```
+flutter run -d chrome --web-port 5000 --dart-define=SALORA_API=http://127.0.0.1:8000/api/v1
+```
+
+The API must allow that address: `CORS_ALLOWED_ORIGINS=http://localhost:5000` in `backend/.env`.
+
 Start the API with `php artisan serve` in `backend/` (and `php artisan salora:seed-demo` for labelled demo accounts). A **release** build refuses to start unless `SALORA_API` is an `https://` address.
 
 ## Test
@@ -44,6 +53,7 @@ flutter test
 ## Security notes
 
 - The session token lives in the Android Keystore / iOS Keychain via `flutter_secure_storage`; the half-authenticated "MFA pending" token is kept in memory only.
+- **In a browser** the token is in the browser's own storage, which is weaker than a phone's keystore, and a sign-in lasts 8 hours with no automatic sign-out. Add automatic sign-out for unattended computers before a hospital uses the browser version for real work.
 - Nothing patient-related is written to local storage or logs by this version (there is no offline cache yet).
 - Showing or hiding a screen is not authorization. Never rely on it.
 

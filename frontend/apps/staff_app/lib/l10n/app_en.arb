@@ -27,5 +27,8 @@
   "queuesHint": "Who is waiting, called and in service",
   "sectionCare": "Patients and care",
   "sectionMoney": "Payments",
-  "sectionPhones": "Phones and offline work"
+  "sectionPhones": "Phones and offline work",
+  "home": "Home",
+  "criticalResults": "Critical results",
+  "criticalResultsHint": "Dangerous values that need someone now"
 }

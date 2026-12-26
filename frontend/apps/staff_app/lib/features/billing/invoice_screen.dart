@@ -99,7 +99,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   Future<void> _issue(InvoiceDetail d) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (context) => AlertDialog(
         title: const Text('Issue this invoice?'),
         content: Text('The total is ${formatNaira(d.row.totalMinor)}. Once issued the lines and prices are fixed and the patient can be asked to pay.'),
         actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Not yet')), FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Issue'))],
@@ -156,6 +156,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(d?.row.number ?? 'Invoice')),
       body: ScreenList(
+        wide: true,
         onRefresh: _load,
         children: [
           if (_notice != null) Notice(_notice!),
@@ -164,6 +165,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
           if (d != null) ...[
             PatientHeader(name: d.row.patientName ?? 'Patient', lines: [d.row.mrn ?? ''], pills: [invoicePill(d.row)]),
             if (d.row.status == 'void' && (d.voidReason ?? '').isNotEmpty) Notice('Void: ${d.voidReason}', icon: Icons.block, tone: SaloraColors.red),
+            Sides(main: [
             Panel(children: [
               const PanelTitle('Charges'),
               if (d.items.isEmpty) const Text('No charges yet.'),
@@ -192,6 +194,8 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
               if (d.insurerMinor > 0) Amount('Insurer', formatNaira(d.insurerMinor)),
               if (d.isIssued) ...[const Divider(), Amount('To pay', formatNaira(d.balanceMinor), strong: true)],
             ]),
+            ], side: [
+            ...nextSteps(context, [
             if (d.isDraft && mayManage) ...[
               Wrap(spacing: 8, runSpacing: 8, children: [
                 OutlinedButton.icon(onPressed: _busy ? null : _addService, icon: const Icon(Icons.add), label: const Text('Add a service')),
@@ -203,6 +207,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
             ],
             if (d.isIssued && mayPay && d.balanceMinor > 0) FilledButton.icon(onPressed: _busy ? null : () => _pay(d), icon: const Icon(Icons.payments_outlined), label: Text('Take payment (${formatNaira(d.balanceMinor)} due)')),
             if ((d.isDraft || d.isIssued) && mayManage) Center(child: TextButton(style: TextButton.styleFrom(foregroundColor: SaloraColors.red), onPressed: _busy ? null : _void, child: const Text('Void invoice'))),
+            ]),
             if (d.payments.isNotEmpty) ...[
               const Heading('Payments'),
               for (final p in d.payments)
@@ -212,6 +217,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
                   text: 'Receipt ${p.receipt}${p.receivedAt == null ? '' : ' · ${stamp(p.receivedAt!)}'}${(p.reference ?? '').isEmpty ? '' : ' · ${p.reference}'}',
                 ),
             ],
+            ]),
           ],
         ],
       ),

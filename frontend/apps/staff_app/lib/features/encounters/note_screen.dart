@@ -78,7 +78,7 @@ class _NoteScreenState extends State<NoteScreen> {
   Future<void> _sign() async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (context) => AlertDialog(
         title: const Text('Sign this note?'),
         content: const Text('Signing locks this version. If something needs to change afterwards, it is recorded as an amendment with a reason; the signed version is kept.'),
         actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Not yet')), FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Sign'))],
@@ -115,7 +115,7 @@ class _NoteScreenState extends State<NoteScreen> {
               child: n.signed ? Pill('Signed · version ${n.latestVersionNo}', SaloraColors.green, icon: Icons.verified_outlined) : Pill('Draft · version ${n.latestVersionNo}', SaloraColors.amber, icon: Icons.edit_note),
             ),
             const SizedBox(height: 12),
-            if (_editing) TextField(controller: _text, minLines: 6, maxLines: 20, maxLength: 50000) else Panel(children: [SelectableText(n.content, style: const TextStyle(fontSize: 16, height: 1.5))]),
+            if (_editing) KeepTyping(fields: [_text], child: TextField(controller: _text, minLines: Desk.of(context) ? 14 : 6, maxLines: 20, maxLength: 50000)) else Panel(children: [SelectableText(n.content, style: const TextStyle(fontSize: 16, height: 1.5))]),
             const SizedBox(height: 4),
             if (_editing)
               Wrap(spacing: 8, children: [

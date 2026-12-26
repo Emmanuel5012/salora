@@ -1,12 +1,12 @@
 {
-    "name": "salora_staff",
-    "short_name": "salora_staff",
+    "name": "Salora Staff",
+    "short_name": "Salora Staff",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#F7F5FE",
     "theme_color": "#2D2C72",
     "description": "Salora hospital staff app",
-    "orientation": "portrait-primary",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

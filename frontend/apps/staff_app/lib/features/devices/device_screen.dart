@@ -108,6 +108,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Phones')),
       body: ScreenList(
+        wide: true,
         onRefresh: _load,
         children: [
           Choices(
@@ -125,6 +126,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
           if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ErrorBanner(_error!)),
           if (_devices == null && _error == null) const Placeholders(),
           if (_devices != null && _devices!.isEmpty) Empty(icon: Icons.phonelink_lock_outlined, title: _status == 'requested' ? 'No phones are waiting for approval.' : 'Nothing here.'),
+          Rows(titleHead: 'Phone', children: [
           for (final d in _devices ?? const <DeviceInfo>[])
             RowCard(
               leading: ToneIcon(d.platform == 'ios' ? Icons.phone_iphone : Icons.phone_android, d.status == 'approved' ? SaloraColors.green : d.status == 'requested' ? SaloraColors.amber : SaloraColors.muted),
@@ -137,6 +139,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
                       if (d.status == 'requested') FilledButton.tonal(onPressed: _busyId == null ? () => _approve(d) : null, child: const Text('Approve')),
                     ],
             ),
+          ]),
         ],
       ),
     );

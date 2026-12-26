@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Api\V1\Concerns\ScopesToFacilities;
 use App\Http\Controllers\Controller;
 use App\Modules\Audit\Services\AuditLogger;
 use App\Modules\Clinical\Services\ClinicalAccess;
@@ -27,6 +28,8 @@ use Illuminate\Validation\Rule;
 
 class LabRequestController extends Controller
 {
+    use ScopesToFacilities;
+
     public function __construct(
         private readonly TenantContext $tenant,
         private readonly ClinicalAccess $access,
@@ -55,8 +58,9 @@ class LabRequestController extends Controller
                 ->whereIn('status', ['ordered', 'collected', 'in_progress']);
         }
         $page = $query->cursorPaginate(50);
+        $people = $this->who($page->pluck('patient_id'));
         $page->through(fn (LabRequest $r) => ['id' => $r->id, 'request_number' => $r->request_number, 'patient_id' => $r->patient_id, 'facility_id' => $r->facility_id, 'priority' => $r->priority,
-            'status' => $r->status, 'encounter_id' => $r->encounter_id, 'created_at' => $r->created_at]);
+            'status' => $r->status, 'encounter_id' => $r->encounter_id, 'created_at' => $r->created_at, 'patient' => $people[$r->patient_id] ?? null]);
 
         return response()->json($page);
     }
@@ -299,14 +303,17 @@ class LabRequestController extends Controller
 
         $isLabStaff = request()->user()->can('lab-results.enter') || request()->user()->can('lab-results.verify');
 
+        $alerts = $query->get();
+        $people = $this->who($alerts->pluck('patient_id'));
+
         // Clinicians learn that a critical result EXISTS, but not its value, until the lab has verified it.
-        return response()->json(['data' => $query->get()->map(function (CriticalResultAlert $a) use ($isLabStaff) {
+        return response()->json(['data' => $alerts->map(function (CriticalResultAlert $a) use ($isLabStaff, $people) {
             $result = LabResult::query()->find($a->result_id);
             $item = $result ? LabRequestItem::query()->find($result->request_item_id) : null;
             $visible = $isLabStaff || ($item && $item->status === 'verified' && ! LabResult::query()->where('supersedes_id', $a->result_id)->exists());
 
-            return $visible ? $a->toArray() : array_merge($a->only(['id', 'facility_id', 'patient_id', 'request_id', 'ordered_by', 'status', 'created_at']),
-                ['result_id' => null, 'summary' => 'A critical result is awaiting laboratory verification.', 'pending_verification' => true]);
+            return ($visible ? $a->toArray() : array_merge($a->only(['id', 'facility_id', 'patient_id', 'request_id', 'ordered_by', 'status', 'created_at']),
+                ['result_id' => null, 'summary' => 'A critical result is awaiting laboratory verification.', 'pending_verification' => true])) + ['patient' => $people[$a->patient_id] ?? null];
         })->values()]);
     }
 
@@ -352,6 +359,12 @@ class LabRequestController extends Controller
     }
 
     // ---------------------------------------------------------------- internals
+
+    /** An alert or a work list must say WHO it is about, like every other list. Name and number only, and only for staff who may see patients. */
+    private function who(iterable $ids): array
+    {
+        return Gate::allows('patients.view') ? $this->patientSummaries($ids) : [];
+    }
 
     private function find(string $id): LabRequest
     {

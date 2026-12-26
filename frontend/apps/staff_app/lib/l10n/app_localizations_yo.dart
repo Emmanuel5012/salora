@@ -86,4 +86,13 @@ class AppLocalizationsYo extends AppLocalizations {
 
   @override
   String get sectionPhones => 'Àwọn fóònù àti iṣẹ́ láìsí íńtánẹ́ẹ̀tì';
+
+  @override
+  String get home => 'Ojú-ìwé àkọ́kọ́';
+
+  @override
+  String get criticalResults => 'Àwọn èsì eléwu (critical)';
+
+  @override
+  String get criticalResultsHint => 'Àwọn èsì tó nílò ẹnìkan báyìí';
 }
