@@ -103,7 +103,7 @@ label.checks { flex-wrap: nowrap; gap: var(--s-2); align-items: center; min-heig
 .stack .btn { align-self: flex-start; }
 .inline-form { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: flex-end; }
 .row { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: center; }
-details summary { cursor: pointer; color: var(--brand-strong); font-weight: 600; }
+details summary { cursor: pointer; padding-block: 0.3rem; color: var(--brand-strong); font-weight: 600; }
 
 /* ------------------------------------------------------------------ shared pieces */
 

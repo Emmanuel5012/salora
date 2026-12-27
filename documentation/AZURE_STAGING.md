@@ -70,10 +70,36 @@ php artisan salora:create-platform-admin you@example.com "Your Name"
 ```
 The last command prompts for a password; do not script it. Afterwards run `chown -R www-data:www-data storage bootstrap/cache` so files created by root are still writable by the web server.
 
-## 9. Phone app
-1. GitHub repo > Settings > Secrets and variables > Actions > **Variables** > New: `SALORA_API` = `https://<your-app-name>.azurewebsites.net/api/v1`.
-2. Re-run the latest `ci` workflow (or push a commit). Job `phone-app-android-build` attaches `salora-staff.apk` and `salora-patient.apk`. For the patient app also set the variable `SALORA_SITE` to the address of the marketplace website (its privacy notice).
-3. On the phone: sign in to GitHub in the browser, open the run, download the APK under Artifacts, open it, allow installs from that source. If the phone refuses to install it over an earlier copy, uninstall that copy first (each run signs with a new test key); send any vitals saved offline before that. Debug build, for testing only; artifacts expire after 14 days.
+## 9. Phone apps
+Every push to `staging` makes two apps to install, `salora-staff.apk` and `salora-patient.apk`. They are signed with your own permanent key, so a new version installs over the old one and nothing on the phone is lost. Other runs only check that the apps build.
+
+### Once: the addresses
+GitHub repo > Settings > Secrets and variables > Actions > **Variables**:
+- `SALORA_API` = `https://<your-api-app>.azurewebsites.net/api/v1`
+- `SALORA_SITE` = `https://<your-marketplace-app>.azurewebsites.net` (the patient app shows its privacy notice; it does not start without it)
+
+### Once: the key
+In PowerShell on your own computer, signed in to GitHub (`gh auth status`). Choose a long password and keep it in your password manager.
+1. Make the key. It asks for the password twice and shows nothing while you type:
+   ```
+   keytool -genkeypair -keystore "$HOME\salora-release.jks" -storetype PKCS12 -alias salora -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Salora, C=NG"
+   ```
+2. Give the key to GitHub, which stores it encrypted:
+   ```
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\salora-release.jks")) | gh secret set SALORA_KEYSTORE_BASE64 --repo Emmanuel5012/salora
+   ```
+3. Give the password to GitHub. It asks for it:
+   ```
+   gh secret set SALORA_KEYSTORE_PASSWORD --repo Emmanuel5012/salora
+   ```
+4. **Keep a copy of `salora-release.jks` in a second safe place,** apart from the password. GitHub never shows a secret again. Without the key and its password nobody can make a version that installs over the ones on people's phones. Never put either in the project, an e-mail or a chat.
+
+### On the phone
+Sign in to GitHub in the browser, open the newest `staging` run, download the APK under Artifacts, open it, and allow installs from that source. Downloads are kept for 14 days. The version (Settings > Apps > Salora) ends with the number of the run.
+
+Copies from before the permanent key were signed with throwaway keys. Uninstall those once, and send any vitals saved offline first.
+
+The phone does not fetch new versions by itself. That needs Google Play (internal testing), which can use the same key.
 
 ## Demo organization
 In the SSH console: `php artisan salora:seed-demo --allow-production` (once; it prints one generated password, shown once). The demo is suspended automatically 72 hours later by the hourly scheduler (it runs inside the container); data is kept. A platform operator extends it from the admin portal (Organizations > Extend 72 hours), or reactivates or suspends any organization there.

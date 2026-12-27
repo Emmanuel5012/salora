@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Design overhaul, stage 5: quality check
+- **Checked:** every page of the website at 320, 375, 768 and 1440 pixels and the signed-in pages at 375 and 1280, every page of the administration portal at 375 and 1280, and the patient app as a signed release on an Android 15 emulator. The staff app's own test already opens every screen on a small phone with text at double size, on a tablet and on computers.
+- **Website, fixed:** the short description on a hospital's page sat in a stray white box; the top bar was too wide for the smallest phones and stood outside the page's column on a computer; "Doctors" had no space above it; cards had more space at the bottom than at the top; the hint in the search box was cut.
+- **A tab icon** for the website and the portal.
+- **Patient app, fixed:** on the home page, what scrolls under the phone's clock and battery is covered, so they stay readable.
+- **Portal, fixed:** "DNS instructions" is large enough to press.
+- **New tests:** every screen of the patient app, with long names and full data, on a small phone with text at double size, on ordinary phones and on a tablet; and that its buttons are big enough and named and its words readable.
+- **Not checked:** a real phone, a screen reader used by a person, and an iPhone.
+
+### Phone apps that install over the old version
+- **A permanent signing key:** the apps made for staging are signed with the owner's key, so a new version installs over the one on the phone. Before, every download had a throwaway key and the old copy had to be removed first. The key is made by the owner and kept as a GitHub secret; the steps are in AZURE_STAGING.md.
+- **Release builds:** the downloads are smaller and faster than the test builds were, and other programs cannot look into them. The released staff app also blocks screenshots, because patient data is on its screen.
+- **A version number that goes up** with every build, shown in the phone's settings.
+- **Checked before it is offered:** an app that is not signed with the owner's key, is a test build or has the wrong number cannot be downloaded.
+
 ### The patient app, designed again
 - **Home page:** the app opens with the person's next visit (when and where, not what for), a search box, the way to their prescriptions, bills and results, four kinds of care with the website's pictures, places the Salora team has verified, and how booking works. It no longer opens on a form. Nothing on it needs an account.
 - **Search** has a screen of its own. It suggests places, specialties, doctors, tests, medicines and towns while the person types (the same suggestions as the website). State and filters are one press away, and the results start near the top.

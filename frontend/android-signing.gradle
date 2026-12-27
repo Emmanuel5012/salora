@@ -1,0 +1,26 @@
+// Both apps' release builds are signed with the owner's own key, so a new version installs over the one on the phone.
+// The key and its password are never in the project: GitHub hands them over as secrets (documentation/AZURE_STAGING.md, "Phone apps").
+// Without them a release build has the throwaway debug key, which is enough for `flutter run --release` and is never offered for download.
+def keystore = System.getenv("SALORA_KEYSTORE")
+
+if (keystore) {
+    def password = System.getenv("SALORA_KEYSTORE_PASSWORD")
+    if (!file(keystore).exists() || !password) {
+        throw new GradleException("SALORA_KEYSTORE is set, but the file or SALORA_KEYSTORE_PASSWORD is missing.")
+    }
+    android {
+        signingConfigs {
+            salora {
+                storeFile = file(keystore)
+                storePassword = password
+                keyAlias = System.getenv("SALORA_KEY_ALIAS") ?: "salora"
+                keyPassword = password
+            }
+        }
+        buildTypes {
+            release {
+                signingConfig = signingConfigs.salora
+            }
+        }
+    }
+}

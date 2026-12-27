@@ -88,7 +88,7 @@ export function SearchBox({ states, q = '', state = '', kind = '', plain = false
           name="q"
           maxLength={80}
           autoComplete="off"
-          placeholder="Hospital, doctor, medicine, test or area"
+          placeholder="Hospital, doctor, medicine or test"
           value={text}
           onChange={(e) => {
             setText(e.target.value);
