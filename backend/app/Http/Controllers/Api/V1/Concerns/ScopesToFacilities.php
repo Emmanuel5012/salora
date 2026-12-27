@@ -27,11 +27,29 @@ trait ScopesToFacilities
         return Gate::allows('encounters.manage');
     }
 
-    /** @return array<string, array{id:string, mrn:?string, name:string}> */
+    /** Who a list or an alert is about, and nothing more about them. @return array<string, array{id:string, mrn:?string, name:string}> */
     protected function patientSummaries(iterable $ids): array
     {
         $ids = collect($ids)->filter()->unique()->values()->all();
 
         return $ids === [] ? [] : Patient::query()->whereIn('id', $ids)->get()->mapWithKeys(fn ($p) => [$p->id => ['id' => $p->id, 'mrn' => $p->mrn, 'name' => $p->fullName()]])->all();
+    }
+
+    /**
+     * For the people who treat somebody in a bed: date of birth and sex as well, because a name alone is not enough to be sure who a medicine is for.
+     *
+     * @return array<string, array{id:string, mrn:?string, name:string, date_of_birth:?string, sex:?string}>
+     */
+    protected function patientsInBed(iterable $ids): array
+    {
+        $ids = collect($ids)->filter()->unique()->values()->all();
+
+        return $ids === [] ? [] : Patient::query()->whereIn('id', $ids)->get()->mapWithKeys(fn ($p) => [$p->id => ['id' => $p->id, 'mrn' => $p->mrn, 'name' => $p->fullName(), 'date_of_birth' => $p->date_of_birth?->toDateString(), 'sex' => $p->sex]])->all();
+    }
+
+    /** @return \Illuminate\Support\Collection<int, string> the names of staff, by user id */
+    protected function staffNames(iterable $ids): \Illuminate\Support\Collection
+    {
+        return \App\Models\User::query()->whereIn('id', collect($ids)->filter()->unique()->values())->pluck('name', 'id');
     }
 }

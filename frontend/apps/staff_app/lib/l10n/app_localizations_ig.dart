@@ -106,5 +106,5 @@ class AppLocalizationsIg extends AppLocalizations {
   String get wards => 'Ụlọ ndị ọrịa (wards)';
 
   @override
-  String get wardsHint => 'Akwa, nnabata na ọpụpụ';
+  String get wardsHint => 'Akwa, ọgwụ, nleta na inyefe ọrụ';
 }

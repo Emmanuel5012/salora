@@ -38,6 +38,7 @@ use App\Http\Controllers\Api\V1\DeathAftercareController;
 use App\Http\Controllers\Api\V1\DeathController;
 use App\Http\Controllers\Api\V1\DiagnosisController;
 use App\Http\Controllers\Api\V1\EncounterController;
+use App\Http\Controllers\Api\V1\MedicineChartController;
 use App\Http\Controllers\Api\V1\NursingController;
 use App\Http\Controllers\Api\V1\PrescriptionController;
 use App\Http\Controllers\Api\V1\ReferralController;
@@ -605,11 +606,15 @@ Route::prefix('v1')->group(function () {
 
                     Route::post('wards/{id}/rounds', [WardRoundController::class, 'start']);
                     Route::get('wards/{id}/rounds', [WardRoundController::class, 'index']);
+                    Route::get('admissions/{id}/round-entries', [WardRoundController::class, 'forStay']);
                     Route::get('ward-rounds/{id}', [WardRoundController::class, 'show']);
                     Route::post('ward-rounds/{id}/entries', [WardRoundController::class, 'addEntry']);
                     Route::post('ward-rounds/{id}/end', [WardRoundController::class, 'end']);
 
                     Route::middleware('module:nursing')->group(function () {
+                        Route::get('wards/{id}/medicines', [MedicineChartController::class, 'ward']);
+                        Route::get('admissions/{id}/medicines', [MedicineChartController::class, 'stay']);
+                        Route::get('medication-administrations/witnesses', [MedicineChartController::class, 'witnesses']);
                         Route::get('wards/{id}/handover-draft', [WardHandoverController::class, 'draft']);
                         Route::get('wards/{id}/handovers', [WardHandoverController::class, 'index']);
                         Route::post('wards/{id}/handovers', [WardHandoverController::class, 'store']);

@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
-use App\Modules\Clinical\Exceptions\ClinicalException;
 use App\Modules\Clinical\Models\CarePlan;
 use App\Modules\Clinical\Models\CarePlanTask;
 use App\Modules\Clinical\Models\Encounter;
@@ -12,11 +11,10 @@ use App\Modules\Clinical\Models\NursingHandover;
 use App\Modules\Clinical\Models\Prescription;
 use App\Modules\Clinical\Models\PrescriptionItem;
 use App\Modules\Clinical\Services\ClinicalAccess;
+use App\Modules\Clinical\Services\MedicineRecord;
 use App\Modules\Identity\Models\OrganizationMembership;
 use App\Modules\Patients\Models\Patient;
 use App\Modules\Patients\Services\PatientAccess;
-use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Support\Facades\DB;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,7 +23,7 @@ use Illuminate\Validation\Rule;
 
 class NursingController extends Controller
 {
-    public function __construct(private readonly TenantContext $tenant, private readonly ClinicalAccess $access, private readonly PatientAccess $patientAccess) {}
+    public function __construct(private readonly TenantContext $tenant, private readonly ClinicalAccess $access, private readonly PatientAccess $patientAccess, private readonly MedicineRecord $medicines) {}
 
     // ---------------------------------------------------------------- care plans and tasks
 
@@ -104,11 +102,9 @@ class NursingController extends Controller
         $item = PrescriptionItem::query()->findOrFail($itemId);
         $prescription = Prescription::query()->findOrFail($item->prescription_id);
         $this->access->encounter($request->user(), $prescription->encounter_id, 'nursing.manage', true);
-        if (in_array($prescription->status, ['cancelled', 'rejected'], true)) {
-            throw new ClinicalException('prescription_not_active', "A {$prescription->status} prescription cannot be administered.", 409);
-        }
+        $data = $request->validate($this->entryRules() + ['entries_seen' => ['nullable', 'integer', 'min:0']]);
 
-        return response()->json(['data' => $this->recordAdministration($request, $item, $prescription, null)], 201);
+        return response()->json(['data' => $this->medicines->record($item, $data, $request->user(), $data['entries_seen'] ?? null)], 201);
     }
 
     /** A wrong entry is corrected by a NEW entry that replaces it; the original stays on record. */
@@ -118,23 +114,9 @@ class NursingController extends Controller
         $item = PrescriptionItem::query()->findOrFail($original->prescription_item_id);
         $prescription = Prescription::query()->findOrFail($item->prescription_id);
         $this->access->encounter($request->user(), $prescription->encounter_id, 'nursing.manage', true);
-        $request->validate(['reason' => ['required', 'string', 'min:5', 'max:500']]);   // every correction is justified
+        $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:500']] + $this->entryRules());   // every correction is justified
 
-        try {
-            $entry = DB::transaction(function () use ($request, $item, $prescription, $original) {
-                // Serialise concurrent corrections of the same entry; a unique index on corrects_id is the backstop.
-                MedicationAdministration::query()->whereKey($original->id)->lockForUpdate()->first();
-                if (MedicationAdministration::query()->where('corrects_id', $original->id)->exists()) {
-                    throw new ClinicalException('already_corrected', 'This entry has already been corrected.', 409);
-                }
-
-                return $this->recordAdministration($request, $item, $prescription, $original->id);
-            });
-        } catch (UniqueConstraintViolationException) {
-            throw new ClinicalException('already_corrected', 'This entry has already been corrected.', 409);
-        }
-
-        return response()->json(['data' => $entry], 201);
+        return response()->json(['data' => $this->medicines->correct($original, $data, $request->user())], 201);
     }
 
     public function mar(Request $request, string $patientId): JsonResponse
@@ -153,31 +135,18 @@ class NursingController extends Controller
 
     // ---------------------------------------------------------------- internals
 
-    private function recordAdministration(Request $request, PrescriptionItem $item, Prescription $prescription, ?string $corrects): MedicationAdministration
+    /** @return array<string, mixed> */
+    private function entryRules(): array
     {
-        $data = $request->validate([
+        return [
             'status' => ['required', Rule::in(['given', 'held', 'refused', 'missed'])],
             'dose_given' => ['required_if:status,given', 'nullable', 'string', 'max:100'],
             'administered_at' => ['nullable', 'date', 'before_or_equal:+5 minutes'],
             'reason' => ['required_unless:status,given', 'nullable', 'string', 'max:500'],
+            // A witness is somebody else who is there: they confirm with their own password, which is checked and not kept.
             'witness_membership_id' => ['nullable', Rule::exists('organization_memberships', 'id')->where('organization_id', $this->tenant->id())],
-        ]);
-        $witness = null;
-        if (isset($data['witness_membership_id'])) {
-            $membership = OrganizationMembership::query()->with('user')->find($data['witness_membership_id']);
-            $encounterFacility = Encounter::query()->findOrFail($prescription->encounter_id)->facility_id;
-            // The witness must be an active clinician at this facility, and a different person.
-            $this->access->assertMembershipAtFacility($membership->id, $encounterFacility);
-            abort_unless($membership->user->can('nursing.manage'), 422, 'The witness must be a nursing or clinical staff member.');
-            $witness = $membership->user_id;
-        }
-        abort_if($witness === $request->user()->id, 422, 'The witness must be a different person.');
-
-        return MedicationAdministration::query()->create([
-            'prescription_item_id' => $item->id, 'patient_id' => $prescription->patient_id, 'status' => $data['status'],
-            'dose_given' => $data['dose_given'] ?? null, 'administered_at' => $data['administered_at'] ?? now(),
-            'administered_by' => $request->user()->id, 'witnessed_by' => $witness, 'reason' => $data['reason'] ?? null, 'corrects_id' => $corrects,
-        ]);
+            'witness_password' => ['required_with:witness_membership_id', 'nullable', 'string', 'max:255'],
+        ];
     }
 
     private function writablePlan(Request $request, string $planId): CarePlan

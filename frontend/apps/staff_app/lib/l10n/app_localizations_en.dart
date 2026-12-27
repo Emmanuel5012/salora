@@ -106,5 +106,5 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wards => 'Wards';
 
   @override
-  String get wardsHint => 'Beds, admissions and discharges';
+  String get wardsHint => 'Beds, medicines, rounds and handovers';
 }

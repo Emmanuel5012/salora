@@ -5,6 +5,7 @@ namespace App\Modules\Platform\Demo;
 use App\Models\User;
 use App\Modules\Audit\Services\AuditLogger;
 use App\Modules\Clinical\Models\Encounter;
+use App\Modules\Clinical\Models\MedicationAdministration;
 use App\Modules\Facilities\Models\Facility;
 use App\Modules\Finance\Models\BillableService;
 use App\Modules\Finance\Models\Invoice;
@@ -26,6 +27,7 @@ use App\Modules\Marketplace\Services\MedicineAvailabilityService;
 use App\Modules\Operations\Models\Admission;
 use App\Modules\Operations\Models\Bed;
 use App\Modules\Operations\Models\Ward;
+use App\Modules\Operations\Models\WardHandover;
 use App\Modules\PatientPortal\Models\PatientAccount;
 use App\Modules\PatientPortal\Models\PatientAccountLink;
 use App\Modules\PatientPortal\Services\PatientLinkService;
@@ -62,6 +64,9 @@ class DemoHospital
 {
     public const ROLES = ['Organization Owner', 'Hospital Administrator', 'Doctor', 'Nurse', 'Pharmacist', 'Cashier', 'Accountant', 'Human Resources Officer', 'Receptionist', 'Laboratory Scientist'];
 
+    /** A second person in a role, so that one can take over a shift from the other or watch a controlled medicine being given: name => role. */
+    public const SECOND = ['Night Nurse' => 'Nurse'];
+
     public const PATIENT_EMAIL = 'demo.patient@salora-demo.example.test';
 
     private const NAME = 'DEMO Salora Teaching Hospital';
@@ -69,7 +74,7 @@ class DemoHospital
     private const WEBSITE = 'appointments.demo-hospital.example.com';       // example.com is reserved for examples: nobody can own it
 
     /** What the person who pressed the button is told was added. */
-    private const COUNTED = ['patients' => Patient::class, 'visits' => Encounter::class, 'laboratory requests' => LabRequest::class, 'hospital stays' => Admission::class, 'appointments' => Appointment::class, 'bills' => Invoice::class];
+    private const COUNTED = ['patients' => Patient::class, 'visits' => Encounter::class, 'laboratory requests' => LabRequest::class, 'hospital stays' => Admission::class, 'medicine records' => MedicationAdministration::class, 'handovers' => WardHandover::class, 'appointments' => Appointment::class, 'bills' => Invoice::class];
 
     /** @var array<int, array{part: string, reason: string}> */
     private array $problems = [];
@@ -153,7 +158,7 @@ class DemoHospital
         }
 
         return ['organization' => $organization, 'created' => $created, 'added' => $added, 'not_loaded' => $this->problems, 'password' => $password,
-            'accounts' => [...array_map(fn (string $r) => ['role' => $r, 'email' => self::email($r)], self::ROLES), ['role' => 'Patient (website and patient app)', 'email' => self::PATIENT_EMAIL]]];
+            'accounts' => [...array_map(fn (string $r) => ['role' => $r, 'email' => self::email($r)], [...self::ROLES, ...array_keys(self::SECOND)]), ['role' => 'Patient (website and patient app)', 'email' => self::PATIENT_EMAIL]]];
     }
 
     /** @return array<int, int> in the order of COUNTED */
@@ -184,7 +189,7 @@ class DemoHospital
     private function accounts(string $hash, bool $newPassword): array
     {
         $staff = [];
-        foreach (self::ROLES as $role) {
+        foreach ([...self::ROLES, ...array_keys(self::SECOND)] as $role) {
             $staff[$role] = $user = User::query()->withTrashed()->firstOrCreate(['email' => self::email($role)], ['name' => "Demo {$role}", 'password' => $hash]);
             if ($user->trashed()) {
                 $user->restore();
@@ -205,6 +210,9 @@ class DemoHospital
         $facility = Facility::query()->firstOrCreate(['code' => 'DEMO1'], ['name' => 'DEMO Main Hospital']);
         foreach (array_slice(self::ROLES, 1) as $role) {
             $this->employ($organization, $facility, $staff[$role], $role);
+        }
+        foreach (self::SECOND as $who => $role) {
+            $this->employ($organization, $facility, $staff[$who], $role);
         }
         $doctor = OrganizationMembership::query()->where('user_id', $staff['Doctor']->id)->value('id');
 
@@ -244,7 +252,7 @@ class DemoHospital
         }
     }
 
-    /** A dispensary with three labelled medicines and stock, one of them controlled, so dispensing (and its witness rule) can be tried. Topped up when nearly used up. */
+    /** A dispensary with labelled medicines and stock, one of them controlled, so dispensing (and its witness rule) can be tried. Topped up when nearly used up. */
     private function pharmacy(Facility $facility, User $owner): void
     {
         $stock = app(InventoryService::class);
@@ -253,6 +261,9 @@ class DemoHospital
             ['DEMO-PARA500', 'DEMO Paracetamol', 'tablet', '500 mg', false, 20000, 500],
             ['DEMO-AMOX500', 'DEMO Amoxicillin', 'capsule', '500 mg', false, 60000, 200],
             ['DEMO-MORPH10', 'DEMO Morphine', 'injection', '10 mg/mL', true, 250000, 50],
+            ['DEMO-INSUL100', 'DEMO Insulin', 'injection', '100 units/mL', false, 450000, 40],          // these three are for the wards
+            ['DEMO-ARTES60', 'DEMO Artesunate', 'injection', '60 mg', false, 300000, 60],
+            ['DEMO-SALBU100', 'DEMO Salbutamol', 'inhaler', '100 mcg', false, 350000, 30],
         ] as [$code, $name, $form, $strength, $controlled, $price, $qty]) {
             $item = InventoryItem::query()->firstOrCreate(['code' => $code], ['name' => trim($name.' '.$strength), 'type' => 'medication', 'unit' => $form, 'reorder_level' => 10, 'track_expiry' => true]);
             $medication = Medication::query()->firstOrCreate(['code' => $code], ['generic_name' => $name, 'form' => $form, 'strength' => $strength, 'is_controlled' => $controlled, 'requires_prescription' => true, 'sale_price_minor' => $price, 'inventory_item_id' => $item->id]);
@@ -293,7 +304,7 @@ class DemoHospital
                 ServiceListing::query()->create(['profile_id' => $main->id, 'name' => $name, 'category' => $category, 'description' => $description, 'price_from_minor' => $price, 'prep_instructions' => $prep, 'turnaround_hours' => $hours, 'is_active' => true]);
             }
             MarketplaceProvider::query()->create(['profile_id' => $main->id, 'full_name' => 'Demo Doctor (invented)', 'title' => 'Dr', 'specialty' => 'General medicine', 'bio' => 'An invented doctor used to show how a profile looks.', 'languages' => ['English', 'Yoruba'], 'years_experience' => 12, 'licence_body' => 'MDCN', 'consent_recorded' => true, 'is_active' => true]);
-            foreach (Medication::query()->where('is_controlled', false)->get() as $m) {
+            foreach (Medication::query()->whereIn('code', ['DEMO-PARA500', 'DEMO-AMOX500'])->get() as $m) {
                 MarketplaceMedicine::query()->create(['profile_id' => $main->id, 'medication_id' => $m->id, 'public_name' => trim($m->generic_name.' '.$m->strength), 'requires_prescription' => true]);
             }
             $market->submit($main->id);

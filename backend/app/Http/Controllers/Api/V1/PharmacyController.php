@@ -58,11 +58,7 @@ class PharmacyController extends Controller
         $location = StockLocation::query()->where('is_active', true)->findOrFail($data['location_id']);
         abort_unless($this->tenant->membership()->canAccessFacility($location->facility_id), 404);
 
-        $people = \App\Modules\Identity\Models\OrganizationMembership::query()->with('user')->where('status', 'active')->where('user_id', '<>', $request->user()->id)->get()
-            ->filter(fn ($m) => $m->user && $m->user->status === 'active' && $m->canAccessFacility($location->facility_id) && $m->user->can('pharmacy.manage'))
-            ->map(fn ($m) => ['membership_id' => $m->id, 'name' => $m->user->name])->sortBy('name')->values();
-
-        return response()->json(['data' => $people]);
+        return response()->json(['data' => app(\App\Modules\Identity\Services\WitnessConfirmation::class)->candidates($location->facility_id, 'pharmacy.manage', $request->user())]);
     }
 
     public function show(Request $request, string $id): JsonResponse

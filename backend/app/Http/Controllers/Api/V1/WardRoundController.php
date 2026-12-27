@@ -6,14 +6,16 @@ use App\Http\Controllers\Api\V1\Concerns\ScopesToFacilities;
 use App\Http\Controllers\Controller;
 use App\Modules\Audit\Services\AuditLogger;
 use App\Modules\Operations\Models\Admission;
+use App\Modules\Operations\Models\Bed;
 use App\Modules\Operations\Models\Ward;
 use App\Modules\Operations\Models\WardRound;
 use App\Modules\Operations\Models\WardRoundEntry;
+use App\Modules\Operations\Services\WardCareService;
 use App\Support\Tenancy\TenantContext;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -25,21 +27,13 @@ class WardRoundController extends Controller
 {
     use ScopesToFacilities;
 
-    public function __construct(private readonly TenantContext $tenant, private readonly AuditLogger $audit) {}
+    public function __construct(private readonly TenantContext $tenant, private readonly AuditLogger $audit, private readonly WardCareService $care) {}
 
     public function start(Request $request, string $wardId): JsonResponse
     {
         Gate::authorize('encounters.manage');
-        $ward = $this->ward($wardId);
-        abort_unless($ward->is_active, 422, 'This ward is closed.');
-        try {
-            $round = WardRound::query()->create(['facility_id' => $ward->facility_id, 'ward_id' => $ward->id, 'started_by' => $request->user()->id, 'started_at' => now(), 'open_key' => $ward->id]);
-        } catch (UniqueConstraintViolationException) {
-            return response()->json(['error' => ['code' => 'round_open', 'message' => 'A round is already open on this ward. Finish it first.']], 409);
-        }
-        $this->audit->record('ward_round.started', ['entity_type' => 'ward_round', 'entity_id' => $round->id, 'facility_id' => $ward->facility_id]);
 
-        return response()->json(['data' => $this->present($round, $this->onWard($ward))], 201);
+        return response()->json(['data' => $this->present($this->care->startRound($this->ward($wardId), $request->user()))], 201);
     }
 
     public function index(string $wardId): JsonResponse
@@ -47,37 +41,40 @@ class WardRoundController extends Controller
         Gate::authorize('encounters.manage');
         $ward = $this->ward($wardId);
 
-        return response()->json(['data' => WardRound::query()->where('ward_id', $ward->id)->orderByDesc('started_at')->limit(30)->get()->map(fn ($r) => $this->summary($r))]);
+        $rounds = WardRound::query()->where('ward_id', $ward->id)->orderByDesc('started_at')->limit(30)->get();
+        $names = $this->staffNames($rounds->flatMap(fn ($r) => [$r->started_by, $r->ended_by]));
+        $seen = WardRoundEntry::query()->whereIn('round_id', $rounds->whereNull('ended_at')->pluck('id'))->count();
+
+        return response()->json(['data' => $rounds->map(fn ($r) => array_merge($this->summary($r, $names), $r->ended_at ? [] : ['patients_on_ward' => $this->care->onWard($ward->id)->count(), 'patients_seen' => $seen]))]);
     }
 
     public function show(string $id): JsonResponse
     {
         Gate::authorize('encounters.manage');
         $round = $this->round($id);
-        $ward = Ward::query()->findOrFail($round->ward_id);
         $this->audit->record('ward_round.viewed', ['entity_type' => 'ward_round', 'entity_id' => $round->id, 'facility_id' => $round->facility_id]);
 
-        return response()->json(['data' => $this->present($round, $this->onWard($ward))]);
+        return response()->json(['data' => $this->present($round)]);
     }
 
     public function addEntry(Request $request, string $id): JsonResponse
     {
         Gate::authorize('encounters.manage');
         $round = $this->round($id);
-        abort_if($round->ended_at !== null, 409, 'This round has ended.');
         $data = $request->validate(['admission_id' => ['required', 'string', 'size:26'], 'note' => ['required', 'string', 'min:3', 'max:4000'], 'plan' => ['nullable', 'string', 'max:4000'], 'needs_review' => ['sometimes', 'boolean']]);
-        $admission = Admission::query()->where('ward_id', $round->ward_id)->where('status', 'admitted')->find($data['admission_id']);
-        if (! $admission) {
-            return response()->json(['error' => ['code' => 'not_on_ward', 'message' => 'That patient is not currently admitted on this ward.']], 409);
-        }
-        try {
-            $entry = WardRoundEntry::query()->create(['round_id' => $round->id, 'admission_id' => $admission->id, 'patient_id' => $admission->patient_id, 'seen_by' => $request->user()->id,
-                'seen_at' => now(), 'note' => trim($data['note']), 'plan' => $data['plan'] ?? null, 'needs_review' => (bool) ($data['needs_review'] ?? false)]);
-        } catch (UniqueConstraintViolationException) {
-            return response()->json(['error' => ['code' => 'already_seen', 'message' => 'This patient already has an entry in this round.']], 409);
-        }
 
-        return response()->json(['data' => $this->entry($entry)], 201);
+        return response()->json(['data' => $this->entries(collect([$this->care->seeOnRound($round, $data, $request->user())]))[0]], 201);
+    }
+
+    /** What was found and planned on the rounds of one stay, newest first. */
+    public function forStay(string $id): JsonResponse
+    {
+        Gate::authorize('encounters.manage');
+        $stay = Admission::query()->findOrFail($id);
+        $this->facilityOr404($stay->facility_id);
+        $this->audit->record('ward_round.stay_viewed', ['entity_type' => 'admission', 'entity_id' => $stay->id, 'facility_id' => $stay->facility_id]);
+
+        return response()->json(['data' => $this->entries(WardRoundEntry::query()->where('admission_id', $stay->id)->orderByDesc('seen_at')->orderByDesc('id')->limit(60)->get())]);
     }
 
     /** Close the round. The reply says who on the ward was not seen. */
@@ -85,18 +82,8 @@ class WardRoundController extends Controller
     {
         Gate::authorize('encounters.manage');
         $data = $request->validate(['summary' => ['nullable', 'string', 'max:4000']]);
-        $round = DB::transaction(function () use ($id, $data, $request) {
-            $round = WardRound::query()->whereKey($this->round($id)->id)->lockForUpdate()->firstOrFail();
-            abort_if($round->ended_at !== null, 409, 'This round has already ended.');
-            $ward = Ward::query()->findOrFail($round->ward_id);
-            $round->forceFill(['ended_at' => now(), 'ended_by' => $request->user()->id, 'summary' => $data['summary'] ?? null, 'open_key' => null,
-                'patients_on_ward' => $this->onWard($ward)->count(), 'patients_seen' => WardRoundEntry::query()->where('round_id', $round->id)->count()])->save();
 
-            return $round;
-        });
-        $this->audit->record('ward_round.ended', ['entity_type' => 'ward_round', 'entity_id' => $round->id, 'facility_id' => $round->facility_id, 'changes' => ['seen' => $round->patients_seen, 'on_ward' => $round->patients_on_ward]]);
-
-        return response()->json(['data' => $this->present($round, $this->onWard(Ward::query()->findOrFail($round->ward_id)), reportNotSeen: true)]);
+        return response()->json(['data' => $this->present($this->care->endRound($this->round($id), $data['summary'] ?? null, $request->user()), reportNotSeen: true)]);
     }
 
     private function ward(string $id): Ward
@@ -115,34 +102,52 @@ class WardRoundController extends Controller
         return $round;
     }
 
-    private function onWard(Ward $ward)
+    private function summary(WardRound $r, Collection $names): array
     {
-        return Admission::query()->where('ward_id', $ward->id)->where('status', 'admitted')->get();
-    }
-
-    private function summary(WardRound $r): array
-    {
-        return ['id' => $r->id, 'ward_id' => $r->ward_id, 'started_by' => $r->started_by, 'started_at' => $r->started_at, 'ended_by' => $r->ended_by, 'ended_at' => $r->ended_at,
+        return ['id' => $r->id, 'ward_id' => $r->ward_id, 'started_by_name' => $names[$r->started_by] ?? null, 'ended_by_name' => $names[$r->ended_by] ?? null, 'started_by' => $r->started_by, 'started_at' => $r->started_at, 'ended_by' => $r->ended_by, 'ended_at' => $r->ended_at,
             'status' => $r->ended_at ? 'ended' : 'open', 'patients_on_ward' => $r->patients_on_ward, 'patients_seen' => $r->patients_seen];
     }
 
-    private function entry(WardRoundEntry $e): array
+    /**
+     * What was found, with names: whose bed it was, who saw them, and what was planned.
+     *
+     * @param  Collection<int, WardRoundEntry>  $entries
+     */
+    private function entries(Collection $entries): Collection
     {
         $clinical = $this->canReadClinical();
+        $people = $this->patientsInBed($entries->pluck('patient_id'));
+        $names = $this->staffNames($entries->pluck('seen_by'));
+        $beds = $this->beds(Admission::query()->whereIn('id', $entries->pluck('admission_id'))->get());
 
-        return ['id' => $e->id, 'admission_id' => $e->admission_id, 'patient_id' => $e->patient_id, 'seen_by' => $e->seen_by, 'seen_at' => $e->seen_at,
-            'note' => $clinical ? $e->note : null, 'plan' => $clinical ? $e->plan : null, 'needs_review' => $e->needs_review];
+        return $entries->toBase()->map(fn ($e) => ['id' => $e->id, 'admission_id' => $e->admission_id, 'patient_id' => $e->patient_id, 'patient' => $people[$e->patient_id] ?? null, 'bed' => $beds[$e->admission_id] ?? null,
+            'seen_by' => $e->seen_by, 'seen_by_name' => $names[$e->seen_by] ?? null, 'seen_at' => $e->seen_at, 'note' => $clinical ? $e->note : null, 'plan' => $clinical ? $e->plan : null, 'needs_review' => $e->needs_review])->values();
     }
 
-    /** @param \Illuminate\Support\Collection<int, Admission> $onWard */
-    private function present(WardRound $round, $onWard, bool $reportNotSeen = false): array
+    /** @return array<string, ?string> the bed each stay is in now, by admission id */
+    private function beds(Collection $stays): array
     {
-        $entries = WardRoundEntry::query()->where('round_id', $round->id)->orderBy('seen_at')->get();
-        $seen = $entries->pluck('admission_id')->all();
-        $people = $this->patientSummaries($onWard->pluck('patient_id'));
-        $clinical = $this->canReadClinical();
+        $labels = Bed::query()->whereIn('id', $stays->pluck('bed_id'))->pluck('label', 'id');
 
-        return $this->summary($round) + ['summary_text' => $clinical ? $round->summary : null, 'entries' => $entries->map(fn ($e) => $this->entry($e))->values(),
-            'not_seen' => ($round->ended_at && ! $reportNotSeen) ? null : $onWard->reject(fn ($a) => in_array($a->id, $seen, true))->map(fn ($a) => ['admission_id' => $a->id, 'patient' => $people[$a->patient_id] ?? null, 'bed_id' => $a->bed_id])->values()];
+        return $stays->mapWithKeys(fn ($a) => [$a->id => $labels[$a->bed_id] ?? null])->all();
+    }
+
+    private function present(WardRound $round, bool $reportNotSeen = false): array
+    {
+        $entries = WardRoundEntry::query()->where('round_id', $round->id)->orderBy('seen_at')->orderBy('id')->get();
+        $clinical = $this->canReadClinical();
+        $out = $this->summary($round, $this->staffNames([$round->started_by, $round->ended_by])) + ['ward_name' => Ward::query()->whereKey($round->ward_id)->value('name'), 'facility_id' => $round->facility_id,
+            'summary_text' => $clinical ? $round->summary : null, 'entries' => $this->entries($entries), 'not_seen' => null];
+        if ($round->ended_at && ! $reportNotSeen) {
+            return $out;                                         // who was there and not seen is known only while the round goes on
+        }
+        $waiting = $this->care->onWard($round->ward_id)->reject(fn ($a) => $entries->contains('admission_id', $a->id));
+        $people = $this->patientsInBed($waiting->pluck('patient_id'));
+        $beds = $this->beds($waiting);
+        // What was planned last time is what this round looks at first.
+        $last = $this->entries(WardRoundEntry::query()->whereIn('admission_id', $waiting->pluck('id'))->orderBy('seen_at')->orderBy('id')->get()->keyBy('admission_id')->values())->keyBy('admission_id');
+
+        return array_merge($out, ['not_seen' => $waiting->map(fn ($a) => ['admission_id' => $a->id, 'patient' => $people[$a->patient_id] ?? null, 'bed_id' => $a->bed_id, 'bed' => $beds[$a->id] ?? null, 'admitted_at' => $a->admitted_at,
+            'last_entry' => isset($last[$a->id]) ? Arr::only($last[$a->id], ['seen_at', 'seen_by_name', 'note', 'plan', 'needs_review']) : null])->values()]);
     }
 }
