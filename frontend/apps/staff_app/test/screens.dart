@@ -43,6 +43,10 @@ import 'package:salora_staff/features/queues/queue_repository.dart';
 import 'package:salora_staff/features/records/document_screen.dart';
 import 'package:salora_staff/features/records/records_screens.dart';
 import 'package:salora_staff/features/vitals/vitals_screen.dart';
+import 'package:salora_staff/features/wards/stay_forms.dart';
+import 'package:salora_staff/features/wards/stay_screen.dart';
+import 'package:salora_staff/features/wards/ward_board_screen.dart';
+import 'package:salora_staff/features/wards/ward_repository.dart';
 import 'package:salora_staff/offline/offline_manager.dart';
 
 import 'helpers.dart';
@@ -101,12 +105,26 @@ final _bench = {
   ],
 };
 
+/// Somebody in a bed, and a ward with a bed in every state.
+const _stay = {
+  'id': 'st1', 'number': 'ADM-000012', 'status': 'admitted', 'source': 'emergency', 'facility_id': 'f1', 'ward_id': 'w1', 'ward_name': 'Female medical ward, second floor', 'bed_label': 'F12', 'patient': _who, 'attending_name': 'Oluwadamilola Adeyemi-Okonkwo',
+  'admitted_at': '2027-02-27T07:00:00Z', 'admitted_by_name': 'Oluwadamilola Adeyemi-Okonkwo', 'reason': 'Severe pneumonia with low oxygen, for oxygen and antibiotics into a vein.',
+};
+final _pastStay = {..._stay, 'id': 'st0', 'status': 'discharged', 'discharged_at': '2027-02-28T15:00:00Z', 'discharged_by_name': 'Oluwadamilola Adeyemi-Okonkwo', 'discharge_type': 'lama', 'discharge_summary': 'Asked to leave before the treatment was finished.'};
+const _history = [
+  {'bed_label': 'F2', 'ward_name': 'Maternity', 'event': 'assigned', 'occurred_at': '2027-02-27T07:00:00Z'},
+  {'bed_label': 'F2', 'ward_name': 'Maternity', 'event': 'vacated', 'occurred_at': '2027-02-28T07:00:00Z'},
+  {'bed_label': 'F12', 'ward_name': 'Female medical ward, second floor', 'event': 'assigned', 'occurred_at': '2027-02-28T07:00:00Z'},
+];
+final _beds = [for (final (i, st) in ['available', 'occupied', 'cleaning', 'out_of_service'].indexed) {'id': 'bd$i', 'ward_id': 'w1', 'facility_id': 'f1', 'label': 'F1$i', 'status': st, 'status_note': st == 'out_of_service' ? 'Mattress missing, asked the store for a new one' : null, 'updated_at': '2027-03-02T06:00:00Z', 'admission': st == 'occupied' ? _stay : null}];
+
 void _answers(FakeServer s) {
   void list(String path, List<Map<String, dynamic>> rows) => s.routes['GET $path'] = (r) => json({'data': rows, 'next_cursor': null});
   void one(String path, Map<String, dynamic> row) => s.routes['GET $path'] = (r) => json({'data': row});
   list('patients', [{..._who, 'status': 'active'}, {..._who, 'id': 'p2', 'name': 'Bola Ade', 'status': 'deceased'}]);
   one('patients/p1', {..._who, 'status': 'active', 'blood_group': 'O+', 'contacts': [{'kind': 'next_of_kin', 'phone': '08031234567'}], 'identifiers': [{'type': 'nin', 'value': '*******4321'}]});
   one('patients/p1/medical-history', {'allergies': [{'allergen': 'penicillin', 'severity': 'life_threatening', 'status': 'active'}]});
+  one('patients/p2/medical-history', {'allergies': []});
   one('patients/p1/app-access', {'connected': false});
   list('patients/p1/prescriptions', [{'id': 'rx1', 'number': 'RX-0001', 'status': 'dispensed', 'created_at': '2027-03-02T07:00:00Z'}]);
   s.routes['GET patients/p1/death'] = (r) => json({'error': {'code': 'not_found', 'message': 'None.'}}, 404);
@@ -123,6 +141,15 @@ void _answers(FakeServer s) {
   list('stock-locations', [{'id': 'loc1', 'name': 'Main dispensary, ground floor', 'facility_id': 'f1', 'is_active': true}, {'id': 'loc2', 'name': 'Ward', 'facility_id': 'f1', 'is_active': true}]);
   list('lab-requests', [for (final (i, st, pr) in [('r1', 'completed', 'routine'), ('r2', 'collected', 'stat'), ('r3', 'cancelled', 'urgent')]) {'id': i, 'status': st, 'priority': pr, 'created_at': '2027-03-02T07:00:00Z', 'request_number': 'LAB-00000$i', 'patient': _who, 'tests': ['Full blood count', 'Malaria film'], 'overdue': st == 'collected', 'needs': [if (st == 'collected') ...['collect', 'receive', 'enter', 'verify']]}]);
   one('lab-requests/r2', _bench);
+  one('wards/w1', {'id': 'w1', 'facility_id': 'f1', 'name': 'Female medical ward, second floor', 'is_active': true, 'daily_rate_minor': 1500000, 'beds': _beds});
+  list('beds', [_beds.first]);
+  s.routes['GET admissions'] = (r) => json({'data': r.url.queryParameters['patient_id'] == 'p2' ? [] : r.url.queryParameters['status'] == 'admitted' ? [_stay] : [_stay, _pastStay]});
+  list('admissions/attending', [{'membership_id': 'm1', 'name': 'Oluwadamilola Adeyemi-Okonkwo', 'is_you': true}]);
+  one('admissions/st1', {..._stay, 'bed_history': _history});
+  one('admissions/st0', {..._pastStay, 'bed_history': _history});
+  for (final id in ['st0', 'st1']) {
+    one('admissions/$id/bed-days', {'days': 4, 'total_minor': 6000000, 'unbilled_days': 2, 'unbilled_minor': 3000000, 'unpriced_days': 1});
+  }
   list('lab-quality-controls', [for (final (i, o) in ['pass', 'fail'].indexed) {'id': 'qc$i', 'parameter': 'Haemoglobin', 'unit': 'g/dL', 'result_type': 'numeric', 'level': 'normal', 'lot_number': 'LOT-2027-11', 'measured_value': '13.5000', 'acceptable_low': '12.0000', 'acceptable_high': '14.0000', 'outcome': o, 'performed_by_name': 'Oluwadamilola Adeyemi-Okonkwo', 'performed_at': '2027-03-02T07:00:00Z'}]);
   one('lab-requests/r1/report', {'request_id': 'r1', 'number': 'LAB-000001', 'patient': _who, 'status': 'completed', 'complete': true, 'tests': [
     {'test': 'Urine culture', 'item_id': 'i3', 'results': [], 'microbiology': {'growth': 'growth', 'gram_stain': 'Gram negative rods', 'comment': 'Repeat after treatment.', 'isolates': [{'organism': 'Escherichia coli', 'colony_count': '>10^5 CFU/mL', 'susceptibilities': [{'antibiotic': 'Nitrofurantoin', 'interpretation': 'S'}, {'antibiotic': 'Ciprofloxacin', 'interpretation': 'I'}, {'antibiotic': 'Ampicillin', 'interpretation': 'R'}]}]}},
@@ -156,7 +183,7 @@ void dashboardAnswers(FakeServer s) {
   ]);
   s.routes['GET notifications/unread-count'] = (r) => json({'data': {'unread': 3}});
   data('notifications', [{'id': 'm1', 'kind': 'critical_result', 'title': 'A critical result is waiting', 'body': 'Open it now.', 'read_at': null, 'created_at': '2027-03-02T07:00:00Z'}]);
-  data('wards', [{'id': 'w1', 'name': 'Female medical ward, second floor'}, {'id': 'w2', 'name': 'Maternity'}]);
+  data('wards', [{'id': 'w1', 'facility_id': 'f1', 'name': 'Female medical ward, second floor', 'daily_rate_minor': 1500000}, {'id': 'w2', 'facility_id': 'f2', 'name': 'Maternity'}]);
   data('admissions/occupancy', {'w1': {'occupied': 18, 'available': 2, 'cleaning': 1}, 'w2': {'available': 6}});
   data('emergency/board', [for (final (st, c) in [('waiting_triage', null), ('waiting', 'red'), ('waiting', 'yellow'), ('in_treatment', 'red')]) {'id': 'em$c$st', 'status': st, 'triage_category': c}]);
   data('inventory/reorder-alerts', [{'name': 'Paracetamol 500mg tablets', 'on_hand': '10.000', 'reorder_level': '50.000', 'unit': 'tablet'}]);
@@ -237,6 +264,14 @@ class Screens {
               item: LabItem.fromJson(_labTest('t8', 'Urine culture', 'resulted', {'kind': 'microbiology', 'microbiology': {'growth': 'growth', 'isolates': [{'organism': 'Escherichia coli', 'colony_count': '>10^5 CFU/mL', 'susceptibilities': [{'antibiotic': 'Nitrofurantoin', 'interpretation': 'S'}]}]}})),
             ),
         'lab quality': () => const LabQcScreen(),
+        'wards': () => WardBoardScreen(lookEvery: null, now: () => _now),
+        'stay': () => StayScreen(stayId: 'st1', now: () => _now),
+        'ended stay': () => StayScreen(stayId: 'st0', now: () => _now),
+        'stays': () => PatientStaysScreen(patient: patient),
+        'admit': () => AdmitScreen(patient: PatientSummary(id: 'p2', mrn: 'MRN-0000002', name: 'Oluwadamilola Adeyemi-Okonkwo', dateOfBirth: '1990-05-17', sex: 'female', status: 'active'), wardId: 'w1', bedId: 'bd0'),
+        'admit twice': () => AdmitScreen(patient: patient),
+        'move': () => MoveScreen(stay: Stay.fromJson(_stay), repository: WardRepository(_offline.rig.session.api), now: () => _now),
+        'discharge': () => DischargeScreen(stay: Stay.fromJson(_stay), repository: WardRepository(_offline.rig.session.api), now: () => _now),
         'visits': () => EncounterListScreen(patient: patient),
         'visit': () => EncounterScreen(patient: patient, encounterId: 'v1'),
         'signed note': () => const NoteScreen(noteId: 'n1'),

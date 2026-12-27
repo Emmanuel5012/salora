@@ -165,6 +165,56 @@ class OperationsTest extends TestCase
         $this->admit($this->p2, $this->beds['B3'])->assertStatus(422)->assertJsonPath('error.code', 'ward_inactive');
     }
 
+    public function test_a_ward_shows_every_bed_with_the_patient_in_it(): void
+    {
+        $doctor = $this->mid($this->doctor);
+        $id = $this->admit($this->p1, $this->beds['B2'], ['attending_membership_id' => $doctor])->json('data.id');
+        $this->as($this->admin)->postJson("/api/v1/beds/{$this->beds['B3']}/status", ['status' => 'out_of_service', 'note' => 'Broken rail'])->assertOk();
+        $ward = $this->as($this->nurse)->getJson("/api/v1/wards/{$this->ward}")->assertOk()->assertJsonPath('data.name', 'Male Medical')->json('data');
+
+        $this->assertSame(['B1', 'B2', 'B3'], array_column($ward['beds'], 'label'));
+        $this->assertSame(['available', 'occupied', 'out_of_service'], array_column($ward['beds'], 'status'));
+        $this->assertNull($ward['beds'][0]['admission']);
+        $this->assertSame('Broken rail', $ward['beds'][2]['status_note']);
+        $stay = $ward['beds'][1]['admission'];
+        $this->assertSame([$id, 'Male Medical', 'B2', $this->doctor->name], [$stay['id'], $stay['ward_name'], $stay['bed_label'], $stay['attending_name']]);
+        $this->assertSame(['id' => $this->p1->id, 'mrn' => $this->p1->mrn, 'name' => $this->p1->fullName(), 'date_of_birth' => $this->p1->date_of_birth->toDateString(), 'sex' => $this->p1->sex], $stay['patient']);
+        // A board stays open on a desk: why someone is here is read on their own page, where reading it is recorded.
+        $this->assertSame([], array_intersect(['active_key', 'reason', 'discharge_summary'], array_keys($stay)));
+
+        // Another facility sees nothing; other roles are refused.
+        $this->as($this->admin)->getJson("/api/v1/wards/{$this->ward}")->assertOk()->assertJsonPath('data.beds.1.admission.patient.name', $this->p1->fullName());
+        $this->as($this->member($this->org, 'Facility Manager', [$this->f1->id]))->getJson("/api/v1/wards/{$this->ward}")->assertOk()
+            ->assertJsonPath('data.beds.1.status', 'occupied')->assertJsonPath('data.beds.1.admission.patient', null);
+        $this->as($this->member($this->org, 'Nurse', [$this->f2->id]))->getJson("/api/v1/wards/{$this->ward}")->assertNotFound();
+        $this->as($this->member($this->org, 'Cashier', [$this->f1->id]))->getJson("/api/v1/wards/{$this->ward}")->assertForbidden();
+        $other = $this->makeOrg('Ward Peeking Org', 'professional');
+        $this->actingAsMember($this->member($other, 'Nurse', [$this->makeFacility($other, 'X')->id]), $other)->getJson("/api/v1/wards/{$this->ward}")->assertNotFound();
+
+        // Gone home: the bed is empty again, and the stay says by name who did what and where.
+        $this->as($this->nurse)->postJson("/api/v1/admissions/{$id}/transfer", ['bed_id' => $this->beds['B1']])->assertOk();
+        $this->as($this->doctor)->postJson("/api/v1/admissions/{$id}/discharge", ['type' => 'discharged', 'summary' => 'Well'])->assertOk();
+        $this->assertSame([null, null, null], array_column($this->as($this->nurse)->getJson("/api/v1/wards/{$this->ward}")->json('data.beds'), 'admission'));
+        $end = $this->as($this->nurse)->getJson("/api/v1/admissions/{$id}")->assertOk()->assertJsonPath('data.admitted_by_name', $this->nurse->name)->assertJsonPath('data.discharged_by_name', $this->doctor->name)->json('data');
+        $this->assertSame([['B2', 'assigned', $this->nurse->name], ['B2', 'vacated', $this->nurse->name], ['B1', 'assigned', $this->nurse->name], ['B1', 'vacated', $this->doctor->name]],
+            array_map(fn ($e) => [$e['bed_label'], $e['event'], $e['by']], $end['bed_history']));
+        $this->assertSame(['Male Medical'], array_values(array_unique(array_column($end['bed_history'], 'ward_name'))));
+        $this->assertSame('Male Medical', $this->as($this->nurse)->getJson("/api/v1/admissions?patient_id={$this->p1->id}")->json('data.0.ward_name'));
+    }
+
+    public function test_the_responsible_doctor_is_chosen_from_doctors_at_that_facility(): void
+    {
+        $away = $this->member($this->org, 'Doctor', [$this->f2->id]);
+        $list = $this->as($this->doctor)->getJson("/api/v1/admissions/attending?facility_id={$this->f1->id}")->assertOk()->json('data');
+        $ids = array_column($list, 'membership_id');
+        $this->assertSame([], array_diff([$this->mid($this->doctor), $this->mid($this->surgeon), $this->mid($this->anaesthetist)], $ids));
+        $this->assertSame([], array_intersect([$this->mid($away), $this->mid($this->nurse), $this->mid($this->admin), $this->mid($this->hr)], $ids), 'Not someone from elsewhere, and nobody who cannot sign for a patient.');
+        $this->assertSame([$this->mid($this->doctor)], array_column(array_filter($list, fn ($d) => $d['is_you']), 'membership_id'));
+        $this->assertSame(['membership_id', 'name', 'is_you'], array_keys($list[0]), 'Nothing but a name.');
+        $this->as($this->doctor)->getJson("/api/v1/admissions/attending?facility_id={$this->f2->id}")->assertNotFound();
+        $this->as($this->member($this->org, 'Receptionist', [$this->f1->id]))->getJson("/api/v1/admissions/attending?facility_id={$this->f1->id}")->assertForbidden();
+    }
+
     public function test_admissions_respect_facility_and_tenant_boundaries(): void
     {
         $id = $this->admit($this->p1, $this->beds['B1'])->json('data.id');

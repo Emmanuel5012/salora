@@ -97,7 +97,8 @@ class ProductionReadinessTest extends TestCase
         $this->assertSame(10, DB::table('users')->where('email', 'like', '%@salora-demo.example.test')->count(), 'Reserved example domain only.');
             $this->assertGreaterThan(100, DB::table('schedule_slots')->where('organization_id', $org->id)->where('status', 'open')->count(), 'Times a patient can pick online.');
         $this->assertSame(13, DB::table('patients')->where('organization_id', $org->id)->count());
-        $this->assertSame(4, DB::table('beds')->where('organization_id', $org->id)->count());
+        $this->assertSame(['DEMO Children\'s Ward' => 4, 'DEMO General Ward' => 6, 'DEMO Maternity Ward' => 4],
+            DB::table('beds as b')->join('wards as w', 'w.id', '=', 'b.ward_id')->where('b.organization_id', $org->id)->orderBy('w.name')->pluck('w.name')->countBy()->all());
         // A stocked dispensary, every name labelled DEMO, one controlled medicine, real stock through the ledger.
         $this->assertSame(3, DB::table('medications')->where('organization_id', $org->id)->where('generic_name', 'like', 'DEMO %')->count());
         $this->assertSame(1, DB::table('medications')->where('organization_id', $org->id)->where('is_controlled', true)->count());

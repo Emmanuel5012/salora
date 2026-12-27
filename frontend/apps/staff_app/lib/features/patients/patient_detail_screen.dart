@@ -11,6 +11,9 @@ import '../appointments/book_appointment_screen.dart';
 import '../encounters/encounter_list_screen.dart';
 import '../lab/lab_screens.dart';
 import '../records/records_screens.dart';
+import '../wards/stay_forms.dart';
+import '../wards/stay_screen.dart';
+import '../wards/ward_repository.dart';
 import 'patient_app_screen.dart';
 import 'patient_repository.dart';
 import 'record_blocks.dart';
@@ -32,10 +35,17 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
   String? _error;
   bool _loading = true;
 
+  /// The stay that is going on, if this patient is in a bed now. Only trusted once [_stayKnown].
+  Stay? _stay;
+  bool _stayKnown = false;
+
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _load();
+      _findStay();
+    });
   }
 
   Future<void> _load() async {
@@ -48,6 +58,23 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
       if (mounted) setState(() => _error = friendlyError(e));
     }
     if (mounted) setState(() => _loading = false);
+  }
+
+  Future<void> _findStay() async {
+    final session = context.read<Session>();
+    if (!seesWards(session)) return;
+    try {
+      final now = await WardRepository(session.api).staysOf(widget.patient.id, now: true);
+      if (mounted) {
+        setState(() {
+          _stay = now.firstOrNull;
+          _stayKnown = true;
+        });
+      }
+    } catch (_) {
+      // Without an answer nothing is said about a stay: not that there is one, and not that there is none.
+      if (mounted) setState(() => _stayKnown = false);
+    }
   }
 
   /// Opened from a queue, only the name and number are known at first; the rest comes with the record.
@@ -64,8 +91,18 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
     final age = p.ageOn(DateTime.now());
     final facility = widget.facilityId ?? p.registeredFacilityId;
     void go(Widget screen) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
-    final desk = Desk.of(context);
+    Future<void> ward(Future<void> Function() visit) async {
+      await visit();
+      if (mounted) await _findStay();
+    }
+
+    Future<void> show(Widget screen) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+
+    final desk = Desk.of(context), stay = _stay;
     final actions = [
+      if (stay != null) (Icons.bed_outlined, SaloraColors.brand, 'Current hospital stay', () => ward(() => show(StayScreen(stayId: stay.id)))),
+      if (_stayKnown && stay == null && session.can('admissions.manage') && const ['', 'active'].contains(p.status)) (Icons.bed_outlined, SaloraColors.brand, 'Admit to a ward', () => ward(() => admit(context, p))),
+      if (!desk && seesWards(session)) (Icons.history, SaloraColors.brand, 'Hospital stays', () => ward(() => show(PatientStaysScreen(patient: p)))),
       if (session.can('appointments.manage')) (Icons.event_available_outlined, SaloraColors.info, 'Book an appointment', () => go(BookAppointmentScreen(patient: p))),
       if (!desk && session.can('clinical-notes.view')) (Icons.local_hospital_outlined, SaloraColors.brand, 'Visits and notes', () => go(EncounterListScreen(patient: p, facilityId: widget.facilityId))),
       // On a computer the newest of these are on the page itself, with a way to all of them.
@@ -89,6 +126,7 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
             lines: [p.mrn.startsWith('MRN') ? p.mrn : 'MRN ${p.mrn}', [if (p.dateOfBirth.isNotEmpty) 'Born ${p.dateOfBirth}${age == null ? '' : ' ($age years)'}', if (p.sex.isNotEmpty) p.sex].join(' · ')],
             pills: [
               if (p.status.isNotEmpty && p.status != 'active') Pill(p.status, SaloraColors.red),
+              if (stay != null) Pill('In hospital: ${stay.place}', SaloraColors.brandStrong, icon: Icons.bed_outlined),
               if (_detail?.bloodGroup != null) Pill('Blood group ${_detail!.bloodGroup}', SaloraColors.accent, icon: Icons.bloodtype_outlined),
             ],
           ),
@@ -96,7 +134,7 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
           // Before any button: what is given or prescribed next depends on it.
           AllergyBox(p.id, repository: widget.repository),
           ]),
-          Sides(main: desk ? recordBlocks(context, p, facilityId: widget.facilityId) : const [], side: [
+          Sides(main: desk ? recordBlocks(context, p, facilityId: widget.facilityId, stayId: stay?.id) : const [], side: [
           if (desk) const SizedBox(height: 16),
           if (session.can('vitals.record') && facility != null)
             Padding(

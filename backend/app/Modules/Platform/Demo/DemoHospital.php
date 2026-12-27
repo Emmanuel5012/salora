@@ -23,6 +23,7 @@ use App\Modules\Marketplace\Models\MarketplaceService as ServiceListing;
 use App\Modules\Marketplace\Services\BookingRequestService;
 use App\Modules\Marketplace\Services\MarketplaceService as MarketplaceListingService;
 use App\Modules\Marketplace\Services\MedicineAvailabilityService;
+use App\Modules\Operations\Models\Admission;
 use App\Modules\Operations\Models\Bed;
 use App\Modules\Operations\Models\Ward;
 use App\Modules\PatientPortal\Models\PatientAccount;
@@ -68,7 +69,7 @@ class DemoHospital
     private const WEBSITE = 'appointments.demo-hospital.example.com';       // example.com is reserved for examples: nobody can own it
 
     /** What the person who pressed the button is told was added. */
-    private const COUNTED = ['patients' => Patient::class, 'visits' => Encounter::class, 'laboratory requests' => LabRequest::class, 'appointments' => Appointment::class, 'bills' => Invoice::class];
+    private const COUNTED = ['patients' => Patient::class, 'visits' => Encounter::class, 'laboratory requests' => LabRequest::class, 'hospital stays' => Admission::class, 'appointments' => Appointment::class, 'bills' => Invoice::class];
 
     /** @var array<int, array{part: string, reason: string}> */
     private array $problems = [];
@@ -231,9 +232,12 @@ class DemoHospital
 
     private function wardsAndPrices(Facility $facility): void
     {
-        $ward = Ward::query()->firstOrCreate(['facility_id' => $facility->id, 'name' => 'DEMO General Ward'], ['type' => 'general']);
-        foreach (['A1', 'A2', 'A3', 'A4'] as $label) {
-            Bed::query()->firstOrCreate(['ward_id' => $ward->id, 'label' => $label], ['facility_id' => $facility->id]);
+        foreach ([['DEMO General Ward', 'general', 1500000, 'A', 6], ['DEMO Children\'s Ward', 'paediatric', 1200000, 'C', 4], ['DEMO Maternity Ward', 'maternity', 2000000, 'M', 4]] as [$name, $type, $price, $letter, $beds]) {
+            $ward = Ward::query()->firstOrCreate(['facility_id' => $facility->id, 'name' => $name], ['type' => $type, 'daily_rate_minor' => $price]);
+            $ward->daily_rate_minor === null && $ward->update(['daily_rate_minor' => $price]);      // a demo from before wards had a price
+            for ($n = 1; $n <= $beds; $n++) {
+                Bed::query()->firstOrCreate(['ward_id' => $ward->id, 'label' => $letter.$n], ['facility_id' => $facility->id]);
+            }
         }
         foreach ([['DEMO-CONSULT', 'General consultation (demo price)', 'consultation', 500000], ['DEMO-BED', 'Ward bed per day (demo price)', 'bed', 1500000]] as [$code, $name, $cat, $price]) {
             BillableService::query()->firstOrCreate(['code' => $code], ['name' => $name, 'category' => $cat, 'price_minor' => $price]);

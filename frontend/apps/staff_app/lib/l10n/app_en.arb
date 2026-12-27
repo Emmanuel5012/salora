@@ -32,5 +32,7 @@
   "criticalResults": "Critical results",
   "criticalResultsHint": "Dangerous values that need someone now",
   "laboratory": "Laboratory",
-  "laboratoryHint": "Samples, results and checks"
+  "laboratoryHint": "Samples, results and checks",
+  "wards": "Wards",
+  "wardsHint": "Beds, admissions and discharges"
 }

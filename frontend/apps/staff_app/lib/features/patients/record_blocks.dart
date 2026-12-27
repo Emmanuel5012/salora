@@ -18,6 +18,8 @@ import '../records/records_repository.dart';
 import '../records/records_screens.dart';
 import '../vitals/vitals_repository.dart';
 import '../vitals/vitals_screen.dart' show stamp;
+import '../wards/stay_screen.dart';
+import '../wards/ward_repository.dart';
 import 'patient_repository.dart';
 
 /// A part of a patient's record that loads by itself: its heading, its newest entries, and a way to all of them.
@@ -67,7 +69,8 @@ class _BlockState<T> extends State<_Block<T>> {
 }
 
 /// On a computer there is room to show the newest entries of the record itself. A phone has a list of links instead.
-List<Widget> recordBlocks(BuildContext context, PatientSummary p, {String? facilityId}) {
+/// [stayId] is the stay that is going on, so that the list of stays is asked for again when it begins or ends.
+List<Widget> recordBlocks(BuildContext context, PatientSummary p, {String? facilityId, String? stayId}) {
   final session = context.read<Session>();
   Future<void> go(Widget screen) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
   return [
@@ -93,6 +96,13 @@ List<Widget> recordBlocks(BuildContext context, PatientSummary p, {String? facil
         title: 'Vital signs',
         load: (s) => VitalsRepository(s.api).history(p.id),
         show: (list, _) => list.isEmpty ? const Panel(children: [Text('None recorded yet.')]) : VitalsTable(list.take(6).toList()),
+      ),
+    if (seesWards(session))
+      _Block<List<Stay>>(
+        key: ValueKey('stays$stayId'),
+        title: 'Hospital stays',
+        load: (s) => WardRepository(s.api).staysOf(p.id),
+        show: (list, reload) => list.isEmpty ? const Panel(children: [Text('Never admitted here.')]) : stayRows(context, list.take(5).toList(), onBack: reload),
       ),
     if (session.can('lab-results.view'))
       _Block<List<LabRequestSummary>>(

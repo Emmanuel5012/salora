@@ -101,4 +101,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get laboratoryHint => 'Samples, results and checks';
+
+  @override
+  String get wards => 'Wards';
+
+  @override
+  String get wardsHint => 'Beds, admissions and discharges';
 }

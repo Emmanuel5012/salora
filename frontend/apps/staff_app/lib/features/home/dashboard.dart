@@ -21,6 +21,7 @@ import '../pharmacy/pharmacy_repository.dart';
 import '../pharmacy/prescription_screen.dart';
 import '../queues/queue_board_screen.dart';
 import '../queues/queue_repository.dart';
+import '../wards/ward_board_screen.dart';
 import '../vitals/vitals_screen.dart' show stamp;
 import 'dashboard_model.dart';
 import 'workspace.dart';
@@ -161,9 +162,9 @@ class _DashboardState extends State<Dashboard> {
       if (_m.taken.shown) _figure(_m.taken, Icons.payments_outlined, SaloraColors.green, 'Received today', (t) => (formatNaira(t.fold(0, (s, r) => s + r.$2)), t.isEmpty ? 'No payments yet' : 'All payment methods', false), null),
       if (_m.beds.shown)
         _figure(_m.beds, Icons.bed_outlined, SaloraColors.brand, 'Beds occupied', (w) {
-          final taken = w.fold(0, (s, x) => s + x.occupied), all = w.fold(0, (s, x) => s + x.occupied + x.free + x.other);
+          final taken = w.fold(0, (s, x) => s + x.occupied), all = w.fold(0, (s, x) => s + x.total);
           return ('$taken of $all', '${w.fold(0, (s, x) => s + x.free)} free', false);
-        }, null),
+        }, () => _go('wards')),
       if (_m.expiring.shown && !session.can('encounters.manage'))
         _figure(_m.expiring, Icons.inventory_2_outlined, SaloraColors.amber, 'Batches expiring soon', (e) => ('${e.soon}', e.expired > 0 ? '${e.expired} already expired' : 'Within 90 days', e.expired > 0), null),
     ];
@@ -272,20 +273,28 @@ class _DashboardState extends State<Dashboard> {
   Widget _beds() => _Side('Beds by ward', part: _m.beds, show: (wards) => [
         if (wards.isEmpty) const Text('No beds have been set up yet.'),
         for (final w in wards)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 7),
-            child: MergeSemantics(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Expanded(child: Text(w.name)),
-                  const SizedBox(width: 12),
-                  Text('${w.occupied} of ${w.occupied + w.free + w.other}', style: const TextStyle(color: SaloraColors.ink, fontWeight: FontWeight.w700)),
-                ]),
-                const SizedBox(height: 5),
-                Fraction(w.occupied + w.free + w.other == 0 ? 0 : w.occupied / (w.occupied + w.free + w.other)),
-                const SizedBox(height: 4),
-                Text('${w.free} free${w.other > 0 ? ' · ${w.other} being cleaned, reserved or out of use' : ''}', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: SaloraColors.muted)),
-              ]),
+          MergeSemantics(
+            child: Semantics(
+              button: true,
+              child: InkWell(
+                onTap: () => _show('wards', WardBoardScreen(wardId: w.id)),
+                borderRadius: BorderRadius.circular(SaloraRadius.field),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 7),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      Expanded(child: Text(w.name)),
+                      const SizedBox(width: 12),
+                      Text('${w.occupied} of ${w.total}', style: const TextStyle(color: SaloraColors.ink, fontWeight: FontWeight.w700)),
+                      const Icon(Icons.chevron_right, size: 20, color: SaloraColors.muted),
+                    ]),
+                    const SizedBox(height: 5),
+                    Fraction(w.occupied / w.total),
+                    const SizedBox(height: 4),
+                    Text('${w.free} free${w.other > 0 ? ' · ${w.other} being cleaned or out of use' : ''}', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: SaloraColors.muted)),
+                  ]),
+                ),
+              ),
             ),
           ),
       ]);

@@ -288,6 +288,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Samples, results and checks'**
   String get laboratoryHint;
+
+  /// No description provided for @wards.
+  ///
+  /// In en, this message translates to:
+  /// **'Wards'**
+  String get wards;
+
+  /// No description provided for @wardsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Beds, admissions and discharges'**
+  String get wardsHint;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

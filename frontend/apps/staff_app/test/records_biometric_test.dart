@@ -166,8 +166,13 @@ void main() {
       size(t);
       final rig = await readyRig(['clinical-notes.sign']);
       rig.server.routes['GET patients/p1/death'] = (r) => json({'error': {'code': 'not_found', 'message': 'none'}}, 404);
-      rig.server.routes['POST patients/p1/death'] = (r) => json({'data': {'died_at': '2027-03-02T07:00:00Z', 'place': 'in_facility'}}, 201);
+      rig.server.routes['POST patients/p1/death'] = (r) => json({'data': {'died_at': '2027-03-02T07:00:00Z', 'place': 'ward'}}, 201);
       await t.pumpWidget(appWith(rig.session, DeathRecordScreen(patient: _patient, facilityId: 'f1')));
+      await t.pumpAndSettle();
+      expect(t.widget<FilledButton>(find.byType(FilledButton)).enabled, isFalse, reason: 'where it happened is never assumed');
+      await t.tap(find.byType(DropdownButtonFormField<String>));
+      await t.pumpAndSettle();
+      await t.tap(find.text('On a ward here').last);
       await t.pumpAndSettle();
       await t.tap(find.text('Record death'));
       await t.pumpAndSettle();
@@ -181,7 +186,7 @@ void main() {
       await t.pumpAndSettle();
       final body = jsonDecodeMap(rig.server.last('POST patients/p1/death').body);
       expect(body['facility_id'], 'f1');
-      expect(body['place'], 'in_facility');
+      expect(body['place'], 'ward');
       expect(body['died_at'], endsWith('Z'));
       expect(find.text('A death is already recorded for this patient.'), findsOneWidget);
     });
@@ -192,6 +197,11 @@ void main() {
       rig.server.routes['GET patients/p1/death'] = (r) => json({'error': {'code': 'not_found', 'message': 'none'}}, 404);
       rig.server.routes['POST patients/p1/death'] = (r) => json({'error': {'code': 'future_time', 'message': 'The time of death cannot be in the future.'}}, 422);
       await t.pumpWidget(appWith(rig.session, DeathRecordScreen(patient: _patient, facilityId: 'f1')));
+      await t.pumpAndSettle();
+      expect(t.widget<FilledButton>(find.byType(FilledButton)).enabled, isFalse, reason: 'where it happened is never assumed');
+      await t.tap(find.byType(DropdownButtonFormField<String>));
+      await t.pumpAndSettle();
+      await t.tap(find.text('On a ward here').last);
       await t.pumpAndSettle();
       await t.tap(find.text('Record death'));
       await t.pumpAndSettle();

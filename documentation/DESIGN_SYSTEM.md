@@ -157,7 +157,9 @@ Only in the hospital workspace (staff app on a computer):
 | Two columns | `Sides` | The work, and beside it what helps with it. The patient's identity and allergies come first |
 | What to do next | `nextSteps` | The buttons that move the work on, in one place beside it |
 | Bars | `Bars`, `Fraction` | One colour, longest first, every value written beside its bar. Used instead of a chart that must be read off a scale |
-| Allergies | `AllergyBox` | On the patient, visit, prescription and dispensing pages. It has four states: checking, none recorded, the list in red, and could not be loaded. "Could not be loaded" is never shown as "none" |
+| Allergies | `AllergyBox` | On the patient, visit, prescription and dispensing pages. It has four states: checking, none recorded, the list in red, and could not be loaded. "Could not be loaded" is never shown as "none". It is kept while the page is open, so scrolling never turns it back into "checking" |
+| Ward board | `WardBoardScreen`, `BedTag`, `bedPill` | One row per bed, in the order of the ward. A bed's state is an icon and a word as well as a colour. An empty bed is written quietly (`RowCard.quiet`), so the patients stand out |
+| Choosing a bed | `BedPicker` | Only free beds, by ward, with the price per day. The button names the bed it will use |
 | Unsaved words | `KeepTyping` | Around every form. Going back or choosing in the menu asks first when something was typed |
 
 A clinical value outside its range is marked by an icon, a word ("High", "Critically low") and weight, as well as by colour. A result with no reference range is not marked: it says "No reference range". Every page with results, medicines or money names the patient (`PatientHeader`).

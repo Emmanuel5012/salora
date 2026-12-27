@@ -122,10 +122,10 @@ List<Widget> nextSteps(BuildContext context, List<Widget> buttons, {String title
 
 /// Asks why, and closes with the answer or with null. The reason is kept in the record, so the button waits for one.
 class ReasonDialog extends StatefulWidget {
-  const ReasonDialog({super.key, required this.title, required this.text, required this.yes, this.label = 'Reason', this.min = 3, this.common = const []});
+  const ReasonDialog({super.key, required this.title, required this.text, required this.yes, this.label = 'Reason', this.min = 3, this.max = 500, this.common = const []});
 
   final String title, text, yes, label;
-  final int min;
+  final int min, max;
 
   /// Usual answers, to pick instead of typing.
   final List<String> common;
@@ -153,7 +153,7 @@ class _ReasonDialogState extends State<ReasonDialog> {
             Text(widget.text),
             const SizedBox(height: 12),
             if (widget.common.isNotEmpty) Choices(options: [for (final c in widget.common) (c, c)], value: widget.common.contains(_why.text) ? _why.text : null, onChanged: (c) => setState(() => _why.text = c)),
-            TextField(controller: _why, maxLength: 500, minLines: 1, maxLines: 3, decoration: InputDecoration(labelText: widget.label), onChanged: (_) => setState(() {})),
+            TextField(controller: _why, maxLength: widget.max, minLines: 1, maxLines: 3, decoration: InputDecoration(labelText: widget.label), onChanged: (_) => setState(() {})),
           ]),
         ),
         actions: [

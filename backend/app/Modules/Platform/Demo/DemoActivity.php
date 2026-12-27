@@ -29,7 +29,9 @@ use App\Modules\Laboratory\Services\LabWorkflow;
 use App\Modules\Operations\Models\Admission;
 use App\Modules\Operations\Models\Bed;
 use App\Modules\Operations\Models\EdVisit;
+use App\Modules\Operations\Models\Ward;
 use App\Modules\Operations\Services\AdmissionService;
+use App\Modules\Operations\Services\BedDayService;
 use App\Modules\Operations\Services\EmergencyService;
 use App\Modules\Patients\Models\Patient;
 use App\Modules\Patients\Services\PatientService;
@@ -42,6 +44,7 @@ use App\Modules\Scheduling\Models\QueueEntry;
 use App\Modules\Scheduling\Models\ScheduleSlot;
 use App\Modules\Scheduling\Services\AppointmentService;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 
 /**
  * A working day in the demo hospital: people waiting, visits, laboratory work at every step, bills, beds and emergencies. All of it is invented, and all of it
@@ -68,6 +71,14 @@ class DemoActivity
         'UCS' => ['Urine culture', 'urine', 'Sterile container', 'Midstream sample, before any antibiotic', 'microbiology', 72, 600000, []],
     ];
 
+    /** Who is in a bed: last name => [ward, nights they stay, why they came, how it ended]. Different lengths, so that a later day shows stays that go on beside stays that ended. */
+    private const STAYS = [
+        'Samplecase' => ['DEMO General Ward', 3, 'Very high blood sugar. For insulin and fluids into a vein, and hourly readings (invented).', 'Blood sugar steady for two days. Goes home with tablets, diabetes check in two weeks (invented).'],
+        'Placeholder' => ['DEMO Children\'s Ward', 3, 'Severe malaria with vomiting. For treatment into a vein until able to drink (invented).', 'No fever for a day, eating and playing. Goes home with tablets for three days (invented).'],
+        'Fictional' => ['DEMO Children\'s Ward', 1, 'Asthma attack, better after the inhaler. To be watched overnight (invented).', 'Breathing easily all night. Goes home with an inhaler (invented).'],
+        'Exampleton' => ['DEMO Maternity Ward', 1, 'Labour started at full term (invented).', 'Mother and baby are well and go home. Check in six weeks (invented).'],
+    ];
+
     /** Given where a rule asks for a clinical reason, for example when a patient already has the same test open from an earlier day. */
     private const REASON = 'DEMO DATA: invented work for a new demonstration day';
 
@@ -88,7 +99,7 @@ class DemoActivity
         private readonly PatientService $patients, private readonly AppointmentService $appointments, private readonly EncounterService $encounters,
         private readonly ClinicalNoteService $notes, private readonly PrescriptionService $prescriptions, private readonly PharmacyService $pharmacy, private readonly ReferralService $referrals,
         private readonly LabWorkflow $lab, private readonly LabReleaseService $releases, private readonly BillingService $billing, private readonly PaymentService $payments,
-        private readonly AdmissionService $admissions, private readonly EmergencyService $emergency, private readonly AuditLogger $audit,
+        private readonly AdmissionService $admissions, private readonly BedDayService $bedDays, private readonly EmergencyService $emergency, private readonly AuditLogger $audit,
     ) {}
 
     /**
@@ -168,9 +179,17 @@ class DemoActivity
                 }
                 $this->emergency->close($visit->id, 'discharged', 'Treated and sent home (invented).', [], $by);
             }
+            $names = array_flip(array_map(fn (Patient $p) => $p->id, $this->people));
             foreach (Admission::query()->whereIn('patient_id', $this->ours())->where('status', 'admitted')->where('admitted_at', '<', $this->today)->get() as $stay) {
-                $this->admissions->discharge($stay->id, 'discharged', 'Better after a night of observation (invented).', $by);
-                $this->admissions->setBedStatus($stay->bed_id, 'available', null);
+                [, $nights, , $summary] = self::STAYS[$names[$stay->patient_id]] ?? [null, 1, null, 'Better after a night of observation (invented).'];
+                if ($stay->admitted_at->lt($this->today->subDays($nights - 1))) {
+                    $this->admissions->discharge($stay->id, 'discharged', $summary, $by);
+                    $this->admissions->setBedStatus($stay->bed_id, 'available', null);
+                }
+            }
+            // Whatever was being cleaned yesterday is clean by now.
+            foreach (Bed::query()->whereIn('ward_id', $this->wards()->pluck('id'))->where('status', 'cleaning')->where('updated_at', '<', $this->today)->get() as $bed) {
+                $this->admissions->setBedStatus($bed->id, 'available', null);
             }
             foreach (CriticalResultAlert::query()->whereIn('patient_id', $this->ours())->where('status', 'open')->where('created_at', '<', $this->today)->get() as $alert) {
                 $alert->forceFill(['status' => 'acknowledged', 'acknowledged_by' => $by->id, 'acknowledged_at' => now(), 'acknowledgement_note' => 'Patient called back and treated (invented).'])->save();
@@ -456,15 +475,41 @@ class DemoActivity
         });
     }
 
-    /** Two children and mothers in the ward, always leaving beds free so that an admission can be shown. */
+    /** The demo's own wards that are open. A ward a visitor made is left as it is, and one they closed stays closed. */
+    private function wards(): Collection
+    {
+        return Ward::query()->where('facility_id', $this->facility->id)->where('is_active', true)->whereIn('name', array_unique(array_column(self::STAYS, 0)))->get();
+    }
+
+    /** Patients in every ward, one bed being cleaned and one out of use, always leaving beds free so that admitting and moving can be shown. */
     private function fillBeds(): void
     {
-        foreach (['Placeholder', 'Exampleton'] as $last) {
-            $free = Bed::query()->where('facility_id', $this->facility->id)->where('status', 'available')->orderBy('label')->get();
-            if (($p = $this->patient($last)) && $free->count() > 2 && ! Admission::query()->where('patient_id', $p->id)->where('status', 'admitted')->exists()) {
-                $this->as('Doctor', fn (User $by) => $this->admissions->admit($this->facility->id, $p->id, $free->first()->id, 'direct', 'Observation overnight (demo)', $this->doctorMembership, null, null, $by));
+        $wards = $this->wards()->keyBy('name');
+        $beds = fn (string $ward, string $status) => Bed::query()->where('ward_id', $wards[$ward]->id ?? '')->where('status', $status)->orderBy('label');
+        $stayOf = fn (string $last) => ($p = $this->patient($last)) ? Admission::query()->where('patient_id', $p->id)->where('status', 'admitted')->first() : null;
+
+        $this->as('Doctor', function (User $by) use ($beds, $stayOf) {
+            foreach (self::STAYS as $last => [$ward, , $reason]) {
+                if (($p = $this->patient($last)) && ! $stayOf($last) && $beds($ward, 'available')->count() > 1) {
+                    $this->admissions->admit($this->facility->id, $p->id, $beds($ward, 'available')->value('id'), 'direct', $reason, $this->doctorMembership, null, null, $by);
+                }
             }
-        }
+        });
+        $this->as('Nurse', function (User $by) use ($beds, $stayOf) {
+            [$ward] = self::STAYS['Samplecase'];
+            if (! $beds($ward, 'out_of_service')->exists() && $beds($ward, 'available')->count() > 2) {
+                $this->admissions->setBedStatus($beds($ward, 'available')->get()->last()->id, 'out_of_service', 'Side rail broken, waiting for the workshop (invented)');
+            }
+            // Moving someone leaves a bed behind that has to be cleaned, and a stay with two beds in its history.
+            $stay = $stayOf('Samplecase');
+            if ($stay && ! $beds($ward, 'cleaning')->exists() && $beds($ward, 'available')->exists()) {
+                $this->admissions->transfer($stay->id, $beds($ward, 'available')->value('id'), $by);
+            }
+            // The days so far, as the nightly schedule charges them.
+            foreach (Admission::query()->whereIn('patient_id', $this->ours())->where('status', 'admitted')->get() as $open) {
+                $this->bedDays->accrue($open);
+            }
+        });
     }
 
     private function fillEmergency(): void

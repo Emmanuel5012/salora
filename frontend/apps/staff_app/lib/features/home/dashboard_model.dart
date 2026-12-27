@@ -7,6 +7,7 @@ import '../billing/billing_repository.dart';
 import '../lab/lab_repository.dart';
 import '../pharmacy/pharmacy_repository.dart';
 import '../queues/queue_repository.dart';
+import '../wards/ward_repository.dart';
 
 /// One question the dashboard asks the server. It is only asked when the person may know the answer, and an answer that did not come is never shown as
 /// a zero.
@@ -43,7 +44,6 @@ class Part<T> {
 }
 
 typedef QueueState = ({QueueInfo queue, List<QueueEntryInfo> entries});
-typedef WardBeds = ({String name, int occupied, int free, int other});
 typedef EmergencyState = ({int waitingTriage, int waiting, int inTreatment, Map<String, int> byColour});
 typedef StockItem = ({String name, String onHand, String level, String unit});
 typedef Owed = ({List<InvoiceRow> rows, int minor});
@@ -68,7 +68,7 @@ class DashboardModel extends ChangeNotifier {
     return (rows: rows, minor: rows.fold(0, (s, r) => s + r.balanceMinor));
   });
   late final lab = Part<LabWork>(_can('lab-results.enter'), _lab);
-  late final beds = Part<List<WardBeds>>(['admissions.manage', 'encounters.manage', 'nursing.manage', 'facilities.manage'].any(_can), _beds);
+  late final beds = Part<List<Ward>>(seesWards(session), () async => [for (final w in await WardRepository(_api).wards()) if (w.isActive && w.total > 0) w]);
   late final emergency = Part<EmergencyState>(_can('emergency.manage'), _emergency);
   late final lowStock = Part<List<StockItem>>(_can('inventory.view'), _lowStock);
   late final expiring = Part<({int soon, int expired})>(_can('inventory.view'), () async {
@@ -107,20 +107,6 @@ class DashboardModel extends ChangeNotifier {
   Future<LabWork> _lab() async {
     final p = await LabRepository(_api).worklist(needs: 'open', counts: true);
     return (rows: p.rows, open: p.counts['open'] ?? p.rows.length, overdue: p.counts['overdue'] ?? 0);
-  }
-
-  Future<List<WardBeds>> _beds() async {
-    final answers = await Future.wait([_api.get('wards'), _api.get('admissions/occupancy')]);
-    final by = answers[1]['data'] is Map ? answers[1]['data'] as Map : const {};       // no beds at all comes as an empty list
-    return [
-      for (final w in _rows(answers[0]))
-        if (by[w['id']] is Map)
-          (() {
-            final s = {for (final e in (by[w['id']] as Map).entries) '${e.key}': _int(e.value)};
-            final occupied = s['occupied'] ?? 0, free = s['available'] ?? 0;
-            return (name: '${w['name'] ?? 'Ward'}', occupied: occupied, free: free, other: s.values.fold(0, (a, b) => a + b) - occupied - free);
-          })(),
-    ];
   }
 
   Future<EmergencyState> _emergency() async {

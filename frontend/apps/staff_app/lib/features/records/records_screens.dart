@@ -184,6 +184,9 @@ class InsuranceScreen extends StatelessWidget {
 }
 
 /// Records a death. Deliberately plain and asks for confirmation: the server closes the patient's open visits and appointments and the record can only be reversed by someone with that permission.
+/// Where someone died, in the server's own terms.
+const deathPlaces = {'ward': 'On a ward here', 'ed': 'In the emergency department here', 'clinic': 'In a clinic here', 'in_transit': 'On the way here', 'home': 'At home', 'other': 'Somewhere else'};
+
 class DeathRecordScreen extends StatefulWidget {
   const DeathRecordScreen({super.key, required this.patient, required this.facilityId});
 
@@ -195,8 +198,7 @@ class DeathRecordScreen extends StatefulWidget {
 }
 
 class _DeathRecordScreenState extends State<DeathRecordScreen> {
-  static const places = {'in_facility': 'In this facility', 'on_arrival': 'Brought in dead', 'home': 'At home', 'other': 'Somewhere else'};
-  String _place = 'in_facility';
+  String? _place;
   DateTime _at = DateTime.now();
   final _cause = TextEditingController();
   String? _error;
@@ -251,7 +253,7 @@ class _DeathRecordScreenState extends State<DeathRecordScreen> {
       _error = null;
     });
     try {
-      final r = await RecordsRepository(context.read<Session>().api).recordDeath(patientId: widget.patient.id, facilityId: widget.facilityId, diedAt: _at, place: _place, cause: _cause.text);
+      final r = await RecordsRepository(context.read<Session>().api).recordDeath(patientId: widget.patient.id, facilityId: widget.facilityId, diedAt: _at, place: _place!, cause: _cause.text);
       if (mounted) setState(() {
         _existing = r;
         _busy = false;
@@ -276,8 +278,8 @@ class _DeathRecordScreenState extends State<DeathRecordScreen> {
             DropdownButtonFormField<String>(
               value: _place,
               isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Where'),
-              items: [for (final e in places.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+              decoration: const InputDecoration(labelText: 'Where they died'),
+              items: [for (final e in deathPlaces.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
               onChanged: (v) => setState(() => _place = v ?? _place),
             ),
             const SizedBox(height: 14),
@@ -285,7 +287,7 @@ class _DeathRecordScreenState extends State<DeathRecordScreen> {
             const SizedBox(height: 14),
             KeepTyping(fields: [_cause], child: TextField(controller: _cause, maxLines: 3, maxLength: 2000, decoration: const InputDecoration(labelText: 'Cause of death, as known (optional)'))),
             const SizedBox(height: 8),
-            FilledButton(onPressed: _busy ? null : _save, child: Text(_busy ? 'Saving…' : 'Record death')),
+            FilledButton(onPressed: _busy || _place == null ? null : _save, child: Text(_busy ? 'Saving…' : _place == null ? 'Choose where they died' : 'Record death')),
           ],
         ]),
       );

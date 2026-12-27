@@ -354,7 +354,7 @@ class Pair extends StatelessWidget {
 
 /// One entry in a list: who or what it is, its state in coloured words, and what can be done with it.
 class RowCard extends StatelessWidget {
-  const RowCard({super.key, this.leading, required this.title, this.text, this.pills = const [], this.trailing, this.actions = const [], this.onTap, this.edge});
+  const RowCard({super.key, this.leading, required this.title, this.text, this.pills = const [], this.trailing, this.actions = const [], this.onTap, this.edge, this.quiet = false});
 
   final Widget? leading;
   final String title;
@@ -366,6 +366,11 @@ class RowCard extends StatelessWidget {
 
   /// A coloured outline for an entry that must stand out; a pill must say why in words.
   final Color? edge;
+
+  /// For a line about nothing in particular, such as an empty bed, so that the lines about somebody stand out.
+  final bool quiet;
+
+  TextStyle? _name(TextStyle? base) => base?.copyWith(color: quiet ? SaloraColors.muted : SaloraColors.ink, fontWeight: quiet ? FontWeight.w400 : FontWeight.w700);
 
   @override
   Widget build(BuildContext context) {
@@ -386,7 +391,7 @@ class RowCard extends StatelessWidget {
               if (leading != null) ...[leading!, const SizedBox(width: 12)],
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(title, style: style.titleMedium?.copyWith(color: SaloraColors.ink, fontWeight: FontWeight.w700)),
+                  Text(title, style: _name(style.titleMedium)),
                   if ((text ?? '').isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(text!, style: style.bodyMedium?.copyWith(color: SaloraColors.muted))),
                   if (pills.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Wrap(spacing: 6, runSpacing: 6, children: pills)),
                   if (below) Padding(padding: const EdgeInsets.only(top: 8), child: trailing),
@@ -413,7 +418,7 @@ class RowCard extends StatelessWidget {
           child: columns.line(
             leading: leading == null ? null : SizedBox(height: 40, child: FittedBox(child: leading)),
             title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: style.titleSmall?.copyWith(fontSize: 15, color: SaloraColors.ink, fontWeight: FontWeight.w700)),
+              Text(title, style: _name(style.titleSmall?.copyWith(fontSize: 15))),
               if ((text ?? '').isNotEmpty) Text(text!, style: style.bodyMedium?.copyWith(color: SaloraColors.muted)),
             ]),
             state: pills.isEmpty ? null : Wrap(spacing: 6, runSpacing: 6, children: pills),
