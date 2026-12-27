@@ -106,5 +106,5 @@ class AppLocalizationsHa extends AppLocalizations {
   String get wards => 'Dakunan kwanciya (wards)';
 
   @override
-  String get wardsHint => 'Gadaje, kwantarwa da sallama';
+  String get wardsHint => 'Gadaje, magunguna, zagaye da miƙa aiki';
 }

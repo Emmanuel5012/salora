@@ -106,5 +106,5 @@ class AppLocalizationsYo extends AppLocalizations {
   String get wards => 'Yàrá ìtọ́jú aláìsàn (wards)';
 
   @override
-  String get wardsHint => 'Ibùsùn, ìgbàwọlé àti ìdásílẹ̀';
+  String get wardsHint => 'Ibùsùn, oògùn, àbẹ̀wò àti fífi iṣẹ́ lé ara lọ́wọ́';
 }

@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Nursing on the wards in the staff app
+- **The Wards page has four parts now:** Beds, Medicines, Rounds and Handovers. Each person sees the parts they work with; someone who only runs the beds sees the page as it was.
+- **Medicines:** bed by bed, what is ordered for each patient, with allergies first and when each medicine was last given, by whom. Give, refuse, hold back or miss a dose in a few presses; the button says exactly what will be written ("Record: 1 g given now") and nothing is chosen beforehand. From one patient's chart "Next" leads to the next bed.
+- **The chart of a stay:** what is ordered now, what was stopped and why, what was ordered before the stay, and everything recorded. A wrong entry is corrected with a reason, and both stay readable.
+- **The app never says that a dose is due or late.** How often a medicine is given is written in words by the doctor ("when in pain"), so the app says when it was last given and leaves the judgement to the nurse.
+- **Two nurses cannot give the same dose by accident.** If a colleague recorded the medicine while the form was open, nothing is saved: the newest entry is shown and the nurse decides.
+- **Controlled medicines** need a second person who types their own password, or a written reason why nobody could watch. Before this, a name was enough and nobody confirmed it.
+- **Ward rounds:** start one, see for each patient what was planned last time, write what was found and the plan, mark who should be seen again, and end it. Ending names who was not seen. The notes are also on the page of the stay.
+- **Shift handovers:** one patient after the other, in the usual four parts (situation, background, assessment, what to do), starting from the last text if wanted. How closely a patient must be watched is chosen every time, never filled in. Before sending, the app names patients left out. The next shift reads it with high risk first and confirms it; whoever wrote it cannot.
+- **API:** `GET /wards/{id}/medicines`, `GET /admissions/{id}/medicines`, `GET /admissions/{id}/round-entries`, `GET /medication-administrations/witnesses`, and names and beds on rounds and handovers. **Changed rules:** a witness needs `witness_password`, and a controlled medicine that is given needs a witness or a reason. See API_DOCUMENTATION.md. No database change.
+- **Demo data:** what is ordered for the four patients in beds, doses given, refused, missed and corrected, a round that is finished and one that goes on, and a handover on every ward, one of them waiting to be received. New account "Night Nurse", so that one person can hand over to the other and watch a controlled medicine being given. A demo loaded before this gets it all the next time the button is pressed.
+- **Not in the app yet:** writing a prescription. A doctor cannot order a medicine in the staff app, only through the API, so in a real hospital the ward list stays empty until that screen exists. Also nursing assessments, fluid charts and care plans.
+- The menu words in Hausa, Igbo and Yoruba await review by a speaker.
+
 ### Wards and hospital stays in the staff app
 - **New place in the menu, "Wards",** for people who admit, see patients or nurse. One ward at a time, every bed with who is in it, the responsible doctor, the day of the stay, and whether an empty bed is free, being cleaned or out of use and why. "Beds occupied" and "Beds by ward" on the dashboard lead there.
 - **Admit a patient** from a free bed, from the patient's record, or by completing a visit as "Admitted" (the visit stays linked). The form shows allergies, only the free beds, the price per day, and the doctors who work at that facility.
@@ -14,7 +28,7 @@
 - **Fixed, allergies:** scrolling down a patient's record and back made the allergy box say "Checking…" again. It now stays.
 - **API:** `GET /wards/{id}`, `GET /admissions/attending`, and names on the admission answers, see API_DOCUMENTATION.md. No database change.
 - **Demo data:** three wards with a price per day, four patients in beds who stay for different lengths of time, one bed being cleaned and one out of use. A later day shows stays that ended beside stays that go on. A demo loaded before this gets the new wards the next time the button is pressed; a ward a visitor closed stays closed.
-- **Not in the app yet:** putting bed charges on a bill, ward rounds, shift handovers, and giving medicines on the ward.
+- **Not in the app yet:** putting bed charges on a bill.
 - The menu words in Hausa, Igbo and Yoruba await review by a speaker.
 
 ### Administration portal: an ended sign-in leads to the sign-in page

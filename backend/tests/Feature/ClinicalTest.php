@@ -416,9 +416,15 @@ class ClinicalTest extends TestCase
         $this->as($this->nurse)->postJson("/api/v1/prescription-items/{$item}/administrations", ['status' => 'given'])->assertStatus(422);           // dose required
         $this->as($this->nurse)->postJson("/api/v1/prescription-items/{$item}/administrations", ['status' => 'held'])->assertStatus(422);            // reason required
         $this->as($this->nurse)->postJson("/api/v1/prescription-items/{$item}/administrations", ['status' => 'given', 'dose_given' => '500 mg',
-            'witness_membership_id' => $this->membershipId($this->org, $this->nurse)])->assertStatus(422);                                          // self-witness
+            'witness_membership_id' => $this->membershipId($this->org, $this->nurse), 'witness_password' => self::PASSWORD])->assertStatus(422)->assertJsonPath('error.code', 'invalid_witness');   // self-witness
+        $this->as($this->nurse)->postJson("/api/v1/prescription-items/{$item}/administrations", ['status' => 'given', 'dose_given' => '500 mg',
+            'witness_membership_id' => $this->membershipId($this->org, $witness)])->assertStatus(422);                                                                                     // naming somebody is not enough
+        $this->as($this->nurse)->postJson("/api/v1/prescription-items/{$item}/administrations", ['status' => 'given', 'dose_given' => '500 mg',
+            'witness_membership_id' => $this->membershipId($this->org, $witness), 'witness_password' => 'not-theirs'])->assertStatus(422)->assertJsonPath('error.code', 'invalid_witness');
+        $this->assertTrue(\App\Modules\Audit\Models\AuditLog::query()->where('action', 'medicine.witness_failed')->where('entity_id', $witness->public_id)->exists());
+        $this->assertSame(0, DB::table('medication_administrations')->count());
         $entry = $this->as($this->nurse)->postJson("/api/v1/prescription-items/{$item}/administrations", ['status' => 'given', 'dose_given' => '5000 mg',
-            'witness_membership_id' => $this->membershipId($this->org, $witness)])->assertCreated()->json('data.id');   // a wrong dose recorded
+            'witness_membership_id' => $this->membershipId($this->org, $witness), 'witness_password' => self::PASSWORD])->assertCreated()->json('data.id');   // a wrong dose recorded
 
         // The wrong entry is corrected by a NEW entry; the original stays.
         $this->as($this->nurse)->postJson("/api/v1/medication-administrations/{$entry}/correct", ['status' => 'given', 'dose_given' => '500 mg'])->assertStatus(422);   // a reason is always required
@@ -439,6 +445,49 @@ class ClinicalTest extends TestCase
 
         $this->as($this->doctor)->postJson("/api/v1/prescriptions/{$rx['id']}/cancel", ['reason' => 'Stopped by consultant'])->assertOk();
         $this->as($this->nurse)->postJson("/api/v1/prescription-items/{$item}/administrations", ['status' => 'given', 'dose_given' => '500 mg'])->assertStatus(409)->assertJsonPath('error.code', 'prescription_not_active');
+    }
+
+    public function test_a_dose_somebody_just_recorded_is_not_recorded_twice(): void
+    {
+        $item = $this->rx($this->startEncounter())->json('data.items.0.id');
+        $dose = ['status' => 'given', 'dose_given' => '500 mg', 'entries_seen' => 0];
+        $this->as($this->nurse)->postJson("/api/v1/prescription-items/{$item}/administrations", $dose)->assertCreated();
+
+        $colleague = $this->member($this->org, 'Nurse', [$this->f1->id]);
+        $this->as($colleague)->postJson("/api/v1/prescription-items/{$item}/administrations", $dose)->assertStatus(409)->assertJsonPath('error.code', 'chart_changed');
+        $this->assertSame(1, DB::table('medication_administrations')->count());
+        $this->as($colleague)->postJson("/api/v1/prescription-items/{$item}/administrations", ['entries_seen' => 1] + $dose)->assertCreated();       // having seen it, they may
+        $this->as($colleague)->postJson("/api/v1/prescription-items/{$item}/administrations", ['status' => 'held', 'reason' => 'Asleep'])->assertCreated();   // older apps do not send the count
+    }
+
+    public function test_a_controlled_medicine_needs_a_witness_or_a_written_reason(): void
+    {
+        $drug = $this->inTenant($this->org, fn () => \App\Modules\Pharmacy\Models\Medication::query()->create(['code' => 'MOR10', 'generic_name' => 'Morphine', 'form' => 'injection', 'strength' => '10 mg/ml', 'is_controlled' => true,
+            'inventory_item_id' => \App\Modules\Inventory\Models\InventoryItem::query()->create(['code' => 'MOR10', 'name' => 'Morphine', 'type' => 'medication', 'unit' => 'ampoule'])->id]));
+        $enc = $this->startEncounter();
+        $item = $this->as($this->doctor)->postJson("/api/v1/encounters/{$enc}/prescriptions", ['items' => [['medication_id' => $drug->id, 'medication_name' => 'Morphine', 'dose' => '5 mg', 'route' => 'iv', 'frequency' => 'when in pain', 'duration_days' => 2, 'quantity' => 6]]])
+            ->assertCreated()->json('data.items.0.id');
+        $url = "/api/v1/prescription-items/{$item}/administrations";
+        $witness = $this->member($this->org, 'Nurse', [$this->f1->id]);
+
+        $this->as($this->nurse)->postJson($url, ['status' => 'given', 'dose_given' => '5 mg'])->assertStatus(422)->assertJsonPath('error.code', 'witness_or_reason');
+        $alone = $this->as($this->nurse)->postJson($url, ['status' => 'given', 'dose_given' => '5 mg', 'reason' => 'Alone on the ward at night'])->assertCreated()->json('data.id');
+        $this->as($this->nurse)->postJson($url, ['status' => 'refused', 'reason' => 'Pain has gone'])->assertCreated();                              // nothing was given, so nobody has to watch
+        $this->as($this->nurse)->postJson($url, ['status' => 'given', 'dose_given' => '5 mg', 'witness_membership_id' => $this->membershipId($this->org, $witness), 'witness_password' => self::PASSWORD])
+            ->assertCreated()->assertJsonPath('data.witnessed_by', $witness->id)->assertJsonMissing([self::PASSWORD]);
+        $this->assertNull(DB::table('medication_administrations')->where('id', $alone)->value('witnessed_by'));
+
+        // The list to choose from: others who may record medicines here, by name, and never yourself.
+        $people = $this->as($this->nurse)->getJson("/api/v1/medication-administrations/witnesses?facility_id={$this->f1->id}")->assertOk()->json('data');
+        $this->assertContains($this->membershipId($this->org, $witness), array_column($people, 'membership_id'));
+        $this->assertNotContains($this->membershipId($this->org, $this->nurse), array_column($people, 'membership_id'));
+        $this->assertNotContains($this->membershipId($this->org, $this->doctor), array_column($people, 'membership_id'));
+        $this->as($this->doctor)->getJson("/api/v1/medication-administrations/witnesses?facility_id={$this->f1->id}")->assertForbidden();
+
+        // Somebody whose account was switched off cannot confirm anything, although their password is still theirs.
+        DB::table('users')->where('id', $witness->id)->update(['status' => 'suspended']);
+        $this->as($this->nurse)->postJson($url, ['status' => 'given', 'dose_given' => '5 mg', 'witness_membership_id' => $this->membershipId($this->org, $witness), 'witness_password' => self::PASSWORD])
+            ->assertStatus(422)->assertJsonPath('error.code', 'invalid_witness');
     }
 
     // ------------------------------------------------------------ integrity
@@ -499,7 +548,7 @@ class ClinicalTest extends TestCase
             'to_membership_id' => $this->membershipId($this->org, $elsewhere)])->assertStatus(422);
 
         $item = $this->rx($enc)->json('data.items.0.id');
-        $dose = ['status' => 'given', 'dose_given' => '500 mg'];
+        $dose = ['status' => 'given', 'dose_given' => '500 mg', 'witness_password' => self::PASSWORD];
         $this->as($this->nurse)->postJson("/api/v1/prescription-items/{$item}/administrations", $dose + ['witness_membership_id' => $this->membershipId($this->org, $elsewhere)])->assertStatus(422);
         $this->as($this->nurse)->postJson("/api/v1/prescription-items/{$item}/administrations", $dose + ['witness_membership_id' => $this->membershipId($this->org, $reception)])->assertStatus(422);   // not clinical
         $colleague = $this->member($this->org, 'Nurse', [$this->f1->id]);

@@ -298,7 +298,7 @@ abstract class AppLocalizations {
   /// No description provided for @wardsHint.
   ///
   /// In en, this message translates to:
-  /// **'Beds, admissions and discharges'**
+  /// **'Beds, medicines, rounds and handovers'**
   String get wardsHint;
 }
 

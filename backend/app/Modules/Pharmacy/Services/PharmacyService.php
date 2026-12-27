@@ -8,7 +8,7 @@ use App\Modules\Clinical\Models\Encounter;
 use App\Modules\Clinical\Models\Prescription;
 use App\Modules\Clinical\Models\PrescriptionItem;
 use App\Modules\Clinical\Services\AllergyChecker;
-use App\Modules\Identity\Models\OrganizationMembership;
+use App\Modules\Identity\Services\WitnessConfirmation;
 use App\Modules\Inventory\Exceptions\InventoryException;
 use App\Modules\Inventory\Models\InventoryItem;
 use App\Modules\Inventory\Models\StockLocation;
@@ -22,8 +22,6 @@ use App\Modules\Patients\Services\NumberSequence;
 use App\Support\Tenancy\TenantContext;
 use App\Modules\Finance\Services\LedgerService as LedgerServiceAlias;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\RateLimiter;
 
 /**
  * Pharmacist workflow: screen -> verify -> dispense (from stock, first-expiry-first-out) or over-the-counter sale.
@@ -333,11 +331,7 @@ class PharmacyService
         }
     }
 
-    /**
-     * A controlled medicine needs a second person who is PRESENT: the witness proves it by typing their own password
-     * (a colleague's membership id alone would let the dispenser "witness" themselves). Wrong attempts are throttled
-     * per witness so a stolen session cannot be used to guess a colleague's password.
-     */
+    /** A controlled medicine needs a second person who is present and confirms with their own password (see WitnessConfirmation). */
     private function witnessFor(Medication $med, ?string $membershipId, ?string $password, string $facilityId, User $pharmacist): ?int
     {
         if (! $med->is_controlled) {
@@ -346,21 +340,14 @@ class PharmacyService
         if (! $membershipId || ! $password) {
             throw new PharmacyException('witness_required', "{$med->generic_name} is a controlled medicine: a second person must witness the supply and confirm with their own password.", 422);
         }
-        $m = OrganizationMembership::query()->with('user')->find($membershipId);
-        if (! $m || $m->status !== 'active' || ! $m->canAccessFacility($facilityId) || ! $m->user->can('pharmacy.manage') || $m->user_id === $pharmacist->id) {
-            throw new PharmacyException('invalid_witness', 'The witness must be a different, active pharmacy staff member at this facility.', 422);
-        }
-        $key = 'witness:'.$m->user_id;
-        if (RateLimiter::tooManyAttempts($key, 5)) {
-            throw new PharmacyException('witness_locked', 'Too many failed witness confirmations. Try again later.', 429);
-        }
-        if (! Hash::check($password, $m->user->password)) {
-            RateLimiter::hit($key, 300);
-            throw new PharmacyException('invalid_witness', 'The witness could not be confirmed.', 422, ['failed_witness' => $m->user->public_id]);
-        }
-        RateLimiter::clear($key);
+        [$witness, $problem] = app(WitnessConfirmation::class)->confirm($membershipId, $password, $facilityId, 'pharmacy.manage', $pharmacist);
 
-        return $m->user_id;
+        return match ($problem) {
+            null => $witness->id,
+            'locked' => throw new PharmacyException('witness_locked', 'Too many failed witness confirmations. Try again later.', 429),
+            'failed' => throw new PharmacyException('invalid_witness', 'The witness could not be confirmed.', 422, ['failed_witness' => $witness->public_id]),
+            default => throw new PharmacyException('invalid_witness', 'The witness must be a different, active pharmacy staff member at this facility.', 422),
+        };
     }
 
     private function completeIfFullyDispensed(Prescription $rx): void

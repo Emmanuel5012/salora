@@ -63,18 +63,18 @@ class DemoLoadTest extends TestCase
         $d = $this->load()->assertOk()->json('data');
         $this->assertTrue($d['created']);
         $this->assertSame([], $d['not_loaded']);
-        $this->assertSame(['patients' => 13, 'visits' => 5, 'laboratory requests' => 7, 'hospital stays' => 4, 'appointments' => 13, 'bills' => 6], $d['added']);
+        $this->assertSame(['patients' => 13, 'visits' => 9, 'laboratory requests' => 7, 'hospital stays' => 4, 'medicine records' => 10, 'handovers' => 3, 'appointments' => 13, 'bills' => 6], $d['added']);
         $this->assertSame('DEMO Salora Teaching Hospital', $d['organization']['name']);
         $this->assertSame('0', ini_get('max_execution_time'), 'A process without a time limit is not given one.');
-        $this->assertCount(11, $d['accounts']);
+        $this->assertCount(12, $d['accounts']);
         $this->assertGreaterThanOrEqual(20, strlen($d['password']));
 
-        $this->assertEquals(['waiting' => 5, 'visits' => 4, 'in a bed' => 4, 'free beds' => 8, 'beds being cleaned' => 1, 'beds out of use' => 1, 'emergency' => 3, 'dangerous results' => 2, 'asked for a time' => 6, 'booked' => 2,
+        $this->assertEquals(['waiting' => 5, 'visits' => 8, 'in a bed' => 4, 'free beds' => 8, 'beds being cleaned' => 1, 'beds out of use' => 1, 'emergency' => 3, 'dangerous results' => 2, 'asked for a time' => 6, 'booked' => 2,
             'laboratory' => ['collect' => 1, 'receive' => 1, 'enter' => 3, 'verify' => 2]], $this->open());
         $this->assertSame(['bank_transfer', 'card_pos', 'cash'], DB::table('payments')->orderBy('method')->pluck('method')->all());
         $this->assertSame(1, DB::table('invoices')->where('status', 'draft')->count());
-        $this->assertSame(2, DB::table('prescriptions')->where('status', 'verified')->count());
-        $this->assertSame(2, DB::table('patient_allergies')->count());
+        $this->assertSame(5, DB::table('prescriptions')->where('status', 'verified')->count());
+        $this->assertSame(3, DB::table('patient_allergies')->count());
         $this->assertSame(1, DB::table('referrals')->where('status', 'issued')->count());
         $this->assertSame(3, DB::table('beds')->where('status', 'occupied')->distinct()->count('ward_id'), 'Someone is in every ward.');
         $this->assertSame([1200000, 1200000, 1500000, 2000000], DB::table('bed_day_charges')->orderBy('rate_minor')->pluck('rate_minor')->map(fn ($r) => (int) $r)->all(), 'A day each, at the price of their ward.');
@@ -129,7 +129,7 @@ class DemoLoadTest extends TestCase
         $d = $this->load()->assertOk()->json('data');
         $this->assertFalse($d['created']);
         $this->assertSame([], $d['not_loaded']);
-        $this->assertSame(['visits' => 4, 'laboratory requests' => 6, 'hospital stays' => 4, 'appointments' => 13, 'bills' => 2], $d['added']);
+        $this->assertSame(['visits' => 8, 'laboratory requests' => 6, 'hospital stays' => 4, 'medicine records' => 10, 'handovers' => 3, 'appointments' => 13, 'bills' => 2], $d['added']);
         $this->assertEquals($day, $this->open(), 'Every department looks as full as on the first day, and nothing of the old day is left open.');
         $this->assertSame(13, DB::table('patients')->count(), 'The same people come back.');
         $this->assertSame('verified', $org->fresh()->status);
@@ -149,6 +149,77 @@ class DemoLoadTest extends TestCase
         $this->assertSame(['admitted'], DB::table('admissions')->where('patient_id', $id('Placeholder'))->pluck('status')->all(), 'Still here after one night.');
         $this->assertSame(2, DB::table('bed_day_charges as c')->join('admissions as a', 'a.id', '=', 'c.admission_id')->where('a.patient_id', $id('Placeholder'))->count());
         $this->assertSame(['discharged', 'admitted'], DB::table('admissions')->where('patient_id', $id('Exampleton'))->orderBy('number')->pluck('status')->all(), 'One stay to read back, and one that goes on.');
+    }
+
+    /** @return array<string, int> what the ward screens show of today */
+    private function nursing(): array
+    {
+        $today = fn (string $table, string $when) => DB::table($table)->where($when, '>=', now()->startOfDay());
+
+        return ['doses' => $today('medication_administrations', 'administered_at')->count(), 'corrected' => $today('medication_administrations', 'administered_at')->whereNotNull('corrects_id')->count(),
+            'rounds going on' => DB::table('ward_rounds')->whereNull('ended_at')->count(), 'rounds ended' => $today('ward_rounds', 'started_at')->whereNotNull('ended_at')->count(),
+            'handovers' => $today('ward_handovers', 'handed_over_at')->count(), 'waiting' => $today('ward_handovers', 'handed_over_at')->whereNull('acknowledged_at')->count()];
+    }
+
+    private const NURSING = ['doses' => 10, 'corrected' => 1, 'rounds going on' => 1, 'rounds ended' => 1, 'handovers' => 3, 'waiting' => 1];
+
+    public function test_the_wards_have_medicines_rounds_and_a_handover_that_waits_for_the_nurse(): void
+    {
+        $this->load()->assertOk();
+        $this->assertSame(self::NURSING, $this->nursing());
+        $org = app(DemoHospital::class)->find();
+        $nurse = User::query()->where('email', 'demo.nurse@salora-demo.example.test')->firstOrFail();
+        $ward = DB::table('wards')->where('name', 'DEMO General Ward')->value('id');
+
+        $chart = $this->actingAsMember($nurse, $org)->getJson("/api/v1/wards/{$ward}/medicines")->assertOk()->json('data.0');
+        $this->assertSame('Aspirin', $chart['allergies'][0]['allergen']);
+        $this->assertEqualsCanonicalizing(['DEMO Insulin' => 'current', 'DEMO Paracetamol' => 'current', 'DEMO Amoxicillin' => 'stopped'], array_column($chart['medicines'], 'state', 'name'));
+        $insulin = collect($chart['medicines'])->firstWhere('name', 'DEMO Insulin');
+        $this->assertSame('8 units', $insulin['last_given']['dose_given'], 'The corrected entry counts, not the wrong one.');
+
+        // The nurse of the day can take over from the night; the night nurse wrote it and cannot.
+        $waiting = collect($this->getJson("/api/v1/wards/{$ward}/handovers")->assertOk()->json('data'))->firstWhere('acknowledged_at', null);
+        $this->assertFalse($waiting['is_yours']);
+        $this->postJson("/api/v1/ward-handovers/{$waiting['id']}/acknowledge")->assertOk();
+        // A controlled medicine can be witnessed: there is a second nurse to do it.
+        $this->assertContains('Demo Night Nurse', array_column($this->getJson('/api/v1/medication-administrations/witnesses?facility_id='.DB::table('wards')->where('id', $ward)->value('facility_id'))->assertOk()->json('data'), 'name'));
+    }
+
+    public function test_the_next_day_the_same_stay_goes_on_with_its_medicines(): void
+    {
+        $this->load()->assertOk();
+        $stay = DB::table('admissions as a')->join('patients as p', 'p.id', '=', 'a.patient_id')->where('p.last_name', 'Placeholder')->first(['a.id', 'a.encounter_id']);
+        Carbon::setTestNow(now()->addDay());
+        $this->assertSame([], $this->load()->assertOk()->json('data.not_loaded'));
+
+        $this->assertSame(self::NURSING, $this->nursing(), 'A new day on the wards, and yesterday\'s round is over.');
+        $this->assertSame('open', DB::table('encounters')->where('id', $stay->encounter_id)->value('status'), 'The visit goes on for as long as the stay.');
+        $this->assertSame(1, DB::table('prescriptions')->where('encounter_id', $stay->encounter_id)->count(), 'Ordered once, given on both days.');
+        $this->assertSame(6, DB::table('medication_administrations as m')->join('prescription_items as i', 'i.id', '=', 'm.prescription_item_id')->join('prescriptions as p', 'p.id', '=', 'i.prescription_id')->where('p.encounter_id', $stay->encounter_id)->count());
+        $this->assertSame(0, DB::table('encounters as e')->join('admissions as a', 'a.encounter_id', '=', 'e.id')->where('a.status', 'discharged')->where('e.status', 'open')->count());
+    }
+
+    public function test_a_demo_made_before_the_nursing_screens_gets_their_records_in_the_same_hospital(): void
+    {
+        $this->load()->assertOk();
+        $org = app(DemoHospital::class)->find();
+        // How a demo from an earlier version looks: people in a bed without a visit, no second nurse and three medicines fewer.
+        DB::table('admissions')->update(['encounter_id' => null]);
+        DB::table('ward_handovers')->whereNull('acknowledged_at')->update(['handed_over_at' => now()->subDays(2)]);
+        $night = User::query()->where('email', 'demo.night-nurse@salora-demo.example.test')->firstOrFail();
+        DB::table('users')->where('id', $night->id)->update(['email' => 'someone.else@example.test']);
+        DB::table('medications')->where('generic_name', 'DEMO Insulin')->update(['generic_name' => 'Another one', 'code' => 'OTHER']);
+        DB::table('inventory_items')->where('code', 'DEMO-INSUL100')->update(['code' => 'OTHER']);
+
+        $d = $this->load()->assertOk()->json('data');
+        $this->assertFalse($d['created']);
+        $this->assertSame([], $d['not_loaded']);
+        $this->assertSame(['visits' => 4, 'medicine records' => 10, 'handovers' => 1], $d['added'], 'Each stay gets the visit its orders belong to.');
+        $this->assertSame($org->id, app(DemoHospital::class)->find()->id);
+        $this->assertSame(0, DB::table('admissions')->whereNull('encounter_id')->count());
+        $this->assertSame(1, DB::table('medications')->where('generic_name', 'DEMO Insulin')->count());
+        $this->assertSame(1, DB::table('users')->where('email', 'demo.night-nurse@salora-demo.example.test')->count());
+        $this->assertSame(1, DB::table('ward_handovers')->where('handed_over_at', '>=', now()->startOfDay())->whereNull('acknowledged_at')->count());
     }
 
     public function test_a_demo_made_before_a_ward_existed_gets_it_in_the_same_hospital(): void
@@ -253,7 +324,7 @@ class DemoLoadTest extends TestCase
         $d = $this->load()->assertOk()->json('data');
         $this->assertSame(['Laboratory'], array_column($d['not_loaded'], 'part'));
         $this->assertStringContainsString('inactive', $d['not_loaded'][0]['reason']);
-        $this->assertSame(4, $d['added']['visits']);
+        $this->assertSame(6, $d['added']['visits'], 'Four in the clinic, and two people who came into a bed.');
         $this->assertArrayNotHasKey('laboratory requests', $d['added'], 'Half a laboratory day is not left behind.');
     }
 
@@ -273,7 +344,7 @@ class DemoLoadTest extends TestCase
         Carbon::setTestNow(now()->addDay());
         $this->assertSame(0, Artisan::call('salora:seed-demo', ['--refresh' => true]));
         $out = Artisan::output();
-        $this->assertStringContainsString('4 visits', $out);
+        $this->assertStringContainsString('6 visits', $out);
         $this->assertStringContainsString('keep the password they have', $out);
         $this->assertStringNotContainsString('Not loaded', $out);
     }

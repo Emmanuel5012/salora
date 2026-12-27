@@ -5,11 +5,14 @@ namespace App\Modules\Platform\Demo;
 use App\Models\User;
 use App\Modules\Audit\Services\AuditLogger;
 use App\Modules\Clinical\Models\Encounter;
+use App\Modules\Clinical\Models\MedicationAdministration;
 use App\Modules\Clinical\Models\Prescription;
+use App\Modules\Clinical\Models\PrescriptionItem;
 use App\Modules\Clinical\Models\Referral;
 use App\Modules\Clinical\Models\VitalSign;
 use App\Modules\Clinical\Services\ClinicalNoteService;
 use App\Modules\Clinical\Services\EncounterService;
+use App\Modules\Clinical\Services\MedicineRecord;
 use App\Modules\Clinical\Services\PrescriptionService;
 use App\Modules\Clinical\Services\ReferralService;
 use App\Modules\Facilities\Models\Facility;
@@ -30,9 +33,12 @@ use App\Modules\Operations\Models\Admission;
 use App\Modules\Operations\Models\Bed;
 use App\Modules\Operations\Models\EdVisit;
 use App\Modules\Operations\Models\Ward;
+use App\Modules\Operations\Models\WardHandover;
+use App\Modules\Operations\Models\WardRound;
 use App\Modules\Operations\Services\AdmissionService;
 use App\Modules\Operations\Services\BedDayService;
 use App\Modules\Operations\Services\EmergencyService;
+use App\Modules\Operations\Services\WardCareService;
 use App\Modules\Patients\Models\Patient;
 use App\Modules\Patients\Services\PatientService;
 use App\Modules\Pharmacy\Models\Medication;
@@ -79,12 +85,47 @@ class DemoActivity
         'Exampleton' => ['DEMO Maternity Ward', 1, 'Labour started at full term (invented).', 'Mother and baby are well and go home. Check in six weeks (invented).'],
     ];
 
+    /**
+     * What the people in a bed get: last name => [[medicine, dose, route, how often, days, quantity]]. Invented like everything else here: not a guide to treating anybody.
+     * The last prescription of a stay in STOPPED was ended by the doctor.
+     */
+    private const MEDICINES = [
+        'Samplecase' => [['DEMO Insulin', '8 units', 'sc', 'before every meal', 5, 3], ['DEMO Paracetamol', '2 tablets', 'oral', 'when in pain, up to 4 times a day', 5, 20]],
+        'Placeholder' => [['DEMO Artesunate', '60 mg', 'iv', 'every 12 hours', 2, 4], ['DEMO Paracetamol', 'half a tablet', 'oral', 'when the fever is high, up to 4 times a day', 3, 6]],
+        'Fictional' => [['DEMO Salbutamol', '2 puffs', 'inhaled', 'every 4 hours', 2, 1]],
+        'Exampleton' => [['DEMO Morphine', '5 mg', 'im', 'once, when the pain is strong', 1, 1], ['DEMO Paracetamol', '2 tablets', 'oral', '3 times a day', 3, 18]],
+    ];
+
+    private const STOPPED = ['Samplecase' => [['DEMO Amoxicillin', '1 capsule', 'oral', 'twice daily', 5, 10], 'The urine test was clear, so no antibiotic is needed (invented).']];
+
+    /** Today on the ward: last name => [[minutes ago, who, medicine, what happened, dose, reason]]. An entry with a dose AND "instead of" is written wrong first and then corrected. */
+    private const DOSES = [
+        'Samplecase' => [[240, 'Night Nurse', 'DEMO Insulin', 'given', '8 units', null, null], [150, 'Nurse', 'DEMO Paracetamol', 'refused', null, 'No pain at the moment (invented)', null], [45, 'Nurse', 'DEMO Insulin', 'given', '8 units', 'One zero too many when it was typed (invented)', '80 units']],
+        'Placeholder' => [[230, 'Night Nurse', 'DEMO Artesunate', 'given', '60 mg', null, null], [200, 'Night Nurse', 'DEMO Paracetamol', 'given', 'half a tablet', null, null], [30, 'Nurse', 'DEMO Paracetamol', 'held', null, 'Asleep, no fever (invented)', null]],
+        'Fictional' => [[215, 'Night Nurse', 'DEMO Salbutamol', 'given', '2 puffs', null, null], [35, 'Nurse', 'DEMO Salbutamol', 'missed', null, 'Inhaler not on the ward, asked the pharmacy (invented)', null]],
+        'Exampleton' => [[90, 'Nurse', 'DEMO Morphine', 'given', '5 mg', 'Alone on the ward, nobody could watch (invented)', null]],
+    ];
+
+    /** What the doctor found today: last name => [found, plan, to be seen again]. */
+    private const FOUND = [
+        'Samplecase' => ['Blood sugar is coming down. Drinks and eats a little (invented).', 'Go on with insulin before meals. Reading before every meal and at 22:00.', true],
+        'Placeholder' => ['Fever is lower, no vomiting since the morning (invented).', 'Second dose tonight. Start to drink, then tablets when that goes well.', true],
+    ];
+
+    /** What the night shift passed on: last name => [risk, situation, background, assessment, what to do]. All invented. */
+    private const PASSED_ON = [
+        'Samplecase' => ['high', 'Blood sugar was 18 at 05:00 and 14 after insulin (invented).', 'Diabetes for ten years. Came in with a very high blood sugar.', 'Better, but it can drop quickly after the next dose.', 'Reading before breakfast, then insulin. Call the doctor below 4 or above 20.'],
+        'Placeholder' => ['watch', 'Slept from 02:00. Vomited once at midnight (invented).', 'Severe malaria, first dose into a vein has been given.', 'Tired, but answers and drinks small sips.', 'Temperature every four hours. Second dose tonight.'],
+        'Fictional' => ['none', 'Breathes easily, no wheeze when asleep (invented).', 'Asthma attack yesterday, better after the inhaler.', 'Stable.', 'Two puffs every four hours. Show the mother how to use the inhaler.'],
+        'Exampleton' => ['watch', 'Contractions every five minutes since 04:00 (invented).', 'First baby, full term, no problems in pregnancy.', 'Doing well. Tired.', 'Call the midwife when they come every three minutes.'],
+    ];
+
     /** Given where a rule asks for a clinical reason, for example when a patient already has the same test open from an earlier day. */
     private const REASON = 'DEMO DATA: invented work for a new demonstration day';
 
     private Facility $facility;
 
-    /** @var array<string, User> the demo staff by role */
+    /** @var array<string, User> the demo staff by role, and the second nurse by name */
     private array $staff;
 
     private string $doctorMembership;
@@ -99,6 +140,7 @@ class DemoActivity
         private readonly PatientService $patients, private readonly AppointmentService $appointments, private readonly EncounterService $encounters,
         private readonly ClinicalNoteService $notes, private readonly PrescriptionService $prescriptions, private readonly PharmacyService $pharmacy, private readonly ReferralService $referrals,
         private readonly LabWorkflow $lab, private readonly LabReleaseService $releases, private readonly BillingService $billing, private readonly PaymentService $payments,
+        private readonly MedicineRecord $medicines, private readonly WardCareService $wardCare,
         private readonly AdmissionService $admissions, private readonly BedDayService $bedDays, private readonly EmergencyService $emergency, private readonly AuditLogger $audit,
     ) {}
 
@@ -119,6 +161,8 @@ class DemoActivity
         $part('Laboratory', $this->fillLaboratory(...));
         $part('Bills and payments', $this->fillBilling(...));
         $part('Beds', $this->fillBeds(...));
+        $part('Medicines on the wards', $this->fillMedicines(...));
+        $part('Rounds and handovers', $this->fillShifts(...));
         $part('Emergency', $this->fillEmergency(...));
     }
 
@@ -149,7 +193,7 @@ class DemoActivity
                 $this->people[$last] = $patient;
             }
         }
-        foreach ([['Testperson', 'Penicillin', 'severe', 'Anaphylaxis'], ['Examplecase', 'Latex', 'mild', 'Rash']] as [$last, $allergen, $severity, $reaction]) {
+        foreach ([['Testperson', 'Penicillin', 'severe', 'Anaphylaxis'], ['Examplecase', 'Latex', 'mild', 'Rash'], ['Samplecase', 'Aspirin', 'severe', 'Swelling of the face']] as [$last, $allergen, $severity, $reaction]) {
             $patient = $this->patient($last);
             if ($patient && ! $patient->allergies()->exists()) {
                 $this->as('Doctor', fn (User $by) => $patient->allergies()->create(['allergen' => $allergen, 'severity' => $severity, 'reaction' => $reaction, 'recorded_by' => $by->id]));
@@ -167,7 +211,12 @@ class DemoActivity
     private function finishEarlierDays(): void
     {
         $this->as('Doctor', function (User $by) {
-            foreach (Encounter::query()->whereIn('patient_id', $this->ours())->where('status', 'open')->where('started_at', '<', $this->today)->get() as $visit) {
+            foreach (WardRound::query()->whereIn('ward_id', $this->wards()->pluck('id'))->whereNull('ended_at')->where('started_at', '<', $this->today)->get() as $round) {
+                $this->wardCare->endRound($round, null, $by);
+            }
+            // A visit that belongs to a stay goes on for as long as the stay does.
+            $inBed = fn () => Admission::query()->whereIn('patient_id', $this->ours())->where('status', 'admitted')->whereNotNull('encounter_id')->pluck('encounter_id');
+            foreach (Encounter::query()->whereIn('patient_id', $this->ours())->where('status', 'open')->where('started_at', '<', $this->today)->whereNotIn('id', $inBed())->get() as $visit) {
                 $this->encounters->complete($visit, 'discharged', 'Come back if it does not get better.');
             }
             foreach (EdVisit::query()->whereIn('patient_id', $this->ours())->whereIn('status', EmergencyService::OPEN)->where('arrived_at', '<', $this->today)->get() as $visit) {
@@ -184,6 +233,9 @@ class DemoActivity
                 [, $nights, , $summary] = self::STAYS[$names[$stay->patient_id]] ?? [null, 1, null, 'Better after a night of observation (invented).'];
                 if ($stay->admitted_at->lt($this->today->subDays($nights - 1))) {
                     $this->admissions->discharge($stay->id, 'discharged', $summary, $by);
+                    if ($stay->encounter_id && ($visit = Encounter::query()->where('status', 'open')->find($stay->encounter_id))) {
+                        $this->encounters->complete($visit, 'discharged', $summary);
+                    }
                     $this->admissions->setBedStatus($stay->bed_id, 'available', null);
                 }
             }
@@ -510,6 +562,111 @@ class DemoActivity
                 $this->bedDays->accrue($open);
             }
         });
+    }
+
+    /** The demo's own patients who are in a bed now, by last name. @return array<string, Admission> */
+    private function inBed(): array
+    {
+        $stays = Admission::query()->whereIn('patient_id', $this->ours())->where('status', 'admitted')->get()->keyBy('patient_id');
+
+        return array_filter(array_map(fn (string $last) => $stays[$this->patient($last)?->id] ?? null, array_combine($names = array_keys(self::STAYS), $names)));
+    }
+
+    /** So many minutes before now, but never before this day began. */
+    private function earlier(int $minutes): CarbonImmutable
+    {
+        return now()->toImmutable()->subMinutes($minutes)->max($this->today);
+    }
+
+    /** What was ordered for the people in a bed, and what they were given today. */
+    private function fillMedicines(): void
+    {
+        foreach ($this->inBed() as $last => $stay) {
+            // The orders belong to a visit. A stay from before the wards had medicines gets one now.
+            if (! $stay->encounter_id) {
+                $visit = $this->as('Doctor', fn (User $by) => $this->encounters->start(['patient_id' => $stay->patient_id, 'facility_id' => $this->facility->id, 'type' => 'inpatient', 'chief_complaint' => $stay->reason], $by, $this->doctorMembership));
+                $visit->forceFill(['started_at' => $this->earlier(300)])->save();
+                $stay->forceFill(['encounter_id' => $visit->id])->save();
+            }
+            if (! Prescription::query()->where('encounter_id', $stay->encounter_id)->exists()) {
+                $this->orderFor($last, Encounter::query()->findOrFail($stay->encounter_id));
+            }
+            $items = PrescriptionItem::query()->whereIn('prescription_id', Prescription::query()->where('encounter_id', $stay->encounter_id)->whereIn('status', ['issued', 'verified'])->select('id'))->get()->keyBy('medication_name');
+            if (MedicationAdministration::query()->whereIn('prescription_item_id', $items->pluck('id'))->where('administered_at', '>=', $this->today)->exists()) {
+                continue;
+            }
+            foreach (self::DOSES[$last] as [$ago, $who, $medicine, $status, $dose, $reason, $wrong]) {
+                if (! isset($items[$medicine])) {
+                    continue;
+                }
+                $entry = ['status' => $status, 'dose_given' => $dose, 'administered_at' => $this->earlier($ago)->toIso8601String(), 'reason' => $wrong ? null : $reason];
+                $this->as($who, function (User $by) use ($items, $medicine, $entry, $wrong, $reason) {
+                    $made = $this->medicines->record($items[$medicine], $wrong ? ['dose_given' => $wrong] + $entry : $entry, $by);
+                    $wrong && $this->medicines->correct($made, ['reason' => $reason] + $entry, $by);
+                });
+            }
+        }
+    }
+
+    private function orderFor(string $last, Encounter $visit): void
+    {
+        $line = function (array $m): array {
+            [$name, $dose, $route, $often, $days, $quantity] = $m;
+
+            return ['medication_id' => Medication::query()->where('generic_name', $name)->where('is_active', true)->value('id'), 'medication_name' => $name, 'dose' => $dose, 'route' => $route, 'frequency' => $often, 'duration_days' => $days, 'quantity' => $quantity];
+        };
+        $order = fn (array $lines) => $this->as('Doctor', fn (User $by) => $this->prescriptions->issue($visit, array_map($line, $lines), $by, self::REASON, null, self::REASON, null, ['interaction_override_reason' => self::REASON]));
+
+        $made = [$order(self::MEDICINES[$last])];
+        if (isset(self::STOPPED[$last])) {
+            [$medicine, $why] = self::STOPPED[$last];
+            $made[] = $stopped = $order([$medicine]);
+            $this->as('Doctor', fn () => $this->prescriptions->cancel($stopped, $why));
+        }
+        foreach ($made as $rx) {
+            $rx->refresh()->forceFill(['created_at' => $this->earlier(290)])->save();
+        }
+        // The pharmacy has looked at all of them but one, which shows what an unchecked order looks like.
+        if ($last !== 'Fictional') {
+            $this->as('Pharmacist', fn (User $by) => $this->pharmacy->verify($made[0]->refresh(), 'approved', null, self::REASON, true, [], $by));
+        }
+    }
+
+    /** A handover from the night on every ward with patients, one of them waiting for the nurse, and a round: finished on one ward, going on in another. */
+    private function fillShifts(): void
+    {
+        $stays = collect($this->inBed());
+        $waits = ($stays['Samplecase'] ?? $stays->last())?->ward_id;          // on this ward the handover is still to be received
+        foreach ($this->wards() as $ward) {
+            $here = $stays->filter(fn (Admission $a) => $a->ward_id === $ward->id);
+            if ($here->isEmpty()) {
+                continue;
+            }
+            if (! WardHandover::query()->where('ward_id', $ward->id)->where('handed_over_at', '>=', $this->today)->exists()) {
+                $items = $here->map(fn (Admission $a, string $last) => ['admission_id' => $a->id] + array_combine(['risk', 'situation', 'background', 'assessment', 'recommendation'], self::PASSED_ON[$last]))->values()->all();
+                $said = $this->as('Night Nurse', fn (User $by) => $this->wardCare->handOver($ward, ['shift' => 'night', 'summary' => 'One oxygen cylinder is nearly empty, a new one has been asked for (invented).', 'items' => $items], $by));
+                $said->forceFill(['handed_over_at' => $this->earlier(180)])->save();
+                if ($ward->id !== $waits) {
+                    $this->as('Nurse', fn (User $by) => $this->wardCare->receive($said, $by));
+                    $said->refresh()->forceFill(['acknowledged_at' => $this->earlier(170)])->save();
+                }
+            }
+            $seen = $here->intersectByKeys(self::FOUND);
+            if ($seen->isEmpty() || WardRound::query()->where('ward_id', $ward->id)->where(fn ($q) => $q->where('started_at', '>=', $this->today)->orWhereNull('ended_at'))->exists()) {
+                continue;
+            }
+            $this->as('Doctor', function (User $by) use ($ward, $seen, $here) {
+                $round = $this->wardCare->startRound($ward, $by);
+                $round->forceFill(['started_at' => $this->earlier(120)])->save();
+                foreach ($seen as $last => $stay) {
+                    [$note, $plan, $again] = self::FOUND[$last];
+                    $this->wardCare->seeOnRound($round, ['admission_id' => $stay->id, 'note' => $note, 'plan' => $plan, 'needs_review' => $again], $by)->forceFill(['seen_at' => $this->earlier(110)])->save();
+                }
+                if ($seen->count() === $here->count()) {
+                    $this->wardCare->endRound($round, 'Everybody was seen. Beds are clean and ready (invented).', $by)->forceFill(['ended_at' => $this->earlier(100)])->save();
+                }
+            });
+        }
     }
 
     private function fillEmergency(): void

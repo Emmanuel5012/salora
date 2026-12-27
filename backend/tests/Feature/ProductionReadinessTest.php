@@ -94,16 +94,16 @@ class ProductionReadinessTest extends TestCase
 
         $org = Organization::query()->where('name', 'like', 'DEMO %')->firstOrFail();
         $this->assertSame('DEMO Salora Teaching Hospital', $org->name);
-        $this->assertSame(10, DB::table('users')->where('email', 'like', '%@salora-demo.example.test')->count(), 'Reserved example domain only.');
+        $this->assertSame(11, DB::table('users')->where('email', 'like', '%@salora-demo.example.test')->count(), 'Reserved example domain only.');
             $this->assertGreaterThan(100, DB::table('schedule_slots')->where('organization_id', $org->id)->where('status', 'open')->count(), 'Times a patient can pick online.');
         $this->assertSame(13, DB::table('patients')->where('organization_id', $org->id)->count());
         $this->assertSame(['DEMO Children\'s Ward' => 4, 'DEMO General Ward' => 6, 'DEMO Maternity Ward' => 4],
             DB::table('beds as b')->join('wards as w', 'w.id', '=', 'b.ward_id')->where('b.organization_id', $org->id)->orderBy('w.name')->pluck('w.name')->countBy()->all());
         // A stocked dispensary, every name labelled DEMO, one controlled medicine, real stock through the ledger.
-        $this->assertSame(3, DB::table('medications')->where('organization_id', $org->id)->where('generic_name', 'like', 'DEMO %')->count());
+        $this->assertSame(6, DB::table('medications')->where('organization_id', $org->id)->where('generic_name', 'like', 'DEMO %')->count());
         $this->assertSame(1, DB::table('medications')->where('organization_id', $org->id)->where('is_controlled', true)->count());
         $this->assertSame(1, DB::table('stock_locations')->where('organization_id', $org->id)->where('name', 'DEMO Dispensary')->count());
-        $this->assertEquals(750.0, (float) DB::table('stock_balances')->where('organization_id', $org->id)->sum('quantity'), '500 + 200 + 50 received through the stock ledger.');
+        $this->assertEquals(880.0, (float) DB::table('stock_balances')->where('organization_id', $org->id)->sum('quantity'), '500 + 200 + 50 + 40 + 60 + 30 received through the stock ledger.');
         // Two published marketplace listings, visible to the public without any sign-in, every name labelled DEMO.
         $listed = $this->getJson('/api/v1/public/facilities')->assertOk()->json('data');
         $this->assertEqualsCanonicalizing(['DEMO Main Hospital', 'DEMO Riverside Clinic'], array_column($listed, 'display_name'));

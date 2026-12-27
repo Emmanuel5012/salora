@@ -159,6 +159,10 @@ Only in the hospital workspace (staff app on a computer):
 | Bars | `Bars`, `Fraction` | One colour, longest first, every value written beside its bar. Used instead of a chart that must be read off a scale |
 | Allergies | `AllergyBox` | On the patient, visit, prescription and dispensing pages. It has four states: checking, none recorded, the list in red, and could not be loaded. "Could not be loaded" is never shown as "none". It is kept while the page is open, so scrolling never turns it back into "checking" |
 | Ward board | `WardBoardScreen`, `BedTag`, `bedPill` | One row per bed, in the order of the ward. A bed's state is an icon and a word as well as a colour. An empty bed is written quietly (`RowCard.quiet`), so the patients stand out |
+| Parts of one workplace | `WardBoardScreen` with `TabBar` | When people work in one place on several things (beds, medicines, rounds, handovers), they are parts of that page, not new places in the menu. Someone with one part sees no tabs |
+| A medicine and what happened to it | `MedicineLine`, `LastDose`, `dosePill` | Name, dose, route and how often; then when it was last given and by whom. Never "due" or "late" |
+| Who this is about, on a ward | `OnWardTitle` | Bed, name, age and record number, then allergies or warnings |
+| Recording something that was done | `RecordMedicineScreen` | Nothing chosen beforehand, and the button says in full what will be written |
 | Choosing a bed | `BedPicker` | Only free beds, by ward, with the price per day. The button names the bed it will use |
 | Unsaved words | `KeepTyping` | Around every form. Going back or choosing in the menu asks first when something was typed |
 

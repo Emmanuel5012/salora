@@ -10,10 +10,11 @@ use App\Modules\Operations\Models\Bed;
 use App\Modules\Operations\Models\Ward;
 use App\Modules\Operations\Models\WardHandover;
 use App\Modules\Operations\Models\WardHandoverItem;
+use App\Modules\Operations\Services\WardCareService;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
@@ -25,20 +26,23 @@ class WardHandoverController extends Controller
 {
     use ScopesToFacilities;
 
-    public function __construct(private readonly TenantContext $tenant, private readonly AuditLogger $audit) {}
+    public function __construct(private readonly TenantContext $tenant, private readonly AuditLogger $audit, private readonly WardCareService $care) {}
 
-    /** Who is on the ward now (the checklist the handover should cover). */
+    /** Who is on the ward now (the checklist the handover should cover), with what was last said about each of them. */
     public function draft(string $wardId): JsonResponse
     {
         Gate::authorize('nursing.manage');
         $ward = $this->ward($wardId);
-        $admitted = Admission::query()->where('ward_id', $ward->id)->where('status', 'admitted')->orderBy('admitted_at')->get();
-        $people = $this->patientSummaries($admitted->pluck('patient_id'));
-        $beds = Bed::query()->whereIn('id', $admitted->pluck('bed_id'))->pluck('label', 'id');
-        $last = WardHandover::query()->where('ward_id', $ward->id)->orderByDesc('handed_over_at')->first();
+        $admitted = $this->care->onWard($ward->id);
+        $people = $this->patientsInBed($admitted->pluck('patient_id'));
+        $beds = $this->beds($admitted);
+        $last = $this->care->lastHandover($ward->id);
+        $said = $this->canReadClinical() ? WardHandoverItem::query()->whereIn('admission_id', $admitted->pluck('id'))->orderBy('id')->get()->keyBy('admission_id') : collect();
+        $when = WardHandover::query()->whereIn('id', $said->pluck('handover_id'))->pluck('handed_over_at', 'id');
 
-        return response()->json(['data' => ['ward_id' => $ward->id, 'last_handover_at' => $last?->handed_over_at,
-            'patients' => $admitted->map(fn ($a) => ['admission_id' => $a->id, 'patient' => $people[$a->patient_id] ?? null, 'bed' => $beds[$a->bed_id] ?? null, 'admitted_at' => $a->admitted_at])->values()]]);
+        return response()->json(['data' => ['ward_id' => $ward->id, 'ward_name' => $ward->name, 'last_handover_at' => $last?->handed_over_at, 'last_handover_id' => $last?->id,
+            'patients' => $admitted->map(fn ($a) => ['admission_id' => $a->id, 'patient' => $people[$a->patient_id] ?? null, 'bed' => $beds[$a->id] ?? null, 'admitted_at' => $a->admitted_at,
+                'last_item' => ($i = $said[$a->id] ?? null) ? ['handed_over_at' => $when[$i->handover_id] ?? null] + $i->only(['risk', 'situation', 'background', 'assessment', 'recommendation']) : null])->values()]]);
     }
 
     public function store(Request $request, string $wardId): JsonResponse
@@ -50,26 +54,11 @@ class WardHandoverController extends Controller
             'items' => ['present', 'array', 'max:100'], 'items.*.admission_id' => ['required', 'string', 'size:26', 'distinct'], 'items.*.situation' => ['required', 'string', 'min:3', 'max:2000'],
             'items.*.background' => ['nullable', 'string', 'max:2000'], 'items.*.assessment' => ['nullable', 'string', 'max:2000'], 'items.*.recommendation' => ['nullable', 'string', 'max:2000'],
             'items.*.risk' => ['sometimes', Rule::in(['none', 'watch', 'high'])],
+            // The newest handover the writer had seen (empty when there was none): a second one written at the same time, or a retry of one that did arrive, is refused.
+            'last_handover_id' => ['sometimes', 'nullable', 'string', 'size:26'],
         ]);
-        $admitted = Admission::query()->where('ward_id', $ward->id)->where('status', 'admitted')->get()->keyBy('id');
-        foreach ($data['items'] as $i) {
-            if (! $admitted->has($i['admission_id'])) {
-                return response()->json(['error' => ['code' => 'not_on_ward', 'message' => 'A patient in the handover is not currently admitted on this ward.']], 409);
-            }
-        }
-        $handover = DB::transaction(function () use ($data, $ward, $admitted, $request) {
-            $h = WardHandover::query()->create(['facility_id' => $ward->facility_id, 'ward_id' => $ward->id, 'shift' => $data['shift'], 'handed_over_by' => $request->user()->id,
-                'handed_over_at' => now(), 'summary' => $data['summary'] ?? null, 'patients_on_ward' => $admitted->count()]);
-            foreach ($data['items'] as $i) {
-                WardHandoverItem::query()->create(['handover_id' => $h->id, 'admission_id' => $i['admission_id'], 'patient_id' => $admitted[$i['admission_id']]->patient_id, 'situation' => $i['situation'],
-                    'background' => $i['background'] ?? null, 'assessment' => $i['assessment'] ?? null, 'recommendation' => $i['recommendation'] ?? null, 'risk' => $i['risk'] ?? 'none']);
-            }
 
-            return $h;
-        });
-        $this->audit->record('ward_handover.created', ['entity_type' => 'ward_handover', 'entity_id' => $handover->id, 'facility_id' => $ward->facility_id, 'changes' => ['shift' => $data['shift'], 'patients' => count($data['items'])]]);
-
-        return response()->json(['data' => $this->present($handover)], 201);
+        return response()->json(['data' => $this->present($this->care->handOver($ward, $data, $request->user()))], 201);
     }
 
     public function index(string $wardId): JsonResponse
@@ -77,7 +66,11 @@ class WardHandoverController extends Controller
         Gate::authorize('nursing.manage');
         $ward = $this->ward($wardId);
 
-        return response()->json(['data' => WardHandover::query()->where('ward_id', $ward->id)->orderByDesc('handed_over_at')->limit(30)->get()->map(fn ($h) => $this->head($h))]);
+        $list = WardHandover::query()->where('ward_id', $ward->id)->orderByDesc('handed_over_at')->orderByDesc('id')->limit(30)->get();
+        $names = $this->staffNames($list->flatMap(fn ($h) => [$h->handed_over_by, $h->acknowledged_by]));
+        $risks = WardHandoverItem::query()->whereIn('handover_id', $list->pluck('id'))->get(['handover_id', 'risk'])->groupBy('handover_id');
+
+        return response()->json(['data' => $list->map(fn ($h) => $this->head($h, $names) + ['patients_covered' => count($risks[$h->id] ?? []), 'high_risk' => ($risks[$h->id] ?? collect())->where('risk', 'high')->count()])]);
     }
 
     public function show(string $id): JsonResponse
@@ -93,17 +86,8 @@ class WardHandoverController extends Controller
     public function acknowledge(Request $request, string $id): JsonResponse
     {
         Gate::authorize('nursing.manage');
-        $h = DB::transaction(function () use ($id, $request) {
-            $h = WardHandover::query()->whereKey($this->handover($id)->id)->lockForUpdate()->firstOrFail();
-            abort_if((int) $h->handed_over_by === $request->user()->id, 403, 'The incoming nurse acknowledges a handover, not the person who gave it.');
-            abort_if($h->acknowledged_at !== null, 409, 'This handover was already acknowledged.');
-            $h->forceFill(['acknowledged_by' => $request->user()->id, 'acknowledged_at' => now()])->save();
 
-            return $h;
-        });
-        $this->audit->record('ward_handover.acknowledged', ['entity_type' => 'ward_handover', 'entity_id' => $h->id, 'facility_id' => $h->facility_id]);
-
-        return response()->json(['data' => $this->present($h)]);
+        return response()->json(['data' => $this->present($this->care->receive($this->handover($id), $request->user()))]);
     }
 
     private function ward(string $id): Ward
@@ -122,23 +106,33 @@ class WardHandoverController extends Controller
         return $h;
     }
 
-    private function head(WardHandover $h): array
+    /** @return array<string, ?string> the bed each stay is in now, by admission id */
+    private function beds(Collection $stays): array
     {
-        return ['id' => $h->id, 'ward_id' => $h->ward_id, 'shift' => $h->shift, 'handed_over_by' => $h->handed_over_by, 'handed_over_at' => $h->handed_over_at,
+        $labels = Bed::query()->whereIn('id', $stays->pluck('bed_id'))->pluck('label', 'id');
+
+        return $stays->mapWithKeys(fn ($a) => [$a->id => $labels[$a->bed_id] ?? null])->all();
+    }
+
+    private function head(WardHandover $h, Collection $names): array
+    {
+        return ['id' => $h->id, 'ward_id' => $h->ward_id, 'shift' => $h->shift, 'handed_over_by_name' => $names[$h->handed_over_by] ?? null, 'acknowledged_by_name' => $names[$h->acknowledged_by] ?? null,
+            'is_yours' => (int) $h->handed_over_by === (int) auth()->id(), 'handed_over_by' => $h->handed_over_by, 'handed_over_at' => $h->handed_over_at,
             'patients_on_ward' => $h->patients_on_ward, 'acknowledged_by' => $h->acknowledged_by, 'acknowledged_at' => $h->acknowledged_at];
     }
 
     private function present(WardHandover $h): array
     {
         $clinical = $this->canReadClinical();
-        $items = WardHandoverItem::query()->where('handover_id', $h->id)->get();
+        $items = WardHandoverItem::query()->where('handover_id', $h->id)->orderBy('id')->get();
         $missing = Admission::query()->where('ward_id', $h->ward_id)->where('status', 'admitted')->where('admitted_at', '<=', $h->handed_over_at)
-            ->whereNotIn('id', $items->pluck('admission_id'))->pluck('patient_id');
-        $people = $this->patientSummaries($items->pluck('patient_id')->merge($missing));
+            ->whereNotIn('id', $items->pluck('admission_id'))->get();
+        $people = $this->patientsInBed($items->pluck('patient_id')->merge($missing->pluck('patient_id')));
+        $beds = $this->beds(Admission::query()->whereIn('id', $items->pluck('admission_id'))->get()->merge($missing));
 
-        return $this->head($h) + ['summary' => $clinical ? $h->summary : null,
-            'items' => $items->map(fn ($i) => ['admission_id' => $i->admission_id, 'patient' => $people[$i->patient_id] ?? null, 'risk' => $i->risk,
+        return $this->head($h, $this->staffNames([$h->handed_over_by, $h->acknowledged_by])) + ['ward_name' => Ward::query()->whereKey($h->ward_id)->value('name'), 'facility_id' => $h->facility_id, 'summary' => $clinical ? $h->summary : null,
+            'items' => $items->map(fn ($i) => ['admission_id' => $i->admission_id, 'patient' => $people[$i->patient_id] ?? null, 'bed' => $beds[$i->admission_id] ?? null, 'risk' => $i->risk,
                 'situation' => $clinical ? $i->situation : null, 'background' => $clinical ? $i->background : null, 'assessment' => $clinical ? $i->assessment : null, 'recommendation' => $clinical ? $i->recommendation : null])->values(),
-            'patients_without_item' => $missing->map(fn ($p) => $people[$p] ?? null)->values()];
+            'patients_without_item' => $missing->map(fn ($a) => ($people[$a->patient_id] ?? []) + ['admission_id' => $a->id, 'bed' => $beds[$a->id] ?? null])->values()];
     }
 }

@@ -28,6 +28,10 @@ import 'package:salora_staff/features/offline/offline_register_screen.dart';
 import 'package:salora_staff/features/offline/offline_screen.dart';
 import 'package:salora_staff/features/offline/offline_vitals_screen.dart';
 import 'package:salora_staff/features/offline/outbox_screen.dart';
+import 'package:salora_staff/features/nursing/handovers.dart';
+import 'package:salora_staff/features/nursing/medicines.dart';
+import 'package:salora_staff/features/nursing/nursing_repository.dart';
+import 'package:salora_staff/features/nursing/rounds.dart';
 import 'package:salora_staff/features/patients/patient_app_screen.dart';
 import 'package:salora_staff/features/patients/patient_detail_screen.dart';
 import 'package:salora_staff/features/patients/patient_repository.dart';
@@ -118,6 +122,37 @@ const _history = [
 ];
 final _beds = [for (final (i, st) in ['available', 'occupied', 'cleaning', 'out_of_service'].indexed) {'id': 'bd$i', 'ward_id': 'w1', 'facility_id': 'f1', 'label': 'F1$i', 'status': st, 'status_note': st == 'out_of_service' ? 'Mattress missing, asked the store for a new one' : null, 'updated_at': '2027-03-02T06:00:00Z', 'admission': st == 'occupied' ? _stay : null}];
 
+// The same ward: what its patients get, a round half done, and handovers with everything filled in.
+const _long = 'Breathing is easier than yesterday, still needs oxygen at two litres a minute. Eats half of the meals and drinks well.';
+const _given = {'id': 'd1', 'item_id': 'o1', 'name': 'Ceftriaxone sodium', 'status': 'given', 'dose_given': '1 g', 'administered_at': '2027-03-02T06:10:00Z', 'recorded_at': '2027-03-02T06:12:00Z', 'by': 'Oluwadamilola Adeyemi-Okonkwo', 'witness': null, 'reason': null, 'corrects_id': 'd2', 'superseded': false};
+final _ordered = [
+  {'id': 'o1', 'name': 'Ceftriaxone sodium', 'product': '1 g injection', 'dose': '1 g', 'route': 'iv', 'frequency': 'every 12 hours', 'instructions': 'Slowly, over three to five minutes', 'duration_days': 7, 'prescribed_at': '2027-02-27T08:00:00Z', 'prescribed_by': 'Oluwadamilola Adeyemi-Okonkwo', 'state': 'current', 'prescription_status': 'verified', 'stopped_because': null, 'is_controlled': false, 'entries_count': 3, 'last': _given, 'last_given': _given},
+  {'id': 'o2', 'name': 'Morphine sulphate', 'product': '10 mg/mL injection', 'dose': '5 mg', 'route': 'sc', 'frequency': 'when in pain, not more often than every four hours', 'instructions': null, 'duration_days': 2, 'prescribed_at': '2027-02-27T08:00:00Z', 'prescribed_by': 'Oluwadamilola Adeyemi-Okonkwo', 'state': 'current', 'prescription_status': 'issued', 'stopped_because': null, 'is_controlled': true, 'entries_count': 1, 'last': {..._given, 'status': 'refused', 'dose_given': null, 'reason': 'Says that the pain is gone and that the last one made them feel sick'}, 'last_given': null},
+  {'id': 'o3', 'name': 'Ibuprofen', 'product': null, 'dose': '400 mg', 'route': 'oral', 'frequency': 'three times daily', 'instructions': 'After food', 'duration_days': 3, 'prescribed_at': '2027-02-27T08:00:00Z', 'prescribed_by': 'Oluwadamilola Adeyemi-Okonkwo', 'state': 'stopped', 'prescription_status': 'cancelled', 'stopped_because': 'Kidneys are not working well enough', 'is_controlled': false, 'entries_count': 0, 'last': null, 'last_given': null},
+];
+final _bedside = {'admission_id': 'st1', 'bed': 'F12', 'ward_name': 'Female medical ward, second floor', 'patient': _who, 'allergies': [{'allergen': 'Penicillin', 'severity': 'life_threatening'}], 'medicines': _ordered};
+final _chart = {
+  ..._bedside, 'status': 'admitted', 'facility_id': 'f1',
+  'entries': [
+    _given,
+    {..._given, 'id': 'd2', 'dose_given': '10 g', 'corrects_id': null, 'superseded': true},
+    {..._given, 'id': 'd3', 'item_id': 'o2', 'name': 'Morphine sulphate', 'dose_given': '5 mg', 'administered_at': '2027-02-28T22:10:00Z', 'corrects_id': null, 'witness': 'Oluwadamilola Adeyemi-Okonkwo'},
+    {..._given, 'id': 'd4', 'status': 'missed', 'dose_given': null, 'administered_at': '2027-02-28T18:10:00Z', 'corrects_id': null, 'reason': 'Not in stock, asked the pharmacy for more'},
+  ],
+  'before': [{'name': 'Lisinopril', 'dose': '10 mg', 'route': 'oral', 'frequency': 'once daily', 'prescribed_at': '2027-02-10T08:00:00Z'}],
+};
+const _seen = {'admission_id': 'st1', 'bed': 'F12', 'patient': _who, 'seen_at': '2027-03-01T08:00:00Z', 'seen_by_name': 'Oluwadamilola Adeyemi-Okonkwo', 'note': _long, 'plan': 'Go on with ceftriaxone. Try without oxygen this evening. Chest X-ray tomorrow.', 'needs_review': true};
+final _round = {
+  'id': 'wr1', 'status': 'open', 'ward_name': 'Female medical ward, second floor', 'started_at': '2027-03-02T06:30:00Z', 'started_by_name': 'Oluwadamilola Adeyemi-Okonkwo', 'patients_on_ward': null, 'patients_seen': null, 'summary_text': null, 'entries': [_seen],
+  'not_seen': [{'admission_id': 'st2', 'bed': 'F2', 'patient': {..._who, 'id': 'p2'}, 'last_entry': _seen}, {'admission_id': 'st3', 'bed': 'Side room 4, isolation', 'patient': {..._who, 'id': 'p3'}, 'last_entry': null}],
+};
+const _toSay = {'risk': 'high', 'situation': _long, 'background': 'Severe pneumonia, day 4. Allergic to penicillin.', 'assessment': 'Better, but oxygen drops to 88 percent when walking.', 'recommendation': 'Oxygen reading every two hours. Call the doctor below 90 percent.'};
+final _handover = {
+  'id': 'ho1', 'shift': 'night', 'ward_name': 'Female medical ward, second floor', 'handed_over_at': '2027-03-02T06:00:00Z', 'handed_over_by_name': 'Oluwadamilola Adeyemi-Okonkwo', 'acknowledged_at': null, 'is_yours': false, 'patients_on_ward': 3, 'summary': 'One oxygen cylinder is nearly empty. The lift is out of order.',
+  'items': [{'admission_id': 'st2', 'bed': 'F2', 'patient': _who, ..._toSay, 'risk': 'watch'}, {'admission_id': 'st1', 'bed': 'F12', 'patient': _who, ..._toSay}],
+  'patients_without_item': [{..._who, 'admission_id': 'st3', 'bed': 'F3'}],
+};
+
 void _answers(FakeServer s) {
   void list(String path, List<Map<String, dynamic>> rows) => s.routes['GET $path'] = (r) => json({'data': rows, 'next_cursor': null});
   void one(String path, Map<String, dynamic> row) => s.routes['GET $path'] = (r) => json({'data': row});
@@ -150,6 +185,18 @@ void _answers(FakeServer s) {
   for (final id in ['st0', 'st1']) {
     one('admissions/$id/bed-days', {'days': 4, 'total_minor': 6000000, 'unbilled_days': 2, 'unbilled_minor': 3000000, 'unpriced_days': 1});
   }
+  list('wards/w1/medicines', [_bedside, {..._bedside, 'admission_id': 'st2', 'bed': 'F2', 'allergies': [], 'medicines': []}]);
+  for (final id in ['st0', 'st1']) {
+    one('admissions/$id/medicines', {..._chart, 'status': id == 'st1' ? 'admitted' : 'discharged'});
+    list('admissions/$id/round-entries', [_seen, _seen, _seen]);
+  }
+  list('medication-administrations/witnesses', [{'membership_id': 'm2', 'name': 'Oluwadamilola Adeyemi-Okonkwo'}]);
+  list('wards/w1/rounds', [_round, {..._round, 'id': 'wr0', 'status': 'ended', 'patients_on_ward': 18, 'patients_seen': 17}]);
+  one('ward-rounds/wr1', _round);
+  one('ward-rounds/wr0', {..._round, 'status': 'ended', 'ended_at': '2027-03-02T07:30:00Z', 'ended_by_name': 'Oluwadamilola Adeyemi-Okonkwo', 'summary_text': _long, 'not_seen': null});
+  list('wards/w1/handovers', [_handover, {..._handover, 'id': 'ho0', 'shift': 'afternoon', 'acknowledged_at': '2027-03-01T21:00:00Z', 'acknowledged_by_name': 'Oluwadamilola Adeyemi-Okonkwo', 'high_risk': 0}]);
+  one('ward-handovers/ho1', _handover);
+  one('wards/w1/handover-draft', {'ward_id': 'w1', 'ward_name': 'Female medical ward, second floor', 'last_handover_id': 'ho1', 'patients': [{'admission_id': 'st1', 'bed': 'F12', 'patient': _who, 'last_item': {..._toSay, 'handed_over_at': '2027-03-02T06:00:00Z'}}, {'admission_id': 'st2', 'bed': 'F2', 'patient': _who, 'last_item': null}]});
   list('lab-quality-controls', [for (final (i, o) in ['pass', 'fail'].indexed) {'id': 'qc$i', 'parameter': 'Haemoglobin', 'unit': 'g/dL', 'result_type': 'numeric', 'level': 'normal', 'lot_number': 'LOT-2027-11', 'measured_value': '13.5000', 'acceptable_low': '12.0000', 'acceptable_high': '14.0000', 'outcome': o, 'performed_by_name': 'Oluwadamilola Adeyemi-Okonkwo', 'performed_at': '2027-03-02T07:00:00Z'}]);
   one('lab-requests/r1/report', {'request_id': 'r1', 'number': 'LAB-000001', 'patient': _who, 'status': 'completed', 'complete': true, 'tests': [
     {'test': 'Urine culture', 'item_id': 'i3', 'results': [], 'microbiology': {'growth': 'growth', 'gram_stain': 'Gram negative rods', 'comment': 'Repeat after treatment.', 'isolates': [{'organism': 'Escherichia coli', 'colony_count': '>10^5 CFU/mL', 'susceptibilities': [{'antibiotic': 'Nitrofurantoin', 'interpretation': 'S'}, {'antibiotic': 'Ciprofloxacin', 'interpretation': 'I'}, {'antibiotic': 'Ampicillin', 'interpretation': 'R'}]}]}},
@@ -230,6 +277,11 @@ class Screens {
         ),
       );
 
+  static final _w1 = Ward(id: 'w1', facilityId: 'f1', name: 'Female medical ward, second floor', type: 'general', isActive: true);
+
+  /// One part of the ward page, in a page like the one it is on.
+  Widget _page(Widget Function(NursingRepository nursing, Ward ward) part) => Scaffold(body: ScreenList(wide: true, children: [part(NursingRepository(_offline.rig.session.api), _w1)]));
+
   Map<String, Widget Function()> get all => {
         'login': () => const LoginScreen(),
         'mfa': () => const MfaScreen(),
@@ -272,6 +324,17 @@ class Screens {
         'admit twice': () => AdmitScreen(patient: patient),
         'move': () => MoveScreen(stay: Stay.fromJson(_stay), repository: WardRepository(_offline.rig.session.api), now: () => _now),
         'discharge': () => DischargeScreen(stay: Stay.fromJson(_stay), repository: WardRepository(_offline.rig.session.api), now: () => _now),
+        'ward medicines': () => _page((nursing, ward) => MedicinesPart(ward: ward, repository: nursing, now: () => _now)),
+        'medicine chart': () => MedicineChartScreen(stayId: 'st1', walk: [for (final id in ['st1', 'st2']) OnWard(stayId: id, bed: 'F12', name: 'Oluwadamilola Adeyemi-Okonkwo')], now: () => _now),
+        'medicines of an ended stay': () => MedicineChartScreen(stayId: 'st0', now: () => _now),
+        'record a medicine': () => RecordMedicineScreen(who: OnWard.fromJson(_bedside), facilityId: 'f1', medicine: OrderedMedicine.fromJson(_ordered[1]), wrong: Dose.fromJson({..._given, 'id': 'd3'}), repository: NursingRepository(_offline.rig.session.api), now: () => _now),
+        'ward rounds': () => _page((nursing, ward) => RoundsPart(ward: ward, repository: nursing, now: () => _now)),
+        'ward round': () => RoundScreen(roundId: 'wr1', now: () => _now),
+        'ended round': () => RoundScreen(roundId: 'wr0', now: () => _now),
+        'round entry': () => RoundEntryScreen(roundId: 'wr1', patient: (who: OnWard.fromJson(_seen), last: RoundEntry.fromJson(_seen)), repository: NursingRepository(_offline.rig.session.api), now: () => _now),
+        'ward handovers': () => _page((nursing, ward) => HandoversPart(ward: ward, repository: nursing, now: () => _now)),
+        'handover': () => HandoverScreen(handoverId: 'ho1', now: () => _now),
+        'write a handover': () => WriteHandoverScreen(ward: _w1, repository: NursingRepository(_offline.rig.session.api), now: () => _now),
         'visits': () => EncounterListScreen(patient: patient),
         'visit': () => EncounterScreen(patient: patient, encounterId: 'v1'),
         'signed note': () => const NoteScreen(noteId: 'n1'),

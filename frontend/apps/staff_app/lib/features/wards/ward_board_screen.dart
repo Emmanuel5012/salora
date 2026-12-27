@@ -8,6 +8,10 @@ import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/ui.dart';
 import '../patients/patient_repository.dart';
+import '../nursing/handovers.dart';
+import '../nursing/medicines.dart';
+import '../nursing/nursing_repository.dart';
+import '../nursing/rounds.dart';
 import '../patients/patient_search_screen.dart';
 import '../vitals/vitals_screen.dart' show stamp;
 import 'stay_forms.dart';
@@ -26,7 +30,11 @@ Pill bedPill(String status) => switch (status) {
 /// What someone looking for a bed needs to know, short enough to be read whole on a phone. The other counts are on the choices under the list.
 String bedCounts(Ward w) => w.total == 0 ? 'no beds yet' : '${w.free} of ${w.total} free';
 
-/// One ward as it stands: every bed, who is in it, and which ones can take somebody. Patients are admitted, moved and discharged from here.
+/// The parts of the ward page, for the people who work with each. Someone who only runs the beds sees the beds and nothing else.
+List<(String, String)> wardParts(Session s) => [('beds', 'Beds'), if (seesMedicines(s)) ('medicines', 'Medicines'), if (seesRounds(s)) ('rounds', 'Rounds'), if (recordsNursing(s)) ('handovers', 'Handovers')];
+
+/// One ward as it stands: every bed, who is in it, and which ones can take somebody. Patients are admitted, moved and discharged from here, and the ward's
+/// medicines, rounds and handovers are beside it.
 class WardBoardScreen extends StatefulWidget {
   const WardBoardScreen({super.key, this.wardId, this.repository, this.patients, this.lookEvery = const Duration(minutes: 1), this.now = DateTime.now});
 
@@ -49,7 +57,10 @@ class _WardBoardScreenState extends State<WardBoardScreen> with Busy {
   Map<String, String> _places = const {};
   late String? _id = widget.wardId;
   Ward? _ward, _newer;
-  String _show = 'all';
+  String _show = 'all', _part = 'beds';
+
+  /// Counted up when the page is refreshed, so that the part on screen looks again.
+  int _turn = 0;
   String? _error;
 
   /// What the server refused, said on the bed it was about.
@@ -98,7 +109,7 @@ class _WardBoardScreenState extends State<WardBoardScreen> with Busy {
 
   /// Rows that change while someone reaches for one lead to the wrong patient, so a change is announced and the list waits to be asked.
   Future<void> _look() async {
-    if (_ward == null || busy || !mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    if (_ward == null || _part != 'beds' || busy || !mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
     final mine = _loadId;
     String sign(Ward w) => [for (final b in w.beds) '${b.id}${b.status}${b.note}${b.stay?.id}'].join('|');
     try {
@@ -107,6 +118,11 @@ class _WardBoardScreenState extends State<WardBoardScreen> with Busy {
     } catch (_) {
       // Nobody asked for this look; the next one, or a refresh, will say what is wrong.
     }
+  }
+
+  Future<void> _refresh() async {
+    setState(() => _turn++);
+    await _load(keep: true);
   }
 
   Future<void> _go(Widget screen) async {
@@ -151,13 +167,14 @@ class _WardBoardScreenState extends State<WardBoardScreen> with Busy {
     final session = context.watch<Session>();
     final wards = _wards, ward = _ward;
     final admits = session.can('admissions.manage'), setsUp = session.can('facilities.manage');
+    final parts = wardParts(session), nursing = NursingRepository(_repo.api);
     return WorkScreen(
       title: 'Wards',
       icon: Icons.person_add_alt_1,
       label: 'Admit a patient',
-      onPressed: admits && session.can('patients.view') && (wards ?? const []).isNotEmpty ? _admit : null,
+      onPressed: _part == 'beds' && admits && session.can('patients.view') && (wards ?? const []).isNotEmpty ? _admit : null,
       actions: [
-        IconButton(tooltip: 'Refresh', icon: const Icon(Icons.refresh), onPressed: () => _load(keep: true)),
+        IconButton(tooltip: 'Refresh', icon: const Icon(Icons.refresh), onPressed: _refresh),
         if (setsUp && wards != null)
           PopupMenuButton<Future<String?> Function()>(
             tooltip: 'Set up wards and beds',
@@ -174,7 +191,7 @@ class _WardBoardScreenState extends State<WardBoardScreen> with Busy {
           ),
         const SizedBox(width: 12),
       ],
-      body: ScreenList(wide: true, underButton: admits, onRefresh: () => _load(keep: true), children: [
+      body: ScreenList(wide: true, underButton: admits && _part == 'beds', onRefresh: _refresh, children: [
         if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ErrorBanner(_error!)),
         if (wards == null && _error == null) const Placeholders(),
         if (wards != null && wards.isEmpty)
@@ -210,9 +227,27 @@ class _WardBoardScreenState extends State<WardBoardScreen> with Busy {
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 4),
+          if (parts.length > 1)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: DefaultTabController(
+                key: ValueKey(parts.length),
+                length: parts.length,
+                initialIndex: parts.indexWhere((p) => p.$1 == _part).clamp(0, parts.length - 1),
+                child: TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [for (final p in parts) Tab(text: p.$2)], onTap: (i) => setState(() => _part = parts[i].$1)),
+              ),
+            )
+          else
+            const SizedBox(height: 8),
           if (ward == null && _error == null) const Placeholders(),
-          if (ward != null) ..._beds(session, ward, admits: admits),
+          if (ward != null)
+            ...switch (_part) {
+              'medicines' => [MedicinesPart(key: ValueKey('m${ward.id}'), ward: ward, repository: nursing, turn: _turn, now: widget.now)],
+              'rounds' => [RoundsPart(key: ValueKey('r${ward.id}'), ward: ward, repository: nursing, turn: _turn, now: widget.now)],
+              'handovers' => [HandoversPart(key: ValueKey('h${ward.id}'), ward: ward, repository: nursing, turn: _turn, now: widget.now)],
+              _ => _beds(session, ward, admits: admits),
+            },
         ],
       ]),
     );

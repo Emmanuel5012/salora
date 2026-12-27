@@ -6,6 +6,9 @@ import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/ui.dart';
 import '../billing/money.dart';
+import '../nursing/medicines.dart';
+import '../nursing/nursing_repository.dart' show seesMedicines, seesRounds;
+import '../nursing/rounds.dart';
 import '../patients/allergy_box.dart';
 import '../patients/patient_detail_screen.dart';
 import '../patients/patient_repository.dart';
@@ -39,6 +42,7 @@ class _StayScreenState extends State<StayScreen> {
   Stay? _s;
   BedCharges? _charges;
   String? _error, _chargesError;
+  int _looks = 0;
   late String? _said = widget.said;
 
   WardRepository get _repo => widget.repository ?? WardRepository(context.read<Session>().api);
@@ -51,7 +55,10 @@ class _StayScreenState extends State<StayScreen> {
   }
 
   Future<void> _load() async {
-    setState(() => _error = _chargesError = null);
+    setState(() {
+      _error = _chargesError = null;
+      _looks++;
+    });
     await Future.wait([
       _repo.stay(widget.stayId).then((s) {
         if (mounted) setState(() => _s = s);
@@ -103,6 +110,7 @@ class _StayScreenState extends State<StayScreen> {
                 const SizedBox(height: 8),
                 IconLine(Icons.logout, [dischargeText(s.dischargeType), if (s.dischargedAt != null) stamp(s.dischargedAt!), if (s.dischargedBy.isNotEmpty) 'recorded by ${s.dischargedBy}'].join(' · ')),
               ]),
+            if (seesRounds(session)) StayRounds(key: ValueKey(_looks), stayId: s.id, now: widget.now),
             if (s.beds.isNotEmpty)
               Panel(children: [
                 const PanelTitle('Beds'),
@@ -116,6 +124,8 @@ class _StayScreenState extends State<StayScreen> {
                 Padding(padding: const EdgeInsets.only(bottom: 8), child: FilledButton.icon(icon: const Icon(Icons.swap_horiz), label: const Text('Move to another bed'), onPressed: () => _go(MoveScreen(stay: s, repository: _repo, now: widget.now)))),
               if (s.open && session.can('admissions.manage'))
                 Padding(padding: const EdgeInsets.only(bottom: 8), child: OutlinedButton.icon(icon: const Icon(Icons.logout), label: const Text('Discharge'), onPressed: () => _go(DischargeScreen(stay: s, repository: _repo, now: widget.now)))),
+              if (seesMedicines(session))
+                Padding(padding: const EdgeInsets.only(bottom: 8), child: OutlinedButton.icon(icon: const Icon(Icons.medication_outlined), label: Text(s.open ? 'Medicines' : 'Medicines given'), onPressed: () => _go(MedicineChartScreen(stayId: s.id, now: widget.now)))),
               if (s.open && s.patientName != null && session.can('vitals.record'))
                 Padding(padding: const EdgeInsets.only(bottom: 8), child: OutlinedButton.icon(icon: const Icon(Icons.monitor_heart_outlined), label: const Text('Record vital signs'), onPressed: () => _go(VitalsScreen(patient: _patient(s), facilityId: s.facilityId)))),
               if (s.patientName != null && session.can('patients.view'))

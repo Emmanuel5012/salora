@@ -240,6 +240,10 @@ class WardCareTest extends TestCase
         $open = $this->as($this->doctor)->getJson("/api/v1/ward-rounds/{$round}")->assertOk()->json('data');
         $this->assertSame('open', $open['status']);
         $this->assertCount(1, $open['not_seen']);
+        $this->assertSame(['A1', $this->patient->mrn, $this->doctor->name], [$open['entries'][0]['bed'], $open['entries'][0]['patient']['mrn'], $open['entries'][0]['seen_by_name']]);
+        $this->assertSame(['A2', null, 'Male Medical'], [$open['not_seen'][0]['bed'], $open['not_seen'][0]['last_entry'], $open['ward_name']]);
+        $row = $this->as($this->doctor)->getJson("/api/v1/wards/{$this->wardA}/rounds")->assertOk()->json('data.0');
+        $this->assertSame([2, 1, $this->doctor->name], [$row['patients_on_ward'], $row['patients_seen'], $row['started_by_name']]);
 
         $ended = $this->as($this->doctor)->postJson("/api/v1/ward-rounds/{$round}/end", ['summary' => 'One patient not yet seen'])->assertOk()->json('data');
         $this->assertSame(2, $ended['patients_on_ward']);
@@ -249,7 +253,12 @@ class WardCareTest extends TestCase
         $this->as($this->doctor)->postJson("/api/v1/ward-rounds/{$round}/entries", ['admission_id' => $a2, 'note' => 'Too late'])->assertStatus(409);
         $this->assertTrue(AuditLog::query()->where('action', 'ward_round.ended')->where('entity_id', $round)->exists());
 
-        $this->as($this->doctor)->postJson("/api/v1/wards/{$this->wardA}/rounds")->assertCreated();   // a new round can start after the last one ended
+        $next = $this->as($this->doctor)->postJson("/api/v1/wards/{$this->wardA}/rounds")->assertCreated()->json('data');   // a new round can start after the last one ended
+        $before = collect($next['not_seen'])->firstWhere('admission_id', $a1)['last_entry'];
+        $this->assertSame(['Continue antibiotics', true], [$before['plan'], $before['needs_review']], 'The next round starts from what was planned.');
+        $this->as($this->doctor)->getJson("/api/v1/admissions/{$a1}/round-entries")->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.plan', 'Continue antibiotics');
+        $this->as($this->admin)->getJson("/api/v1/admissions/{$a1}/round-entries")->assertForbidden();
+        $this->as($this->doctor2)->getJson("/api/v1/admissions/{$a1}/round-entries")->assertNotFound();
         $this->assertCount(2, $this->as($this->doctor)->getJson("/api/v1/wards/{$this->wardA}/rounds")->json('data'));
     }
 
@@ -269,6 +278,84 @@ class WardCareTest extends TestCase
         $row['id'] = (string) \Illuminate\Support\Str::ulid();
         $this->expectException(QueryException::class);
         DB::table('ward_rounds')->insert($row);
+    }
+
+    // ------------------------------------------------------------ medicines on the ward
+
+    private function prescribe($patient, string $drug, ?string $encounter = null, array $more = []): array
+    {
+        $encounter ??= $this->as($this->doctor)->postJson('/api/v1/encounters', ['patient_id' => $patient->id, 'facility_id' => $this->f1->id, 'type' => 'inpatient'])->assertCreated()->json('data.id');
+
+        return $this->as($this->doctor)->postJson("/api/v1/encounters/{$encounter}/prescriptions", ['items' => [$more + ['medication_name' => $drug, 'dose' => '1 g', 'route' => 'oral', 'frequency' => 'every 8 hours', 'duration_days' => 5]]])->assertCreated()->json('data');
+    }
+
+    public function test_the_ward_list_shows_each_patients_medicines_and_when_they_were_last_given(): void
+    {
+        Carbon::setTestNow('2027-03-01 08:00:00');
+        $old = $this->prescribe($this->patient, 'Lisinopril', null, ['duration_days' => 30]);
+        $ended = $this->prescribe($this->patient, 'Doxycycline', $old['encounter_id'], ['duration_days' => 2]);
+        Carbon::setTestNow('2027-03-10 08:00:00');
+        $this->as($this->doctor)->postJson("/api/v1/patients/{$this->patient->id}/allergies", ['allergen' => 'Penicillin', 'severity' => 'severe'])->assertCreated();
+        $a1 = $this->admit($this->patient, $this->bedA1);
+        $a2 = $this->admit($this->patient2, $this->bedA2);
+        Carbon::setTestNow('2027-03-10 09:00:00');
+        $rx = $this->prescribe($this->patient, 'Paracetamol', $old['encounter_id']);
+        $stopped = $this->prescribe($this->patient, 'Ibuprofen', $old['encounter_id']);
+        $this->as($this->doctor)->postJson("/api/v1/prescriptions/{$stopped['id']}/cancel", ['reason' => 'Bleeding risk'])->assertOk();
+        $item = $rx['items'][0]['id'];
+        $given = $this->as($this->nurse)->postJson("/api/v1/prescription-items/{$item}/administrations", ['status' => 'given', 'dose_given' => '10 g', 'entries_seen' => 0])->assertCreated()->json('data.id');
+        $this->as($this->nurse)->postJson("/api/v1/medication-administrations/{$given}/correct", ['status' => 'given', 'dose_given' => '1 g', 'administered_at' => '2027-03-10T08:55:00Z', 'reason' => 'Typed one zero too many'])->assertCreated();
+        Carbon::setTestNow('2027-03-10 17:00:00');
+        $this->as($this->nurse2)->postJson("/api/v1/prescription-items/{$item}/administrations", ['status' => 'refused', 'reason' => 'Feels sick', 'entries_seen' => 2])->assertCreated();
+
+        $rows = collect($this->as($this->nurse)->getJson("/api/v1/wards/{$this->wardA}/medicines")->assertOk()->json('data'))->keyBy('admission_id');
+        $this->assertSame(['A1', $this->patient->mrn, 'Penicillin'], [$rows[$a1]['bed'], $rows[$a1]['patient']['mrn'], $rows[$a1]['allergies'][0]['allergen']]);
+        $this->assertSame([], $rows[$a2]['medicines']);
+        $this->assertSame([], $rows[$a2]['allergies']);
+        $this->assertSame([['Paracetamol', 'current'], ['Ibuprofen', 'stopped']], array_map(fn ($m) => [$m['name'], $m['state']], $rows[$a1]['medicines']));
+        $m = $rows[$a1]['medicines'][0];
+        $this->assertSame([3, 'refused', 'Feels sick', $this->nurse2->name], [$m['entries_count'], $m['last']['status'], $m['last']['reason'], $m['last']['by']]);
+        $this->assertSame(['given', '1 g', $this->nurse->name], [$m['last_given']['status'], $m['last_given']['dose_given'], $m['last_given']['by']], 'The wrong entry is not what was last given.');
+        $this->assertStringStartsWith('2027-03-10T08:55:00', $m['last_given']['administered_at']);
+        $this->assertSame('Bleeding risk', $rows[$a1]['medicines'][1]['stopped_because']);
+
+        $chart = $this->as($this->doctor)->getJson("/api/v1/admissions/{$a1}/medicines")->assertOk()->json('data');
+        $this->assertSame(['refused', 'given', 'given'], array_column($chart['entries'], 'status'));
+        $this->assertSame([false, true, false], array_column($chart['entries'], 'superseded'), 'Newest first by the time it was given.');
+        $this->assertSame(['Lisinopril'], array_column($chart['before'], 'name'), 'Still being taken when they came in; the course that had ended is not.');
+        $this->assertSame([$this->doctor->name, 'issued'], [$chart['medicines'][0]['prescribed_by'], $chart['medicines'][0]['prescription_status']]);
+        $this->assertTrue(AuditLog::query()->where('action', 'medicine_chart.viewed')->where('entity_id', $a1)->exists());
+        $this->assertTrue(AuditLog::query()->where('action', 'ward_medicines.viewed')->where('entity_id', $this->wardA)->exists());
+    }
+
+    public function test_the_medicine_chart_is_for_clinical_staff_of_this_hospital_site(): void
+    {
+        $a1 = $this->admit($this->patient, $this->bedA1);
+        $nurseF2 = $this->member($this->org, 'Nurse', [$this->f2->id]);
+        foreach (["/api/v1/wards/{$this->wardA}/medicines", "/api/v1/admissions/{$a1}/medicines"] as $url) {
+            $this->as($this->admin)->getJson($url)->assertForbidden();
+            $this->as($this->accountant)->getJson($url)->assertForbidden();
+            $this->as($nurseF2)->getJson($url)->assertNotFound();
+        }
+        $this->as($nurseF2)->getJson("/api/v1/medication-administrations/witnesses?facility_id={$this->f1->id}")->assertNotFound();
+    }
+
+    public function test_medicines_from_another_site_or_after_the_stay_are_not_on_its_chart(): void
+    {
+        Carbon::setTestNow('2027-03-10 08:00:00');
+        $a1 = $this->admit($this->patient, $this->bedA1);
+        $elsewhere = $this->as($this->doctor2)->postJson('/api/v1/encounters', ['patient_id' => $this->patient->id, 'facility_id' => $this->f2->id])->assertCreated()->json('data.id');
+        $this->as($this->doctor2)->postJson("/api/v1/encounters/{$elsewhere}/prescriptions", ['items' => [['medication_name' => 'Metformin', 'dose' => '500 mg', 'route' => 'oral', 'frequency' => 'twice daily']]])->assertCreated();
+        $this->prescribe($this->patient, 'Paracetamol');
+        Carbon::setTestNow('2027-03-12 08:00:00');
+        $this->as($this->nurse)->postJson("/api/v1/admissions/{$a1}/discharge", ['type' => 'discharged'])->assertOk();
+        Carbon::setTestNow('2027-03-20 08:00:00');
+        $this->prescribe($this->patient, 'Vitamin C');
+
+        $chart = $this->as($this->doctor)->getJson("/api/v1/admissions/{$a1}/medicines")->assertOk()->json('data');
+        $this->assertSame(['Paracetamol'], array_column($chart['medicines'], 'name'));
+        $this->assertSame([], $chart['before']);
+        $this->assertSame('discharged', $chart['status']);
     }
 
     // ------------------------------------------------------------ ward handover
@@ -294,11 +381,23 @@ class WardCareTest extends TestCase
         $this->assertStringNotContainsString('sepsis', (string) DB::table('ward_handover_items')->value('assessment'), 'Encrypted at rest.');
         $this->assertSame($this->patient2->mrn, $res['patients_without_item'][0]['mrn']);
 
+        $this->assertSame(['A1', 'A2', true, $this->nurse->name], [$res['items'][0]['bed'], $res['patients_without_item'][0]['bed'], $res['is_yours'], $res['handed_over_by_name']]);
+
+        // a second one written at the same time, or a retry of one that did arrive, is refused until its writer has seen the first
+        $this->assertNull($draft['last_handover_id']);
+        $this->as($this->nurse2)->postJson("/api/v1/wards/{$this->wardA}/handovers", $body + ['last_handover_id' => null])->assertStatus(409)->assertJsonPath('error.code', 'handover_exists');
+        $again = $this->as($this->nurse2)->getJson("/api/v1/wards/{$this->wardA}/handover-draft")->json('data');
+        $this->assertSame($res['id'], $again['last_handover_id']);
+        $this->assertSame(['Possible sepsis', 'high'], [collect($again['patients'])->firstWhere('admission_id', $a1)['last_item']['assessment'], collect($again['patients'])->firstWhere('admission_id', $a1)['last_item']['risk']]);
+        $this->assertNull(collect($again['patients'])->firstWhere('admission_id', $a2)['last_item']);
+
         // the author cannot acknowledge their own handover; a colleague can, once
         $this->as($this->nurse)->postJson("/api/v1/ward-handovers/{$res['id']}/acknowledge")->assertForbidden();
         $this->as($this->nurse2)->postJson("/api/v1/ward-handovers/{$res['id']}/acknowledge")->assertOk()->assertJsonPath('data.acknowledged_by', $this->nurse2->id);
         $this->as($this->nurse2)->postJson("/api/v1/ward-handovers/{$res['id']}/acknowledge")->assertStatus(409);
-        $this->assertCount(1, $this->as($this->nurse2)->getJson("/api/v1/wards/{$this->wardA}/handovers")->json('data'));
+        $list = $this->as($this->nurse2)->getJson("/api/v1/wards/{$this->wardA}/handovers")->json('data');
+        $this->assertCount(1, $list);
+        $this->assertSame([1, 1, false, $this->nurse2->name], [$list[0]['patients_covered'], $list[0]['high_risk'], $list[0]['is_yours'], $list[0]['acknowledged_by_name']]);
         $this->assertTrue(AuditLog::query()->where('action', 'ward_handover.acknowledged')->exists());
     }
 
