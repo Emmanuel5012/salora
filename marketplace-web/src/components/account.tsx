@@ -132,6 +132,11 @@ export function PrescriptionCard({ p }: { p: Prescription }) {
             <strong>{i.medicine}</strong>
             {[i.dose, i.route, i.frequency, i.duration_days ? `for ${i.duration_days} days` : null].filter(Boolean).map((x) => `, ${x}`).join('')}
             {i.instructions && <span className="hint">{i.instructions}</span>}
+            {i.stopped_at && (
+              <div>
+                <span className="badge bad">Stopped on {formatDate(i.stopped_at)}: do not take it any more</span>
+              </div>
+            )}
           </li>
         ))}
       </ul>

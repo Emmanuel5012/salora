@@ -43,6 +43,7 @@ class RecordsScreen extends StatelessWidget {
           Text(i.medicine, style: Theme.of(context).textTheme.titleSmall),
           if (i.how.isNotEmpty) Text(i.how),
           if (i.instructions != null) Text(i.instructions!),
+          if (i.stopped != null) Padding(padding: const EdgeInsets.only(top: 6), child: Pill('Stopped on ${fullDate(i.stopped!)}: do not take it any more', SaloraColors.red, icon: Icons.block)),
         ],
         if (p.validUntil != null) Fact('Use before', fullDate(p.validUntil!)),
         Fact('Number', p.number),

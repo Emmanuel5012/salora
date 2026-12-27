@@ -39,7 +39,12 @@ class MedicineRecord
         return DB::transaction(function () use ($item, $prescription, $data, $by, $seen, $witness) {
             // One at a time per prescription: the state and the count below cannot change under us.
             $prescription = Prescription::query()->whereKey($prescription->id)->lockForUpdate()->firstOrFail();
-            if (in_array($prescription->status, ['cancelled', 'rejected'], true)) {
+            // A dose from before the medicine was stopped can still be written down; nothing after that.
+            $stopped = PrescriptionItem::query()->whereKey($item->id)->firstOrFail()->stopped_at;
+            if ($stopped !== null && (! isset($data['administered_at']) || Carbon::parse($data['administered_at'])->gt($stopped))) {
+                throw new ClinicalException('medicine_stopped', 'The doctor has stopped this medicine. Only a dose from before that can still be recorded, with its time.', 409, ['stopped_at' => $stopped->toIso8601String()]);
+            }
+            if ($stopped === null && in_array($prescription->status, ['cancelled', 'rejected'], true)) {
                 throw new ClinicalException('prescription_not_active', "A {$prescription->status} prescription cannot be administered.", 409);
             }
             if ($seen !== null && MedicationAdministration::query()->where('prescription_item_id', $item->id)->count() !== $seen) {

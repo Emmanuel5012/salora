@@ -1,4 +1,5 @@
 import '../../core/api_client.dart';
+import '../prescribing/prescribing_repository.dart' show Order;
 import '../vitals/vitals_repository.dart' show VitalReading;
 
 const noteTypes = <(String, String)>[
@@ -62,7 +63,7 @@ class NoteHeader {
 }
 
 class EncounterDetail {
-  EncounterDetail({required this.summary, this.chiefComplaint, this.presentingSymptoms, this.followUp, this.diagnoses = const [], this.vitals = const [], this.notes = const [], this.prescriptionCount = 0, this.referralCount = 0});
+  EncounterDetail({required this.summary, this.chiefComplaint, this.presentingSymptoms, this.followUp, this.diagnoses = const [], this.vitals = const [], this.notes = const [], this.prescriptions = const [], this.referralCount = 0});
 
   factory EncounterDetail.fromJson(Map<String, dynamic> j) => EncounterDetail(
         summary: EncounterSummary.fromJson(j),
@@ -72,7 +73,7 @@ class EncounterDetail {
         diagnoses: [for (final d in (j['diagnoses'] as List? ?? const [])) '${(d as Map)['description'] ?? d['code'] ?? ''}${d['is_primary'] == true ? ' (primary)' : ''}'],
         vitals: [for (final v in (j['vital_signs'] as List? ?? const [])) VitalReading.fromJson(Map<String, dynamic>.from(v as Map))],
         notes: [for (final n in (j['notes'] as List? ?? const [])) NoteHeader.fromJson(Map<String, dynamic>.from(n as Map))],
-        prescriptionCount: (j['prescriptions'] as List?)?.length ?? 0,
+        prescriptions: [for (final p in (j['prescriptions'] as List? ?? const [])) Order.fromJson(Map<String, dynamic>.from(p as Map))],
         referralCount: (j['referrals'] as List?)?.length ?? 0,
       );
 
@@ -83,7 +84,7 @@ class EncounterDetail {
   final List<String> diagnoses;
   final List<VitalReading> vitals;
   final List<NoteHeader> notes;
-  final int prescriptionCount;
+  final List<Order> prescriptions;
   final int referralCount;
 }
 

@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\Audit\Services\AuditLogger;
 use App\Modules\Clinical\Models\Encounter;
 use App\Modules\Clinical\Models\MedicationAdministration;
+use App\Modules\Clinical\Models\Prescription;
 use App\Modules\Facilities\Models\Facility;
 use App\Modules\Finance\Models\BillableService;
 use App\Modules\Finance\Models\Invoice;
@@ -74,7 +75,7 @@ class DemoHospital
     private const WEBSITE = 'appointments.demo-hospital.example.com';       // example.com is reserved for examples: nobody can own it
 
     /** What the person who pressed the button is told was added. */
-    private const COUNTED = ['patients' => Patient::class, 'visits' => Encounter::class, 'laboratory requests' => LabRequest::class, 'hospital stays' => Admission::class, 'medicine records' => MedicationAdministration::class, 'handovers' => WardHandover::class, 'appointments' => Appointment::class, 'bills' => Invoice::class];
+    private const COUNTED = ['patients' => Patient::class, 'visits' => Encounter::class, 'laboratory requests' => LabRequest::class, 'hospital stays' => Admission::class, 'prescriptions' => Prescription::class, 'medicine records' => MedicationAdministration::class, 'handovers' => WardHandover::class, 'appointments' => Appointment::class, 'bills' => Invoice::class];
 
     /** @var array<int, array{part: string, reason: string}> */
     private array $problems = [];
@@ -261,6 +262,7 @@ class DemoHospital
             ['DEMO-PARA500', 'DEMO Paracetamol', 'tablet', '500 mg', false, 20000, 500],
             ['DEMO-AMOX500', 'DEMO Amoxicillin', 'capsule', '500 mg', false, 60000, 200],
             ['DEMO-MORPH10', 'DEMO Morphine', 'injection', '10 mg/mL', true, 250000, 50],
+            ['DEMO-AMLO5', 'DEMO Amlodipine', 'tablet', '5 mg', false, 15000, 300],
             ['DEMO-INSUL100', 'DEMO Insulin', 'injection', '100 units/mL', false, 450000, 40],          // these three are for the wards
             ['DEMO-ARTES60', 'DEMO Artesunate', 'injection', '60 mg', false, 300000, 60],
             ['DEMO-SALBU100', 'DEMO Salbutamol', 'inhaler', '100 mcg', false, 350000, 30],

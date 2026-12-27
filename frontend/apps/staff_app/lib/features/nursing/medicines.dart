@@ -7,6 +7,10 @@ import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/ui.dart';
 import '../patients/allergy_box.dart';
+import '../patients/patient_repository.dart';
+import '../prescribing/order_screen.dart' show stopMedicine;
+import '../prescribing/prescribe_screen.dart';
+import '../prescribing/prescribing_repository.dart';
 import '../vitals/vitals_screen.dart' show stamp;
 import '../wards/ward_repository.dart';
 import 'nursing_repository.dart';
@@ -24,7 +28,7 @@ Pill dosePill(Dose d) => switch (d.status) {
 /// One medicine: what was ordered, what was last recorded, and a button to record the next. It never says that a dose is due, because how often it is given
 /// is written in the prescriber's own words.
 class MedicineLine extends StatelessWidget {
-  const MedicineLine(this.m, {super.key, required this.now, this.whose = '', this.onRecord, this.detailed = false});
+  const MedicineLine(this.m, {super.key, required this.now, this.whose = '', this.onRecord, this.onStop, this.detailed = false});
 
   final OrderedMedicine m;
   final DateTime now;
@@ -32,7 +36,17 @@ class MedicineLine extends StatelessWidget {
   /// Whose medicine it is, for someone who hears the button instead of seeing what it is next to.
   final String whose;
   final VoidCallback? onRecord;
+
+  /// For a doctor: end this medicine.
+  final VoidCallback? onStop;
   final bool detailed;
+
+  String get _ended {
+    final why = m.stoppedBecause.isEmpty ? '' : ': ${m.stoppedBecause}';
+    if (m.stoppedAt != null) return 'Stopped ${dayAndTime(m.stoppedAt!, now)}${m.stoppedBy.isEmpty ? '' : ' by ${m.stoppedBy}'}$why';
+    if (m.status == 'rejected') return why.isEmpty ? 'The pharmacy did not approve it.' : 'The pharmacy did not approve it$why';
+    return why.isEmpty ? 'The order was cancelled.' : 'Cancelled$why';
+  }
 
   DateTime? get _ends => m.days == null || m.orderedAt == null ? null : m.orderedAt!.add(Duration(days: m.days!));
 
@@ -53,12 +67,18 @@ class MedicineLine extends StatelessWidget {
           [if (m.product.isNotEmpty) m.product, if (m.orderedAt != null) 'Ordered ${dayAndTime(m.orderedAt!, now)}', if (m.orderedBy.isNotEmpty) 'by ${m.orderedBy}', if (m.days != null) 'for ${m.days} ${m.days == 1 ? 'day' : 'days'}'].join(' · '),
           style: style.bodySmall?.copyWith(color: SaloraColors.muted),
         ),
-        if (m.stopped) Text(m.status == 'rejected' ? 'The pharmacy did not approve it.' : m.stoppedBecause.isEmpty ? 'The order was cancelled.' : 'Cancelled: ${m.stoppedBecause}', style: style.bodyMedium?.copyWith(color: SaloraColors.red)),
+        if (m.stopped) Text(_ended, style: style.bodyMedium?.copyWith(color: SaloraColors.red)),
       ],
       if (!m.stopped && m.unchecked) Text('Not checked by the pharmacy yet', style: style.bodySmall?.copyWith(color: SaloraColors.amber, fontWeight: FontWeight.w600)),
     ]);
     final last = LastDose(m, now: now);
-    final button = onRecord == null ? null : FilledButton.tonal(onPressed: onRecord, child: Text('Record', semanticsLabel: 'Record ${m.name}${whose.isEmpty ? '' : ' for $whose'}'));
+    final whom = whose.isEmpty ? '' : ' for $whose';
+    final button = onRecord == null && onStop == null
+        ? null
+        : Wrap(alignment: WrapAlignment.end, spacing: 8, runSpacing: 4, children: [
+            if (onStop != null) TextButton(style: TextButton.styleFrom(foregroundColor: SaloraColors.red), onPressed: onStop, child: Text('Stop', semanticsLabel: 'Stop ${m.name}$whom')),
+            if (onRecord != null) FilledButton.tonal(onPressed: onRecord, child: Text(m.stopped ? 'Earlier dose' : 'Record', semanticsLabel: m.stopped ? 'Record a dose of ${m.name}$whom from before it was stopped' : 'Record ${m.name}$whom')),
+          ]);
     return LayoutBuilder(
       builder: (context, box) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 10),
@@ -208,9 +228,30 @@ class _MedicineChartScreenState extends State<MedicineChartScreen> {
     await _load();
   }
 
+  static PatientSummary _patient(OnWard w) => PatientSummary(id: w.patientId, mrn: w.mrn, name: w.name, dateOfBirth: w.born, sex: w.sex, status: '');
+
+  Future<void> _prescribe() async {
+    final said = await openPage(context, PrescribeScreen(patient: _patient(_c!.who), place: ForStay(widget.stayId), now: widget.now));
+    if (!mounted) return;
+    setState(() => _said = said);
+    await _load();
+  }
+
+  Future<void> _stop(OrderedMedicine m) async {
+    try {
+      final said = await stopMedicine(context, PrescribingRepository(context.read<Session>().api), itemId: m.id, name: m.name);
+      if (said == null || !mounted) return;
+      setState(() => _said = said);
+      await _load();
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyError(e));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final c = _c, now = widget.now(), records = recordsNursing(context.watch<Session>());
+    final session = context.watch<Session>();
+    final c = _c, now = widget.now(), records = recordsNursing(session), orders = prescribes(session) && (c?.open ?? false);
     final next = widget.walk.indexWhere((w) => w.stayId == widget.stayId) + 1;
     final stopped = [for (final m in c?.medicines ?? const <OrderedMedicine>[]) if (m.stopped) m];
     return Scaffold(
@@ -224,16 +265,21 @@ class _MedicineChartScreenState extends State<MedicineChartScreen> {
             PatientHeader(name: c.who.name, lines: [c.who.who(now)], pills: [Pill([c.wardName, if (c.who.bed.isNotEmpty) 'bed ${c.who.bed}'].join(', '), SaloraColors.brandStrong, icon: Icons.bed_outlined), if (!c.open) const Pill('The stay has ended', SaloraColors.muted, icon: Icons.logout)]),
           ], side: [if (c.who.patientId.isNotEmpty) AllergyBox(c.who.patientId, givingMedicine: true)]),
           const Heading('Ordered now'),
-          if (c.current.isEmpty) const Empty(icon: Icons.medication_outlined, title: 'No medicines are ordered.', text: 'A doctor orders them with a prescription for this patient.'),
+          if (orders) Align(alignment: Alignment.centerLeft, child: Padding(padding: const EdgeInsets.only(bottom: 12), child: FilledButton.icon(icon: const Icon(Icons.edit_note), label: const Text('Prescribe a medicine'), onPressed: _prescribe))),
+          if (c.current.isEmpty) Empty(icon: Icons.medication_outlined, title: 'No medicines are ordered.', text: orders ? null : 'A doctor orders them with a prescription for this patient.'),
           if (c.current.isNotEmpty)
             Panel(children: [
-              for (final (i, m) in c.current.indexed) ...[if (i > 0) const Divider(height: 1), MedicineLine(m, now: now, whose: c.who.name, detailed: true, onRecord: records && c.open ? () => _record(m) : null)],
+              for (final (i, m) in c.current.indexed) ...[if (i > 0) const Divider(height: 1), MedicineLine(m, now: now, whose: c.who.name, detailed: true, onRecord: records && c.open ? () => _record(m) : null, onStop: orders ? () => _stop(m) : null)],
             ]),
           if (c.before.isNotEmpty)
             Panel(children: [
               const PanelTitle('Ordered here before this stay'),
               const Text('As far as this hospital knows, they were still taking these when they came in. The doctor decides which go on.'),
-              for (final m in c.before) IconLine(Icons.medication_outlined, ['${m.name}: ${m.order}', if (m.orderedAt != null) 'Ordered ${dayAndTime(m.orderedAt!, now)}'].join('\n'), tone: SaloraColors.muted),
+              for (final m in c.before)
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(child: IconLine(Icons.medication_outlined, ['${m.name}: ${m.order}', if (m.orderedAt != null) 'Ordered ${dayAndTime(m.orderedAt!, now)}'].join('\n'), tone: SaloraColors.muted)),
+                  if (orders && m.id.isNotEmpty) TextButton(style: TextButton.styleFrom(foregroundColor: SaloraColors.red), onPressed: () => _stop(m), child: Text('Stop', semanticsLabel: 'Stop ${m.name} for ${c.who.name}')),
+                ]),
             ]),
           const Heading('What was recorded'),
           if (c.entries.isEmpty) const Empty(icon: Icons.fact_check_outlined, title: 'Nothing recorded yet.'),
@@ -258,7 +304,7 @@ class _MedicineChartScreenState extends State<MedicineChartScreen> {
           ]),
           if (stopped.isNotEmpty) ...[
             const Heading('Stopped during this stay'),
-            Panel(children: [for (final (i, m) in stopped.indexed) ...[if (i > 0) const Divider(height: 1), MedicineLine(m, now: now, detailed: true)]]),
+            Panel(children: [for (final (i, m) in stopped.indexed) ...[if (i > 0) const Divider(height: 1), MedicineLine(m, now: now, whose: c.who.name, detailed: true, onRecord: records && c.open && m.stoppedAt != null ? () => _record(m) : null)]]),
           ],
           if (next > 0 && next < widget.walk.length)
             Align(
@@ -347,7 +393,7 @@ class _RecordMedicineScreenState extends State<RecordMedicineScreen> with Busy {
     if (t == null || !mounted) return;
     final picked = DateTime(d.year, d.month, d.day, t.hour, t.minute);
     setState(() {
-      problem = picked.isAfter(widget.now()) ? 'That time has not come yet.' : null;
+      problem = picked.isAfter(widget.now()) ? 'That time has not come yet.' : _late(picked) ? 'The medicine was stopped ${dayAndTime(_m.stoppedAt!, now)}. Choose a time before that.' : null;
       if (problem == null) _at = picked;
     });
   }
@@ -374,9 +420,13 @@ class _RecordMedicineScreenState extends State<RecordMedicineScreen> with Busy {
 
   String _what() => _given ? '${_dose.text.trim()} given' : doseState(_state!).toLowerCase();
 
+  /// After the doctor stopped it, only what happened before that can be written down. Correcting an entry is always possible.
+  bool _late(DateTime t) => !_correcting && _m.stoppedAt != null && t.isAfter(_m.stoppedAt!);
+
   /// What is still missing, or null when it can be saved.
   String? _missing() {
     if (_state == null) return 'Choose what happened';
+    if (_late(_at ?? widget.now())) return 'Choose when it was, before it was stopped';
     if (_given && _dose.text.trim().isEmpty) return 'Write the dose that was given';
     if (_watched && _witness != null && _password.text.isEmpty) return 'The witness types their password';
     if (_needsReason && _reason.text.trim().length < (_correcting ? 5 : 3)) return _watched && _witness == null && !_correcting ? 'Name a witness, or write why there is none' : 'Write the reason';
@@ -414,7 +464,7 @@ class _RecordMedicineScreenState extends State<RecordMedicineScreen> with Busy {
               Text(_given ? 'When it was given' : 'When', style: style.labelLarge),
               const SizedBox(height: 4),
               Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                if (!_correcting) ChoiceChip(label: const Text('Now'), selected: _at == null, onSelected: (_) => setState(() => _at = null)),
+                if (!_correcting && _m.stoppedAt == null) ChoiceChip(label: const Text('Now'), selected: _at == null, onSelected: (_) => setState(() => _at = null)),
                 ChoiceChip(label: Text(_at == null ? 'Earlier…' : dayAndTime(_at!, now)), selected: _at != null, onSelected: (_) => _earlier()),
               ]),
             ],

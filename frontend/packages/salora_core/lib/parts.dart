@@ -336,10 +336,13 @@ bool largeText(BuildContext context) => MediaQuery.textScalerOf(context).scale(1
 
 /// Two things side by side, or one under the other when there is no room for both.
 class Pair extends StatelessWidget {
-  const Pair(this.first, this.second, {super.key, this.gap = 12, this.from = 280});
+  const Pair(this.first, this.second, {super.key, this.gap = 12, this.below = 0, this.from = 280});
 
   final Widget first, second;
   final double gap;
+
+  /// The space between them when one is under the other, for things that bring none of their own.
+  final double below;
 
   /// The width from which they are side by side. Names and addresses need more room than numbers do.
   final double from;
@@ -347,7 +350,7 @@ class Pair extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
         builder: (context, box) => largeText(context) || box.maxWidth < from
-            ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [first, second])
+            ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [first, if (below > 0) SizedBox(height: below), second])
             : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: first), SizedBox(width: gap), Expanded(child: second)]),
       );
 }

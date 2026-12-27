@@ -42,7 +42,7 @@ export interface Prescription {
   prescribed_by: string | null;
   date: string;
   valid_until: string | null;
-  items: { medicine: string; dose: string | null; route: string | null; frequency: string | null; duration_days: number | null; quantity: number | string | null; instructions: string | null }[];
+  items: { medicine: string; dose: string | null; route: string | null; frequency: string | null; duration_days: number | null; quantity: number | string | null; instructions: string | null; stopped_at?: string | null }[];
 }
 
 export interface Bill {

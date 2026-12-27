@@ -54,7 +54,7 @@ class _PrescriptionScreenState extends State<PrescriptionScreen> {
     }
   }
 
-  bool _stillUnlinked(PrescriptionDetail d) => d.items.any((i) => !i.mapped && !_links.containsKey(i.id));
+  bool _stillUnlinked(PrescriptionDetail d) => d.items.any((i) => !i.stopped && !i.mapped && !_links.containsKey(i.id));
 
   Future<void> _link(RxItem item) async {
     final choice = await showDialog<MedicationOption>(context: context, builder: (_) => _MedicationPicker(repository: _repo, itemName: item.name));
@@ -135,13 +135,14 @@ class _PrescriptionScreenState extends State<PrescriptionScreen> {
             for (final i in d.items)
               Panel(children: [
                 Text(i.name, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: SaloraColors.ink, fontWeight: FontWeight.w700)),
+                if (i.stopped) const Padding(padding: EdgeInsets.only(top: 6), child: Pill('Stopped by the doctor: do not give it out', SaloraColors.red, icon: Icons.block)),
                 if (i.isControlled) const Padding(padding: EdgeInsets.only(top: 6), child: Pill('Controlled', SaloraColors.red, icon: Icons.lock_outline)),
                 if (i.directions.isNotEmpty) IconLine(Icons.schedule, i.directions),
                 if ((i.instructions ?? '').isNotEmpty) IconLine(Icons.notes, i.instructions!),
                 IconLine(Icons.medication_outlined, i.quantity == null ? 'No quantity given by the prescriber' : 'Quantity ${_qty(i.quantity!)}${d.status == 'verified' || i.dispensed > 0 ? ' · given ${_qty(i.dispensed)}${i.remaining == null ? '' : ' · ${_qty(i.remaining!)} left'}' : ''}'),
                 if (i.mapped && i.medicationLabel != null) IconLine(Icons.link, 'Formulary: ${i.medicationLabel}'),
                 if (!i.mapped && _links[i.id] != null) IconLine(Icons.link, 'Linking to: ${_links[i.id]!.label}${_links[i.id]!.isControlled ? ' (controlled)' : ''}'),
-                if (!i.mapped && d.status == 'issued') Padding(padding: const EdgeInsets.only(top: 12), child: OutlinedButton.icon(onPressed: _busy ? null : () => _link(i), icon: const Icon(Icons.link), label: Text(_links[i.id] == null ? 'Link to the formulary' : 'Change link'))),
+                if (!i.mapped && !i.stopped && d.status == 'issued') Padding(padding: const EdgeInsets.only(top: 12), child: OutlinedButton.icon(onPressed: _busy ? null : () => _link(i), icon: const Icon(Icons.link), label: Text(_links[i.id] == null ? 'Link to the formulary' : 'Change link'))),
               ]),
             ], side: [
             if (Desk.of(context)) const SizedBox(height: 16),

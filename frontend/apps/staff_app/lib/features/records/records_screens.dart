@@ -6,6 +6,8 @@ import '../../core/theme.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
 import '../patients/patient_repository.dart';
+import '../prescribing/order_screen.dart';
+import '../prescribing/prescribing_repository.dart';
 import 'document_screen.dart';
 import 'records_repository.dart';
 
@@ -119,15 +121,16 @@ class PatientPrescriptionsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Prescriptions')),
-        body: _RowList(
-          icon: Icons.medication_outlined,
-          tone: SaloraColors.green,
-          header: PatientHeader(name: patient.name, lines: [[patient.mrn, if (patient.dateOfBirth.isNotEmpty) 'born ${patient.dateOfBirth}'].join(' · ')]),
-          load: (r) => r.prescriptionsFor(patient.id),
-          titleOf: (r) => '${r['number'] ?? 'Prescription'}',
-          subtitleOf: (r) => recordDate(r['created_at']),
-          open: (r) => DocumentScreen(title: 'Prescription', load: (repo) => repo.prescriptionSlip('${r['id']}')),
-          empty: 'No prescriptions for this patient.',
+        body: LoadView<List<Order>>(
+          load: () => PrescribingRepository(context.read<Session>().api).of(patient.id),
+          builder: (context, orders, reload) => [
+            PatientHeader(name: patient.name, lines: [[patient.mrn, if (patient.dateOfBirth.isNotEmpty) 'born ${patient.dateOfBirth}'].join(' · ')]),
+            if (orders.isEmpty) const Empty(icon: Icons.medication_outlined, title: 'No prescriptions for this patient.'),
+            orderRows(context, orders, patient: patient, onBack: (said) {
+              if (said != null && context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(said)));
+              return reload();
+            }),
+          ],
         ),
       );
 }

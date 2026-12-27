@@ -13,8 +13,8 @@ import '../encounters/encounter_screen.dart';
 import '../lab/lab_repository.dart';
 import '../lab/lab_request_screen.dart' show labRequestPage;
 import '../lab/lab_screens.dart';
-import '../records/document_screen.dart';
-import '../records/records_repository.dart';
+import '../prescribing/order_screen.dart';
+import '../prescribing/prescribing_repository.dart';
 import '../records/records_screens.dart';
 import '../vitals/vitals_repository.dart';
 import '../vitals/vitals_screen.dart' show stamp;
@@ -132,21 +132,14 @@ List<Widget> recordBlocks(BuildContext context, PatientSummary p, {String? facil
               ]),
       ),
     if (session.can('prescriptions.view'))
-      _Block<List<Rec>>(
+      _Block<List<Order>>(
         title: 'Prescriptions',
-        load: (s) => RecordsRepository(s.api).prescriptionsFor(p.id),
+        load: (s) => PrescribingRepository(s.api).of(p.id),
         onAll: () => go(PatientPrescriptionsScreen(patient: p)),
-        show: (list, _) => list.isEmpty
-            ? const Panel(children: [Text('No prescriptions for this patient.')])
-            : Rows(titleHead: 'Prescription', stateHead: 'State', children: [
-                for (final r in list.take(5))
-                  RowCard(
-                    title: '${r['number'] ?? 'Prescription'}',
-                    text: recordDate(r['created_at']),
-                    pills: [if ('${r['status'] ?? ''}'.isNotEmpty) recordPill('${r['status']}')],
-                    onTap: () => go(DocumentScreen(title: 'Prescription', load: (repo) => repo.prescriptionSlip('${r['id']}'))),
-                  ),
-              ]),
+        show: (list, reload) => list.isEmpty ? const Panel(children: [Text('No prescriptions for this patient.')]) : orderRows(context, list.take(5).toList(), patient: p, onBack: (said) {
+          if (said != null && context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(said)));
+          return reload();
+        }),
       ),
   ];
 }

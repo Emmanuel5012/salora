@@ -42,7 +42,7 @@ class RxWarning {
 }
 
 class RxItem {
-  RxItem({required this.id, required this.name, this.dose, this.route, this.frequency, this.durationDays, this.quantity, this.instructions, this.mapped = false, this.isControlled = false, this.medicationLabel, this.remaining, this.dispensed = 0});
+  RxItem({required this.id, required this.name, this.dose, this.route, this.frequency, this.durationDays, this.quantity, this.instructions, this.mapped = false, this.isControlled = false, this.medicationLabel, this.remaining, this.dispensed = 0, this.stopped = false});
 
   final String id;
   final String name;
@@ -57,6 +57,9 @@ class RxItem {
   final String? medicationLabel;
   final double? remaining;
   final double dispensed;
+
+  /// The doctor has ended it: no more of it is given out.
+  final bool stopped;
 
   String get directions => [if ((dose ?? '').isNotEmpty) dose!, if ((route ?? '').isNotEmpty) route!, if ((frequency ?? '').isNotEmpty) frequency!, if (durationDays != null) 'for $durationDays days'].join(' · ');
 }
@@ -96,6 +99,7 @@ class PrescriptionDetail {
               medicationLabel: s?['medication'] is Map ? label(Map<String, dynamic>.from(s!['medication'] as Map)) : null,
               remaining: s?['remaining'] == null ? null : double.tryParse('${s!['remaining']}'),
               dispensed: double.tryParse('${s?['dispensed'] ?? 0}') ?? 0,
+              stopped: s?['stopped'] == true,
             );
           }(),
       ],
@@ -221,6 +225,7 @@ String pharmacyProblem(ApiException e) {
 
   return switch (e.code) {
     'allergy_conflict' => 'A recorded allergy matches an item being dispensed${conflicts()}. Nothing was dispensed. Check with the prescriber.',
+    'medicine_stopped' => 'The doctor has just stopped a medicine on this prescription. Nothing was dispensed. Go back and look at it again.',
     'not_verified' => 'A pharmacist must check this prescription before it is dispensed.',
     'wrong_location' => 'Dispense from a stock location at the pharmacy this prescription was sent to.',
     'insufficient_stock' => 'There is not enough stock for that quantity. Nothing was dispensed.',

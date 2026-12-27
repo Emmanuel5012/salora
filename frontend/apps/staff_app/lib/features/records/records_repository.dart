@@ -29,7 +29,6 @@ class RecordsRepository {
 
   Future<Rec> referralLetter(String id) async => Map<String, dynamic>.from((await api.get('referrals/$id/letter'))['data'] as Map);
 
-  Future<List<Rec>> prescriptionsFor(String patientId) async => _rows(await api.get('patients/$patientId/prescriptions'));
 
   Future<Rec> prescriptionSlip(String id) async => Map<String, dynamic>.from((await api.get('prescriptions/$id/document'))['data'] as Map);
 

@@ -31,7 +31,7 @@ Each phase ends with: working code, passing tests, updated docs, and a short rep
 | 7 Admissions, emergency, theatre, HR | Done (backend). No payroll, ward rounds, anaesthesia or implant tracking |
 | 8 Marketplace core (Nigeria) | Done (backend API). No website, no OTP/CAPTCHA, no reviews or payments |
 | 9 Marketplace services | Done (backend): medicine availability, service discovery. Telemedicine and ambulance are contracts only |
-| Flutter staff app | The hospital workspace (updated 2026-12-27): patients, appointments, queues, visits, vital signs, laboratory, wards and hospital stays with medicines given, ward rounds and shift handovers, pharmacy, counter sales, billing, insurance, referrals. Still to come: writing prescriptions, inventory, radiology, emergency, HR, reports. What it does today is in `frontend/apps/staff_app/README.md` |
+| Flutter staff app | The hospital workspace (updated 2026-12-27): patients, appointments, queues, visits, vital signs, prescribing, laboratory, wards and hospital stays with medicines given, ward rounds and shift handovers, pharmacy, counter sales, billing, insurance, referrals. Still to come: inventory, radiology, emergency, HR, reports. What it does today is in `frontend/apps/staff_app/README.md` |
 | 10 Offline sync | Server done and reviewed; Flutter client slice built (offline vital signs); verified by tests and a live end-to-end run, never on a phone |
 | 11 Production readiness | Partial: headers, CORS, health, preflight, demo seed, CI file, security/deployment/testing docs. No load test, pen test or deployed environment |
 

@@ -74,7 +74,7 @@ class PatientRecordService
 
             return $rows->map(fn (Prescription $p) => ['number' => $p->prescription_number, 'status' => $p->status === 'issued' && $p->isExpired() ? 'expired' : $p->status, 'hospital' => $facilities[$where[$p->encounter_id] ?? ''] ?? null,
                 'prescribed_by' => $names[$p->prescriber_user_id] ?? null, 'date' => $p->created_at->toIso8601String(), 'valid_until' => $p->valid_until?->toIso8601String(),
-                'items' => $p->items->map(fn ($i) => ['medicine' => $i->medication_name, 'dose' => $i->dose, 'route' => $i->route, 'frequency' => $i->frequency, 'duration_days' => $i->duration_days, 'quantity' => $i->quantity, 'instructions' => $i->instructions])->all()]);
+                'items' => $p->items->map(fn ($i) => ['medicine' => $i->medication_name, 'dose' => $i->dose, 'route' => $i->route, 'frequency' => $i->frequency, 'duration_days' => $i->duration_days, 'quantity' => $i->quantity, 'instructions' => $i->instructions, 'stopped_at' => $i->stopped_at?->toIso8601String()])->all()]);
         })->sortByDesc('date')->take(self::LIMIT)->values();
     }
 

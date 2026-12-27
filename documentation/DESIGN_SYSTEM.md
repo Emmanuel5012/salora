@@ -163,6 +163,9 @@ Only in the hospital workspace (staff app on a computer):
 | A medicine and what happened to it | `MedicineLine`, `LastDose`, `dosePill` | Name, dose, route and how often; then when it was last given and by whom. Never "due" or "late" |
 | Who this is about, on a ward | `OnWardTitle` | Bed, name, age and record number, then allergies or warnings |
 | Recording something that was done | `RecordMedicineScreen` | Nothing chosen beforehand, and the button says in full what will be written |
+| Writing a prescription | `PrescribeScreen`, `TakenNow` | One card per medicine, with allergies and what the patient takes beside it. The button says what is still missing. A check that finds something appears above the button on red, in words, with room for the reason |
+| State of a prescription | `orderPill`, `orderRows` | An icon and words ("Refused by the pharmacy"), never only a colour. Lists name the medicines first, the number second |
+| Stopping a medicine | `stopMedicine` | One dialog everywhere: what stopping does, usual reasons to pick, and a button that waits for a reason |
 | Choosing a bed | `BedPicker` | Only free beds, by ward, with the price per day. The button names the bed it will use |
 | Unsaved words | `KeepTyping` | Around every form. Going back or choosing in the menu asks first when something was typed |
 

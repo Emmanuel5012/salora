@@ -41,6 +41,9 @@ import 'package:salora_staff/features/pharmacy/dispense_screen.dart';
 import 'package:salora_staff/features/pharmacy/pharmacy_queue_screen.dart';
 import 'package:salora_staff/features/pharmacy/pharmacy_repository.dart';
 import 'package:salora_staff/features/pharmacy/prescription_screen.dart';
+import 'package:salora_staff/features/prescribing/order_screen.dart';
+import 'package:salora_staff/features/prescribing/prescribe_screen.dart';
+import 'package:salora_staff/features/prescribing/prescribing_repository.dart';
 import 'package:salora_staff/features/queues/queue_board_screen.dart';
 import 'package:salora_staff/features/queues/queue_list_screen.dart';
 import 'package:salora_staff/features/queues/queue_repository.dart';
@@ -59,7 +62,7 @@ import 'offline_helpers.dart';
 /// Every screen of the app with invented data in it, for the layout checks.
 const permissions = [
   'patients.view', 'patients.register', 'patients.update', 'patient-history.view', 'appointments.view', 'appointments.manage', 'queues.manage', 'vitals.record', 'clinical-notes.view', 'clinical-notes.write', 'clinical-notes.sign',
-  'nursing.manage', 'encounters.manage', 'lab-results.view', 'lab-results.release', 'prescriptions.view', 'prescriptions.dispense', 'inventory.view', 'billing.view', 'billing.manage', 'payments.take', 'pharmacy.manage', 'insurance.manage', 'referrals.manage', 'sync.devices.manage',
+  'nursing.manage', 'encounters.manage', 'lab-results.view', 'lab-results.release', 'prescriptions.view', 'prescriptions.write', 'prescriptions.dispense', 'inventory.view', 'billing.view', 'billing.manage', 'payments.take', 'pharmacy.manage', 'insurance.manage', 'referrals.manage', 'sync.devices.manage',
   'critical-results.acknowledge', 'lab-results.enter', 'lab-results.verify', 'lab-samples.collect', 'lab-samples.manage', 'lab-requests.create', 'lab-qc.manage', 'emergency.manage', 'admissions.manage', 'finance.reports', 'reports.view', 'facilities.manage',
 ];
 
@@ -84,8 +87,20 @@ Map<String, dynamic> _rx(String status) => {
 final _visit = {
   'id': 'v1', 'patient_id': 'p1', 'facility_id': 'f1', 'type': 'outpatient', 'status': 'open', 'started_at': '2027-03-02T07:00:00Z', 'ended_at': null, 'disposition': null, 'chief_complaint': 'Cough and fever for three days', 'follow_up_instructions': 'Come back in one week',
   'diagnoses': [{'description': 'Malaria', 'is_primary': true}], 'vital_signs': [{'recorded_at': '2027-03-02T07:10:00Z', 'pulse_bpm': 80, 'temperature_c': 38.2, 'systolic_mmhg': 120, 'diastolic_mmhg': 80}],
-  'notes': [{'id': 'n1', 'type': 'soap', 'latest_version_no': 2, 'signed': true}, {'id': 'n2', 'type': 'nursing', 'latest_version_no': 1, 'signed': false}], 'prescriptions': [{}], 'referrals': [],
+  'notes': [{'id': 'n1', 'type': 'soap', 'latest_version_no': 2, 'signed': true}, {'id': 'n2', 'type': 'nursing', 'latest_version_no': 1, 'signed': false}], 'prescriptions': [_order('rx2', 'issued'), _order('rx3', 'rejected')], 'referrals': [],
 };
+
+/// Prescriptions as the people who treat the patient see them, with everything filled in.
+Map<String, dynamic> _order(String id, String status, [Map<String, dynamic> more = const {}]) => {
+      'id': id, 'prescription_number': 'RX-000012', 'status': status, 'created_at': '2027-03-01T09:00:00Z', 'valid_until': '2027-03-31T09:00:00Z', 'prescriber_name': 'Oluwadamilola Adeyemi-Okonkwo', 'expired': false, 'repeats_left': 3, 'repeat_interval_days': 28, 'replaces_number': 'RX-000011',
+      'rejected_because': status == 'rejected' ? 'We have 10 mg tablets only. Please change the dose or the medicine.' : null, 'cancel_reason': null, 'allergy_override_reason': 'Had it twice this year without any reaction, no other choice', 'duplicate_override_reason': 'The other one is for the evening',
+      'allowed': {'cancel': true, 'revise': true, 'stop': true, 'again': true, 'repeat': true},
+      'items': [
+        {'id': '${id}a', 'medication_id': 'm1', 'medication_name': 'Amoxicillin with clavulanic acid 625 mg', 'dose': '1 tablet', 'route': 'oral', 'frequency': 'every 8 hours, not on an empty stomach', 'duration_days': 7, 'quantity': 21, 'dispensed': 7, 'unit': 'tablet', 'instructions': 'Finish the course even when you feel better', 'is_current': true, 'is_controlled': false, 'stopped_at': null},
+        {'id': '${id}b', 'medication_id': null, 'medication_name': 'Morphine sulphate', 'dose': '5 mg', 'route': 'sc', 'frequency': 'when in pain', 'duration_days': 2, 'quantity': null, 'dispensed': 0, 'unit': null, 'instructions': null, 'is_current': true, 'is_controlled': true, 'stopped_at': null},
+        {'id': '${id}c', 'medication_id': 'm3', 'medication_name': 'Ibuprofen 400 mg', 'dose': '1 tablet', 'route': 'oral', 'frequency': '3 times a day', 'duration_days': 3, 'quantity': 9, 'dispensed': 9, 'unit': 'tablet', 'instructions': null, 'is_current': false, 'is_controlled': false, 'stopped_at': '2027-03-01T18:00:00Z', 'stopped_by_name': 'Oluwadamilola Adeyemi-Okonkwo', 'stop_reason': 'Kidneys are not working well enough'},
+      ], ...more,
+    };
 
 const _measures = [{'id': 'hb', 'name': 'Haemoglobin', 'unit': 'g/dL', 'result_type': 'numeric'}, {'id': 'wc', 'name': 'White cells', 'unit': '10^9/L', 'result_type': 'numeric'}, {'id': 'mp', 'name': 'Malaria parasites', 'result_type': 'option', 'options': ['Not seen', 'Seen']}];
 Map<String, dynamic> _labTest(String id, String test, String status, [Map<String, dynamic> more = const {}]) => {'id': id, 'test': test, 'status': status, 'kind': 'standard', 'specimen_type': 'blood', 'container': 'EDTA tube', 'results': [], 'parameters': _measures, 'due_at': '2027-03-02T09:00:00Z', 'overdue': status != 'verified', ...more};
@@ -128,7 +143,7 @@ const _given = {'id': 'd1', 'item_id': 'o1', 'name': 'Ceftriaxone sodium', 'stat
 final _ordered = [
   {'id': 'o1', 'name': 'Ceftriaxone sodium', 'product': '1 g injection', 'dose': '1 g', 'route': 'iv', 'frequency': 'every 12 hours', 'instructions': 'Slowly, over three to five minutes', 'duration_days': 7, 'prescribed_at': '2027-02-27T08:00:00Z', 'prescribed_by': 'Oluwadamilola Adeyemi-Okonkwo', 'state': 'current', 'prescription_status': 'verified', 'stopped_because': null, 'is_controlled': false, 'entries_count': 3, 'last': _given, 'last_given': _given},
   {'id': 'o2', 'name': 'Morphine sulphate', 'product': '10 mg/mL injection', 'dose': '5 mg', 'route': 'sc', 'frequency': 'when in pain, not more often than every four hours', 'instructions': null, 'duration_days': 2, 'prescribed_at': '2027-02-27T08:00:00Z', 'prescribed_by': 'Oluwadamilola Adeyemi-Okonkwo', 'state': 'current', 'prescription_status': 'issued', 'stopped_because': null, 'is_controlled': true, 'entries_count': 1, 'last': {..._given, 'status': 'refused', 'dose_given': null, 'reason': 'Says that the pain is gone and that the last one made them feel sick'}, 'last_given': null},
-  {'id': 'o3', 'name': 'Ibuprofen', 'product': null, 'dose': '400 mg', 'route': 'oral', 'frequency': 'three times daily', 'instructions': 'After food', 'duration_days': 3, 'prescribed_at': '2027-02-27T08:00:00Z', 'prescribed_by': 'Oluwadamilola Adeyemi-Okonkwo', 'state': 'stopped', 'prescription_status': 'cancelled', 'stopped_because': 'Kidneys are not working well enough', 'is_controlled': false, 'entries_count': 0, 'last': null, 'last_given': null},
+  {'id': 'o3', 'name': 'Ibuprofen', 'product': null, 'dose': '400 mg', 'route': 'oral', 'frequency': 'three times daily', 'instructions': 'After food', 'duration_days': 3, 'prescribed_at': '2027-02-27T08:00:00Z', 'prescribed_by': 'Oluwadamilola Adeyemi-Okonkwo', 'state': 'stopped', 'prescription_status': 'verified', 'stopped_at': '2027-02-28T08:00:00Z', 'stopped_by': 'Oluwadamilola Adeyemi-Okonkwo', 'stopped_because': 'Kidneys are not working well enough', 'is_controlled': false, 'entries_count': 0, 'last': null, 'last_given': null},
 ];
 final _bedside = {'admission_id': 'st1', 'bed': 'F12', 'ward_name': 'Female medical ward, second floor', 'patient': _who, 'allergies': [{'allergen': 'Penicillin', 'severity': 'life_threatening'}], 'medicines': _ordered};
 final _chart = {
@@ -139,7 +154,7 @@ final _chart = {
     {..._given, 'id': 'd3', 'item_id': 'o2', 'name': 'Morphine sulphate', 'dose_given': '5 mg', 'administered_at': '2027-02-28T22:10:00Z', 'corrects_id': null, 'witness': 'Oluwadamilola Adeyemi-Okonkwo'},
     {..._given, 'id': 'd4', 'status': 'missed', 'dose_given': null, 'administered_at': '2027-02-28T18:10:00Z', 'corrects_id': null, 'reason': 'Not in stock, asked the pharmacy for more'},
   ],
-  'before': [{'name': 'Lisinopril', 'dose': '10 mg', 'route': 'oral', 'frequency': 'once daily', 'prescribed_at': '2027-02-10T08:00:00Z'}],
+  'before': [{'id': 'o9', 'name': 'Lisinopril', 'dose': '10 mg', 'route': 'oral', 'frequency': 'once daily', 'prescribed_at': '2027-02-10T08:00:00Z'}],
 };
 const _seen = {'admission_id': 'st1', 'bed': 'F12', 'patient': _who, 'seen_at': '2027-03-01T08:00:00Z', 'seen_by_name': 'Oluwadamilola Adeyemi-Okonkwo', 'note': _long, 'plan': 'Go on with ceftriaxone. Try without oxygen this evening. Chest X-ray tomorrow.', 'needs_review': true};
 final _round = {
@@ -161,7 +176,11 @@ void _answers(FakeServer s) {
   one('patients/p1/medical-history', {'allergies': [{'allergen': 'penicillin', 'severity': 'life_threatening', 'status': 'active'}]});
   one('patients/p2/medical-history', {'allergies': []});
   one('patients/p1/app-access', {'connected': false});
-  list('patients/p1/prescriptions', [{'id': 'rx1', 'number': 'RX-0001', 'status': 'dispensed', 'created_at': '2027-03-02T07:00:00Z'}]);
+  final orders = [for (final (id, status) in [('rx2', 'issued'), ('rx3', 'rejected'), ('rx4', 'completed'), ('rx5', 'cancelled'), ('rx6', 'verified')]) _order(id, status)];
+  list('patients/p1/prescriptions', orders);
+  for (final o in orders) {
+    one('prescriptions/${o['id']}', o);
+  }
   s.routes['GET patients/p1/death'] = (r) => json({'error': {'code': 'not_found', 'message': 'None.'}}, 404);
   list('appointments', [_appt('a1', 'requested', 9), _appt('a2', 'confirmed', 10), _appt('a3', 'checked_in', 11), _appt('a4', 'no_show', 12)]);
   list('facilities', [{'id': 'f1', 'name': 'Main Hospital, Victoria Island'}, {'id': 'f2', 'name': 'Annex'}]);
@@ -342,6 +361,12 @@ class Screens {
         'referrals': () => const ReferralListScreen(),
         'letter': () => DocumentScreen(title: 'Referral letter', load: (r) => r.referralLetter('rf1')),
         'patient prescriptions': () => PatientPrescriptionsScreen(patient: patient),
+        'prescribe on a visit': () => PrescribeScreen(patient: patient, place: const ForVisit('v1'), repository: PrescribingRepository(_offline.rig.session.api), now: () => _now),
+        'prescribe in hospital': () => PrescribeScreen(patient: patient, place: const ForStay('st1'), repository: PrescribingRepository(_offline.rig.session.api), now: () => _now),
+        'change a prescription': () => PrescribeScreen(patient: patient, change: Order.fromJson(_order('rx2', 'issued')), repository: PrescribingRepository(_offline.rig.session.api), now: () => _now),
+        'prescribe again': () => PrescribeScreen(patient: patient, place: const ForVisit('v1'), again: Order.fromJson(_order('rx3', 'rejected')), repository: PrescribingRepository(_offline.rig.session.api), now: () => _now),
+        'prescription for clinicians': () => OrderScreen(orderId: 'rx2', patient: patient, now: () => _now),
+        'refused prescription': () => OrderScreen(orderId: 'rx3', patient: patient, now: () => _now),
         'sales': () => const SalesListScreen(),
         'insurance': () => const InsuranceScreen(),
         'death': () => DeathRecordScreen(patient: patient, facilityId: 'f1'),

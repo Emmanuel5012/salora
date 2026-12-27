@@ -3,16 +3,25 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Modules\Audit\Services\AuditLogger;
 use App\Modules\Clinical\Models\Encounter;
 use App\Modules\Clinical\Models\Prescription;
+use App\Modules\Clinical\Models\PrescriptionItem;
 use App\Modules\Clinical\Services\ClinicalAccess;
 use App\Modules\Clinical\Services\ClinicalDocuments;
 use App\Modules\Clinical\Services\PrescriptionService;
+use App\Modules\Operations\Models\Admission;
+use App\Modules\Operations\Services\StayVisit;
 use App\Modules\Patients\Models\Patient;
+use App\Modules\Pharmacy\Models\DispensationItem;
+use App\Modules\Pharmacy\Models\Medication;
+use App\Modules\Pharmacy\Models\PrescriptionVerification;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
@@ -31,11 +40,36 @@ class PrescriptionController extends Controller
     public function store(Request $request, string $encounterId): JsonResponse
     {
         [$encounter] = $this->access->encounter($request->user(), $encounterId, 'prescriptions.write', true);
-        $data = $request->validate($this->rules());
-        $prescription = $this->prescriptions->issue($encounter, $data['items'], $request->user(), $data['allergy_override_reason'] ?? null,
-            $data['dispensing_facility_id'] ?? null, $data['duplicate_override_reason'] ?? null, null, $this->opts($data));
 
-        return response()->json(['data' => $prescription->load('items')], 201);
+        return response()->json(['data' => $this->issue($encounter, $request->validate($this->rules()), $request->user())], 201);
+    }
+
+    /** For somebody in a bed. The visit that led to the admission is usually closed by then, so the stay has one of its own. */
+    public function storeForStay(Request $request, string $admissionId, StayVisit $visits): JsonResponse
+    {
+        Gate::authorize('prescriptions.write');
+        $stay = Admission::query()->findOrFail($admissionId);
+        abort_unless($this->tenant->membership()->canAccessFacility($stay->facility_id), 404);
+        $data = $request->validate($this->rules());
+
+        // In one step: when a check stops the prescription, no empty visit is left behind.
+        return response()->json(['data' => DB::transaction(fn () => $this->issue($visits->open($stay->id, $request->user(), $this->tenant->membership()->id), $data, $request->user()))], 201);
+    }
+
+    private function issue(Encounter $encounter, array $data, User $by): Prescription
+    {
+        return $this->prescriptions->issue($encounter, $data['items'], $by, $data['allergy_override_reason'] ?? null,
+            $data['dispensing_facility_id'] ?? null, $data['duplicate_override_reason'] ?? null, null, $this->opts($data))->load('items');
+    }
+
+    /** End one medicine, also after it was given out. */
+    public function stop(Request $request, string $itemId): JsonResponse
+    {
+        $item = PrescriptionItem::query()->findOrFail($itemId);
+        [, $mode] = $this->access->encounter($request->user(), Prescription::query()->findOrFail($item->prescription_id)->encounter_id, 'prescriptions.write', true);
+        $reason = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:500']])['reason'];
+
+        return response()->json(['data' => $this->present(collect([$this->prescriptions->stop($item, $reason, $request->user())]), $request->user(), $mode === 'normal')[0]]);
     }
 
     /** Replace a prescription: the original is cancelled and a linked new one issued, atomically. Only the prescriber can do it. */
@@ -76,7 +110,7 @@ class PrescriptionController extends Controller
         $this->audit->record('prescription.viewed', ['entity_type' => 'prescription', 'entity_id' => $prescription->id,
             'facility_id' => $encounter->facility_id, 'changes' => ['access' => $mode]]);
 
-        return response()->json(['data' => $prescription]);
+        return response()->json(['data' => $this->present(collect([$prescription]), $request->user(), $mode === 'normal')[0]]);
     }
 
     /** The prescription slip as data (number, validity, prescriber, items). Layout and PDF are the client's job. */
@@ -109,7 +143,43 @@ class PrescriptionController extends Controller
             $query->whereIn('encounter_id', Encounter::query()->whereIn('facility_id', $ids)->select('id'));
         }
 
-        return response()->json(['data' => $query->get()]);
+        return response()->json(['data' => $this->present($query->get(), $request->user(), true)]);
+    }
+
+    /**
+     * Prescriptions with what the people who treat the patient need next to them: who wrote it, what is still being taken, what was given out, why the
+     * pharmacy refused it, and what this person may do with it.
+     *
+     * @param  Collection<int, Prescription>  $rows
+     */
+    private function present(Collection $rows, User $reader, bool $mayChange): Collection
+    {
+        $items = $rows->flatMap(fn ($rx) => $rx->items);
+        $names = User::query()->whereIn('id', $rows->pluck('prescriber_user_id')->merge($items->pluck('stopped_by'))->filter()->unique())->pluck('name', 'id');
+        $known = Medication::query()->whereIn('id', $items->pluck('medication_id')->filter()->unique())->get()->keyBy('id');
+        $given = DispensationItem::query()->whereIn('prescription_item_id', $items->pluck('id'))->selectRaw('prescription_item_id, sum(quantity) as q')->groupBy('prescription_item_id')->pluck('q', 'prescription_item_id');
+        $refused = PrescriptionVerification::query()->whereIn('prescription_id', $rows->where('status', 'rejected')->pluck('id'))->where('outcome', 'rejected')->get()->keyBy('prescription_id');
+        $open = Encounter::query()->whereIn('id', $rows->pluck('encounter_id')->unique())->where('status', 'open')->pluck('id')->flip();
+        $numbers = Prescription::query()->whereIn('id', $rows->pluck('replaces_prescription_id')->filter())->pluck('prescription_number', 'id');
+        $left = Prescription::query()->whereIn('id', $rows->map(fn ($rx) => $rx->repeat_root_id ?? $rx->id))->pluck('repeats_remaining', 'id');       // counted down on the first of the chain
+        $repeated = Prescription::query()->whereIn('repeat_of_id', $rows->pluck('id'))->pluck('repeat_of_id')->flip();
+        $writes = $mayChange && Gate::allows('prescriptions.write');
+        $repeats = $mayChange && Gate::any(['prescriptions.write', 'pharmacy.manage']);
+
+        return $rows->toBase()->map(function (Prescription $rx) use ($reader, $names, $known, $given, $refused, $open, $numbers, $left, $repeated, $writes, $repeats) {
+            $running = ! in_array($rx->status, ['cancelled', 'rejected'], true);
+            $mine = $writes && $rx->prescriber_user_id === $reader->id && in_array($rx->status, ['issued', 'verified'], true) && ! $rx->items->contains(fn ($i) => isset($given[$i->id]));
+            $remaining = (int) ($left[$rx->repeat_root_id ?? $rx->id] ?? 0);
+
+            return array_merge($rx->toArray(), [
+                'prescriber_name' => $names[$rx->prescriber_user_id] ?? null, 'rejected_because' => ($refused[$rx->id] ?? null)?->notes, 'replaces_number' => $numbers[$rx->replaces_prescription_id] ?? null,
+                'expired' => $rx->isExpired() && in_array($rx->status, ['issued', 'verified'], true), 'repeats_left' => $remaining,
+                'allowed' => ['cancel' => $mine, 'revise' => $mine && isset($open[$rx->encounter_id]), 'stop' => $writes && $running, 'again' => $writes && $rx->status === 'rejected' && isset($open[$rx->encounter_id]),
+                    'repeat' => $repeats && $rx->status === 'completed' && $remaining > 0 && ! isset($repeated[$rx->id]) && $rx->items->contains(fn ($i) => $i->stopped_at === null)],
+                'items' => $rx->items->map(fn (PrescriptionItem $i) => array_merge($i->toArray(), ['is_current' => $this->prescriptions->isCurrent($rx, $i), 'stopped_by_name' => $names[$i->stopped_by] ?? null,
+                    'is_controlled' => (bool) ($known[$i->medication_id] ?? null)?->is_controlled, 'unit' => ($known[$i->medication_id] ?? null)?->form, 'dispensed' => (float) ($given[$i->id] ?? 0)]))->all(),
+            ]);
+        })->values();
     }
 
     /** @return array<string, mixed> */

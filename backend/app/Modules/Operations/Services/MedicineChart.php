@@ -40,15 +40,15 @@ class MedicineChart
                 ->partition(fn ($rx) => ($stay->encounter_id !== null && $rx->encounter_id === $stay->encounter_id) || $rx->created_at->gte($from));
             $during[$stay->id] = $own;
             // Still being taken when the stay began, as far as this hospital knows: not part of the ward's work, but the doctor has to decide about it.
-            $before[$stay->id] = $other->reject(fn ($rx) => $this->stopped($rx))->flatMap(fn ($rx) => $rx->items->filter(fn ($i) => $rx->created_at->copy()->addDays($i->duration_days ?? 30)->gte($from))
-                ->map(fn ($i) => ['name' => $i->medication_name, 'dose' => $i->dose, 'route' => $i->route, 'frequency' => $i->frequency, 'prescribed_at' => $rx->created_at]))->values()->all();
+            $before[$stay->id] = $other->reject(fn ($rx) => $this->stopped($rx))->flatMap(fn ($rx) => $rx->items->whereNull('stopped_at')->filter(fn ($i) => $rx->created_at->copy()->addDays($i->duration_days ?? 30)->gte($from))
+                ->map(fn ($i) => ['id' => $i->id, 'name' => $i->medication_name, 'dose' => $i->dose, 'route' => $i->route, 'frequency' => $i->frequency, 'prescribed_at' => $rx->created_at]))->values()->all();
         }
 
         $all = collect($during)->flatten(1);
         $items = $all->flatMap(fn ($rx) => $rx->items);
         $entries = MedicationAdministration::query()->whereIn('prescription_item_id', $items->pluck('id'))->orderByDesc('administered_at')->orderByDesc('created_at')->orderByDesc('id')->get()->groupBy('prescription_item_id');
         $formulary = Medication::query()->whereIn('id', $items->pluck('medication_id')->filter()->unique())->get()->keyBy('id');
-        $names = User::query()->whereIn('id', $all->pluck('prescriber_user_id')->merge($entries->flatten(1)->flatMap(fn ($e) => [$e->administered_by, $e->witnessed_by]))->filter()->unique())->pluck('name', 'id');
+        $names = User::query()->whereIn('id', $all->pluck('prescriber_user_id')->merge($items->pluck('stopped_by'))->merge($entries->flatten(1)->flatMap(fn ($e) => [$e->administered_by, $e->witnessed_by]))->filter()->unique())->pluck('name', 'id');
 
         return $stays->mapWithKeys(function ($stay) use ($during, $before, $entries, $formulary, $names) {
             $medicines = $said = [];
@@ -90,7 +90,8 @@ class MedicineChart
 
         return ['id' => $item->id, 'name' => $item->medication_name, 'product' => $known ? trim($known->strength.' '.$known->form) : null, 'dose' => $item->dose, 'route' => $item->route, 'frequency' => $item->frequency,
             'instructions' => $item->instructions, 'duration_days' => $item->duration_days, 'prescribed_at' => $rx->created_at, 'prescribed_by' => $names[$rx->prescriber_user_id] ?? null,
-            'state' => $this->stopped($rx) ? 'stopped' : 'current', 'prescription_status' => $rx->status, 'stopped_because' => $rx->cancel_reason, 'is_controlled' => (bool) $known?->is_controlled,
+            'state' => $item->stopped_at || $this->stopped($rx) ? 'stopped' : 'current', 'prescription_id' => $rx->id, 'prescription_status' => $rx->status,
+            'stopped_because' => $item->stop_reason ?? $rx->cancel_reason, 'stopped_at' => $item->stopped_at, 'stopped_by' => $names[$item->stopped_by] ?? null, 'is_controlled' => (bool) $known?->is_controlled,
             // The count goes back with a new entry, so that two people cannot record the same dose without noticing.
             'entries_count' => count($entries), 'last' => $short(reset($true) ?: null), 'last_given' => $short(reset($given) ?: null)];
     }
