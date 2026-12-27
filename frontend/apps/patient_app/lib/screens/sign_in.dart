@@ -20,20 +20,31 @@ class SignInPrompt extends StatelessWidget {
     final notice = context.watch<PatientSession>().notice;
     return Scaffold(
       appBar: AppBar(title: Text(title)),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        const ColorBand(title: 'Your health in one place', subtitle: 'One free account for every hospital on Salora.'),
-        const SizedBox(height: 12),
-        const Panel(children: [
-          IconLine(Icons.event_available, 'Book a real time at a hospital, and see when it is confirmed'),
-          IconLine(Icons.medication_outlined, 'See your prescriptions and bills'),
-          IconLine(Icons.science_outlined, 'See lab results once your clinician has released them'),
-        ]),
-        const SizedBox(height: 4),
+      body: Reading(child: ListView(padding: const EdgeInsets.all(16), children: [
+        Card(
+          margin: const EdgeInsets.only(bottom: 16),
+          clipBehavior: Clip.antiAlias,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const SizedBox(height: 160, child: Photo('phone', align: Alignment(0, -0.7))),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Semantics(header: true, child: Text('Your health in one place', style: Theme.of(context).textTheme.titleLarge?.copyWith(color: SaloraColors.ink, fontWeight: FontWeight.w800))),
+                const SizedBox(height: 2),
+                const Text('One free account for every hospital on Salora.'),
+                const SizedBox(height: 6),
+                const IconLine(Icons.event_available, 'Book a real time at a hospital, and see when it is confirmed'),
+                const IconLine(Icons.medication_outlined, 'See your prescriptions and bills'),
+                const IconLine(Icons.science_outlined, 'See lab results once your clinician has released them'),
+              ]),
+            ),
+          ]),
+        ),
         if (notice != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ErrorBanner(notice)),
         FilledButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute<bool>(builder: (_) => const SignInScreen())), child: const Text('Sign in')),
         const SizedBox(height: 8),
         OutlinedButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute<bool>(builder: (_) => const RegisterScreen())), child: const Text('Create an account')),
-      ]),
+      ])),
     );
   }
 }
@@ -76,10 +87,11 @@ class _SignInScreenState extends State<SignInScreen> with Busy {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Sign in')),
-        body: AutofillGroup(
+        body: Reading(child: AutofillGroup(
           child: Form(
             key: _form,
             child: ListView(padding: const EdgeInsets.all(16), children: [
+              Padding(padding: const EdgeInsets.only(bottom: 16), child: Semantics(header: true, child: Text('Welcome back', style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: SaloraColors.ink, fontWeight: FontWeight.w800)))),
               if (widget.why != null) Padding(padding: const EdgeInsets.only(bottom: 16), child: Text(widget.why!)),
               problemBanner(),
               TextFormField(controller: _email, keyboardType: TextInputType.emailAddress, autocorrect: false, autofillHints: const [AutofillHints.username], textInputAction: TextInputAction.next, validator: emailProblem, decoration: const InputDecoration(labelText: 'Email address', errorMaxLines: 2)),
@@ -90,6 +102,6 @@ class _SignInScreenState extends State<SignInScreen> with Busy {
               TextButton(onPressed: busy ? null : _register, child: const Text('Create an account')),
             ]),
           ),
-        ),
+        )),
       );
 }

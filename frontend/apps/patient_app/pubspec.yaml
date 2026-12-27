@@ -25,3 +25,6 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # Sources and licences: documentation/DESIGN_ASSETS_AND_ATTRIBUTION.md
+  assets:
+    - assets/photos/

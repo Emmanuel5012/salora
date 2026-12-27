@@ -23,7 +23,11 @@ Tests use a pretend server (`package:salora_core/testing.dart`); no network is n
 
 ## How it is built
 
-- `lib/session.dart`: the signed-in account. `lib/patient_api.dart`: every other request. `lib/models.dart`: what the API returns. `lib/words.dart`: dates (always Nigerian time), status wording and the form rules. `lib/screens/`: one file per screen.
+- `lib/session.dart`: the signed-in account. `lib/patient_api.dart`: every other request. `lib/models.dart`: what the API returns. `lib/words.dart`: dates (always Nigerian time), status wording and the form rules. `lib/screens/`: one file per screen. `lib/parts.dart`: what several screens share. `lib/motion.dart`: every movement there is.
+- **Four tabs:** Home (next visit, search, kinds of care, verified places), Appointments, My records, Account. The search and a hospital's page open on top of Home and need no account.
+- **Booking has three steps:** time, reason, check. Nothing is sent before the last one. Back goes one step back and keeps what was filled in.
+- **Movement** stops when the phone asks for less, and a person's own records never move (documentation/DESIGN_SYSTEM.md).
+- **Pictures** are listed with their licences in documentation/DESIGN_ASSETS_AND_ATTRIBUTION.md. They never stand for a real hospital, doctor or patient.
 - `frontend/packages/salora_core` holds what this app and the staff app share: API client, colours, token storage, money.
 - **Payment** opens the payment provider's page in the phone's browser. When the person comes back, the app asks the server, and the server asks the provider. The app never sees card details and never decides that something is paid.
 - **Records** stay empty until a hospital's front desk connects the account with the 10-minute code from "Connect a hospital". A booking never opens a record.

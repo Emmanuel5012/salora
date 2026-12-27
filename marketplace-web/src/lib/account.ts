@@ -65,6 +65,21 @@ export function visitStatus(status: string): { label: string; tone: Tone } {
   return { label, tone: tone as Tone };
 }
 
+const PRESCRIPTION: Record<string, [string, Tone]> = {
+  issued: ['Written by your doctor', ''],
+  verified: ['Checked by the pharmacy', ''],
+  completed: ['Given out by the pharmacy', 'good'],
+  rejected: ['Not accepted by the pharmacy: ask your doctor', 'warn'],
+  expired: ['Out of date: ask your doctor for a new one', 'bad'],
+  cancelled: ['Cancelled: do not use it', 'bad'],
+};
+
+/** What became of a prescription, in a patient's words. The patient app says the same. */
+export function prescriptionStatus(status: string): { label: string; tone: Tone } {
+  const [label, tone] = PRESCRIPTION[status] ?? [status.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()), ''];
+  return { label, tone: tone as Tone };
+}
+
 export interface Step {
   label: string;
   state: 'done' | 'now' | 'todo' | 'stopped';

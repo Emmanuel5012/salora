@@ -1,6 +1,6 @@
 # Pictures and video: sources and licences
 
-Every photo and film on the marketplace website, where it came from and what its licence allows. Each source page was opened and read on 26 December 2026, and each one was marked free to use on that day. The administration portal and the phone apps have no photos or films.
+Every photo and film on the marketplace website and in the patient app, where it came from and what its licence allows. Each source page was opened and read on 26 December 2026, and each one was marked free to use on that day. The administration portal and the staff app have no photos or films.
 
 ## Rules
 
@@ -39,6 +39,15 @@ Files: `marketplace-web/public/media/<name>-480.avif`, `<name>-960.avif` and `<n
 | `call` | A woman on the phone | https://www.pexels.com/photo/woman-in-brown-coat-wearing-black-hijab-6700386/ | [Polina Tankilevitch](https://www.pexels.com/@polina-tankilevitch/) | Pexels License | Not required | Sign-in and registration, side panel (computer) |
 | `advice` | A doctor explaining something at a desk (Lagos) | https://www.pexels.com/photo/doctor-consultation-in-medical-office-in-lagos-30677597/ | [Ninthgrid](https://www.pexels.com/@ninthgrid-2149521550/) | Pexels License | Not required | "How this site works" heading |
 | `home-care` | One frame of the film below | https://www.pexels.com/video/a-nurse-helping-an-elderly-man-to-stretch-7517387/ | [Kampus Production](https://www.pexels.com/@kampus/) | Pexels License | Not required | Home page, "Care that comes to you"; Home healthcare heading |
+
+### In the patient app
+
+Files: `frontend/apps/patient_app/assets/photos/<name>.webp`, the same files as the website's `<name>-960.webp` (123 KB together). They are part of the app, so no phone downloads them again.
+
+| Name | Where used |
+|---|---|
+| `reception`, `doctor`, `pharmacy`, `laboratory` | Home page, "What do you need today?" |
+| `phone` | Home page, "How booking works"; the page that asks a visitor to sign in |
 
 ## Film
 

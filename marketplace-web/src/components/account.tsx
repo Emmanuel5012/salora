@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { signOutAccount } from '@/app/account/actions';
-import { formatTime, PAYMENT, visitStatus } from '@/lib/account';
+import { formatTime, PAYMENT, prescriptionStatus, visitStatus } from '@/lib/account';
 import { formatDate, formatDateTime, formatNaira, telHref } from '@/lib/format';
 import type { Bill, LabResult, Prescription, Records, Visit } from '@/lib/patient-types';
 import { DateTile } from './date-tile';
@@ -120,7 +120,7 @@ export function PaymentLine({ v }: { v: Visit }) {
 }
 
 export function PrescriptionCard({ p }: { p: Prescription }) {
-  const s = p.status === 'expired' ? { label: 'Expired', tone: 'bad' } : p.status === 'cancelled' ? { label: 'Cancelled by the doctor: do not use', tone: 'bad' } : { label: p.status.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()), tone: 'good' };
+  const s = prescriptionStatus(p.status);
   return (
     <li className="card">
       <h2>{formatDate(p.date)}</h2>

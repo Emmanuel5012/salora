@@ -15,44 +15,65 @@ class AccountScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final session = context.read<PatientSession>();
-    void open(Widget screen) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
     return Scaffold(
       appBar: AppBar(title: const Text('Account')),
-      body: LoadView<Account>(
-        load: session.account,
-        builder: (context, a, reload) => [
-          ColorBand(title: '${a.firstName} ${a.lastName}', subtitle: a.email),
-          Fact('Mobile number', a.phone),
-          Fact('Date of birth', fullDate(a.dateOfBirth)),
-          const SizedBox(height: 4),
-          Text('Your name and date of birth cannot be changed here, because hospitals check them against your ID.', style: Theme.of(context).textTheme.bodySmall),
-          const SizedBox(height: 12),
-          _Entry(Icons.local_hospital_outlined, SaloraColors.brand, 'Connect a hospital', () => open(const ConnectScreen())),
-          _Entry(Icons.phone_outlined, SaloraColors.info, 'Change mobile number', () async {
-            await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ChangePhoneScreen(current: a.phone)));
-            await reload();
-          }),
-          _Entry(Icons.lock_outline, SaloraColors.accent, 'Change password', () => open(const ChangePasswordScreen())),
-          _Entry(Icons.privacy_tip_outlined, SaloraColors.green, 'Privacy notice', () => openOutside(Uri.parse('$siteUrl/privacy'))),
-          _Entry(Icons.person_off_outlined, SaloraColors.red, 'Close my account', () => open(const CloseAccountScreen())),
-          const SizedBox(height: 12),
-          OutlinedButton(onPressed: session.signOut, child: const Text('Sign out')),
-        ],
+      body: Reading(
+        child: LoadView<Account>(
+          load: session.account,
+          waiting: waiting,
+          builder: (context, a, reload) => [
+            ColorBand(title: '${a.firstName} ${a.lastName}', subtitle: a.email),
+            const SizedBox(height: 12),
+            _Group([_Entry(Icons.local_hospital_outlined, SaloraColors.brand, 'Connect a hospital', 'So it can show you your records here', () => open<void>(context, const ConnectScreen()))]),
+            const Heading('Your details'),
+            _Group([
+              _Entry(Icons.phone_outlined, SaloraColors.info, 'Change mobile number', a.phone, () async {
+                await open<void>(context, ChangePhoneScreen(current: a.phone));
+                await reload();
+              }),
+              _Entry(Icons.lock_outline, SaloraColors.accent, 'Change password', null, () => open<void>(context, const ChangePasswordScreen())),
+              ListTile(leading: const ToneIcon(Icons.cake_outlined, SaloraColors.muted), title: const Text('Date of birth'), subtitle: Text(fullDate(a.dateOfBirth))),
+            ]),
+            Text('Your name and date of birth cannot be changed here, because hospitals check them against your ID.', style: Theme.of(context).textTheme.bodySmall),
+            const Heading('Privacy'),
+            _Group([
+              _Entry(Icons.privacy_tip_outlined, SaloraColors.green, 'Privacy notice', 'Opens in your browser', () => openOutside(Uri.parse('$siteUrl/privacy'))),
+              _Entry(Icons.person_off_outlined, SaloraColors.red, 'Close my account', null, () => open<void>(context, const CloseAccountScreen())),
+            ]),
+            OutlinedButton(onPressed: session.signOut, child: const Text('Sign out')),
+          ],
+        ),
       ),
     );
   }
 }
 
+/// Entries that belong together, on one card.
+class _Group extends StatelessWidget {
+  const _Group(this.entries);
+
+  final List<Widget> entries;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        margin: const EdgeInsets.only(bottom: 12),
+        clipBehavior: Clip.antiAlias,
+        child: Column(children: [for (final (n, e) in entries.indexed) ...[if (n > 0) const Divider(height: 1, indent: 72), e]]),
+      );
+}
+
 class _Entry extends StatelessWidget {
-  const _Entry(this.icon, this.tone, this.text, this.onTap);
+  const _Entry(this.icon, this.tone, this.text, this.about, this.onTap);
 
   final IconData icon;
   final Color tone;
   final String text;
+  final String? about;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Card(margin: const EdgeInsets.only(bottom: 8), clipBehavior: Clip.antiAlias, child: ListTile(leading: ToneIcon(icon, tone), title: Text(text), trailing: const Icon(Icons.chevron_right), onTap: onTap));
+  Widget build(BuildContext context) =>
+      ListTile(leading: ToneIcon(icon, tone), title: Text(text), subtitle: about == null ? null : Text(about!), trailing: const Icon(Icons.chevron_right), onTap: onTap);
 }
 
 /// A small form on its own screen: what it asks, what it does, and what it says when done.
@@ -78,14 +99,14 @@ abstract class _FormState<W extends StatefulWidget> extends State<W> with Busy {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(title)),
-        body: Form(
+        body: Reading(child: Form(
           key: form,
           child: ListView(padding: const EdgeInsets.all(16), children: [
             problemBanner(),
             for (final f in fields()) Padding(padding: const EdgeInsets.only(bottom: 12), child: f),
             FilledButton(onPressed: busy ? null : submit, child: Text(busy ? 'Please wait…' : button)),
           ]),
-        ),
+        )),
       );
 }
 

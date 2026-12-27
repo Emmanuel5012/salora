@@ -8,7 +8,13 @@ export 'desk.dart';
 
 /// Loads something, shows it, and lets the person pull down or press a button to try again.
 class LoadView<T> extends StatefulWidget {
-  const LoadView({super.key, required this.load, required this.builder});
+  const LoadView({super.key, required this.load, required this.builder, this.top, this.waiting = const Placeholders()});
+
+  /// Shown above everything from the first moment, for what is already known before the answer comes.
+  final Widget? top;
+
+  /// What stands where the answer will be.
+  final Widget waiting;
 
   final Future<T> Function() load;
   final List<Widget> Function(BuildContext context, T value, Future<void> Function() reload) builder;
@@ -57,8 +63,9 @@ class _LoadViewState<T> extends State<LoadView<T>> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),
           children: [
+            if (widget.top != null) widget.top!,
             if (_error != null) ...[ErrorBanner(friendlyError(_error!)), Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: _retry, child: const Text('Try again')))],
-            if (!_loaded && _error == null) const Placeholders(),
+            if (!_loaded && _error == null) widget.waiting,
             if (_loaded) ...widget.builder(context, _value as T, _load),
           ],
         ),

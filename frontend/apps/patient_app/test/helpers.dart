@@ -32,6 +32,7 @@ class Phone {
     store.token = token;
     server.routes.addAll({
       'GET public/meta': (_) => json({'data': {'states': ['Lagos', 'Oyo']}}),
+      'GET public/suggest': (_) => json({'data': {'facilities': [], 'doctors': [], 'specialties': [], 'services': [], 'medicines': [], 'locations': []}}),
       'GET public/facilities': (_) => json({'data': [card], 'meta': {'total': 1, 'page': 1, 'per_page': 20}}),
       'GET public/facilities/grace': (_) => json({'data': {...card, 'description': null, 'address_line': '1 Made-up Road', 'opening_hours': {'monday': '08:00-16:00'}, 'services': [
             {'id': 's1', 'name': 'General consultation', 'price_from_minor': 500000, 'online_price_minor': 500000},
@@ -57,6 +58,9 @@ class Phone {
   final store = MemoryTokenStore();
   final openedPages = <Uri>[];
   late final session = PatientSession(api: ApiClient(baseUrl: 'https://api.test/api/v1', httpClient: server.client), store: store);
+
+  /// Opens the search from the home page, as a press on its search box does.
+  Future<void> search(WidgetTester t) => t.tapText('Hospital, doctor, medicine or test');
 
   Future<void> start(WidgetTester t, {double textScale = 1}) async {
     t.view.physicalSize = _size;
@@ -90,6 +94,9 @@ extension Doing on WidgetTester {
     await enterText(find.widgetWithText(TextFormField, label), text);
     await pump();
   }
+
+  /// The horizontal row of filters holds more than fits, so bring the chip into view first.
+  Future<void> chip(String label) => tapOn(find.widgetWithText(RawChip, label));
 
   Future<void> tab(String label) => tapOn(find.descendant(of: find.byType(NavigationBar), matching: find.text(label)));
 }

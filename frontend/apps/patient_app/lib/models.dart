@@ -106,6 +106,20 @@ class Medicine {
   final bool needsPrescription;
 }
 
+enum Suggests { place, specialty, doctor, service, medicine, town }
+
+/// One line under the search box: what it is, and what choosing it looks for. A [place] opens its own page.
+typedef Suggestion = ({Suggests kind, String label, String detail, String? slug, String? state});
+
+List<Suggestion> suggestions(Json d) => [
+      ...listOf(d['facilities'], (f) => (kind: Suggests.place, label: f['name'] as String, detail: [typeLabel((f['facility_type'] ?? '') as String), f['city']].whereType<String>().where((x) => x.isNotEmpty).join(' · '), slug: f['slug'] as String?, state: null)),
+      for (final s in List<String>.from(d['specialties'] as List? ?? const [])) (kind: Suggests.specialty, label: s, detail: 'Doctors with this specialty', slug: null, state: null),
+      ...listOf(d['doctors'], (x) => (kind: Suggests.doctor, label: x['name'] as String, detail: [x['specialty'], x['facility']].whereType<String>().join(' · '), slug: null, state: null)),
+      ...listOf(d['services'], (s) => (kind: Suggests.service, label: s['name'] as String, detail: 'Test or service', slug: null, state: null)),
+      for (final m in List<String>.from(d['medicines'] as List? ?? const [])) (kind: Suggests.medicine, label: m, detail: 'Which pharmacies report it', slug: null, state: null),
+      ...listOf(d['locations'], (l) => (kind: Suggests.town, label: (l['city'] ?? l['state']) as String, detail: l['city'] == null ? 'State' : 'Town in ${l['state']}', slug: null, state: l['state'] as String?)),
+    ];
+
 double? _number(Object? v) => v == null ? null : double.tryParse('$v');
 
 class Slot {
@@ -125,6 +139,7 @@ class Visit {
         status = j['status'] as String,
         startsAt = j['starts_at'] as String?,
         hospital = Json.from(j['hospital'] as Map)['name'] as String? ?? 'Hospital',
+        hospitalSlug = Json.from(j['hospital'] as Map)['slug'] as String?,
         hospitalPhone = Json.from(j['hospital'] as Map)['phone'] as String?,
         address = (Json.from(j['hospital'] as Map)['address'] ?? '') as String,
         service = j['service'] as String?,
@@ -136,7 +151,7 @@ class Visit {
         payBefore = (j['payment'] as Map?)?['pay_before'] as String?;
 
   final String status, hospital, address;
-  final String? reference, startsAt, hospitalPhone, service, doctor, message, paymentStatus, payBefore;
+  final String? reference, startsAt, hospitalSlug, hospitalPhone, service, doctor, message, paymentStatus, payBefore;
   final int? amount;
   final bool canCancel;
 

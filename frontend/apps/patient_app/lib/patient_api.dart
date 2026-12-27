@@ -24,6 +24,9 @@ class PatientApi {
   Future<Found<Hit<Service>>> services({String text = '', String? state, String? category, int page = 1}) =>
       _find('services', (j) => Hit(Service.fromJson(Json.from(j['service'] as Map)), j), text: text, state: state, page: page, more: {if (category != null) 'category': category});
 
+  /// Words to choose from while typing. Only what is already public.
+  Future<List<Suggestion>> suggest(String text, {String? state}) async => suggestions(data(await _api.get('public/suggest', query: {'q': text.trim(), if (state != null) 'state': state})));
+
   Future<List<String>> states() async => List<String>.from(data(await _api.get('public/meta'))['states'] as List);
   Future<Facility> facility(String slug) async => Facility.fromJson(data(await _api.get('public/facilities/$slug')));
   Future<List<Slot>> slots(String slug) async => listOf((await _api.get('patient/facilities/$slug/slots'))['data'], Slot.fromJson);
