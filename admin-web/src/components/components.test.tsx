@@ -8,7 +8,7 @@ import { MenuLink } from './side-menu';
 import { Badge, DnsInstructions, Filters, Problem, safely, Table } from './ui';
 
 const at = vi.hoisted(() => ({ path: '/' }));
-vi.mock('next/navigation', () => ({ usePathname: () => at.path }));
+vi.mock('next/navigation', () => ({ usePathname: () => at.path, redirect: (to: string) => { throw new Error(`redirect:${to}`); } }));
 
 describe('ActionForm', () => {
   it('shows the outcome and a secret once', async () => {
@@ -152,8 +152,8 @@ describe('ui', () => {
     render(<Badge status="pending_review" />);
     expect(screen.getByText('Pending review')).toBeInTheDocument();
   });
-  it('lets an expired session through but contains other failures', async () => {
+  it('sends an expired session to the sign-in page but contains other failures', async () => {
     expect((await safely(async () => { throw new ApiError(500, 'unavailable', 'down'); })).ok).toBe(false);
-    await expect(safely(async () => { throw new ApiError(401, 'x', 'no'); })).rejects.toBeInstanceOf(ApiError);
+    await expect(safely(async () => { throw new ApiError(401, 'x', 'no'); })).rejects.toThrow('redirect:/login');
   });
 });

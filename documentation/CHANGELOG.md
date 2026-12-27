@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Administration portal: an ended sign-in leads to the sign-in page
+- **Fixed:** opening the portal after a sign-in had ended showed "Something went wrong" instead of the sign-in page, and pressing "Try again" did not help. The page tried to delete the old cookie, which Next.js allows only when a form is sent. The old cookie now stays until the next sign-in replaces it; it opens nothing, because the API no longer accepts it.
+- The same happens when a sign-in ends while a page is loading its data. A server that cannot be reached still shows the error page and does not sign anyone out.
+
 ### "Load demo data" in the administration portal
 - **One button on the Organizations page** creates the demo hospital if there is none, or fills the one that is there, and gives it a fresh 72 hours. The first time it shows the sign-in addresses and one password, once. A tick box gives the demo accounts a new password and signs everyone out of the demo.
 - **Work in every department:** 13 invented patients, two queues with people waiting, visits with readings, notes and prescriptions, a referral, laboratory requests at every step with two dangerous values, bills and payments, two people in beds, three emergencies, appointments, booking requests, a website address waiting to be proved, and a patient who can sign in on the website and in the patient app.

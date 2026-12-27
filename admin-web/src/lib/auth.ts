@@ -1,11 +1,14 @@
 import { redirect } from 'next/navigation';
 import { ApiError, call } from './api';
-import { clearSession, getOrg, getToken } from './session';
+import { getOrg, getToken } from './session';
 import type { Me, Membership } from './types';
 
 export interface Viewer { token: string; me: Me; membership: Membership | null }
 
-/** The signed-in person, or a redirect to the sign-in page. A token the API no longer accepts ends the session here. */
+/**
+ * The signed-in person, or a redirect to the sign-in page, also when the API no longer accepts the token.
+ * The old cookie is left where it is: Next.js refuses to change cookies while a page is shown, the token opens nothing any more, and signing in replaces it.
+ */
 export async function requireViewer(): Promise<Viewer> {
   const token = await getToken();
   if (!token) redirect('/login');
@@ -13,10 +16,7 @@ export async function requireViewer(): Promise<Viewer> {
     const me = (await call<{ data: Me }>('GET', 'auth/me', { token })).data;
     return { token, me, membership: activeMembership(me, await getOrg()) };
   } catch (e) {
-    if (e instanceof ApiError && e.isUnauthorised) {
-      await clearSession();
-      redirect('/login');
-    }
+    if (e instanceof ApiError && e.isUnauthorised) redirect('/login');
     throw e;
   }
 }
