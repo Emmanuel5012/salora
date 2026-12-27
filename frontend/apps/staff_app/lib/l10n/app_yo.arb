@@ -40,5 +40,10 @@
   "wards": "Yàrá ìtọ́jú aláìsàn (wards)",
   "wardsHint": "Ibùsùn, oògùn, àbẹ̀wò àti fífi iṣẹ́ lé ara lọ́wọ́",
   "inventory": "Àkójọ ẹrù (inventory)",
-  "inventoryHint": "Ẹrù tó wà, ìbéèrè ọjà àti àwọn olùpèsè"
+  "inventoryHint": "Ẹrù tó wà, ìbéèrè ọjà àti àwọn olùpèsè",
+  "staff": "Àwọn òṣìṣẹ́",
+  "staffHint": "Ẹni tó wà níbí, ètò iṣẹ́, ìsinmi àti ìdánilẹ́kọ̀ọ́",
+  "myWork": "Iṣẹ́ mi",
+  "myWorkHint": "Wíwọlé iṣẹ́, àkókò iṣẹ́, ìsinmi àti ìdánilẹ́kọ̀ọ́",
+  "sectionYou": "Tìrẹ"
 }

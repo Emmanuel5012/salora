@@ -342,6 +342,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Stock, orders and suppliers'**
   String get inventoryHint;
+
+  /// No description provided for @staff.
+  ///
+  /// In en, this message translates to:
+  /// **'Staff'**
+  String get staff;
+
+  /// No description provided for @staffHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Who is here, roster, leave and training'**
+  String get staffHint;
+
+  /// No description provided for @myWork.
+  ///
+  /// In en, this message translates to:
+  /// **'My work'**
+  String get myWork;
+
+  /// No description provided for @myWorkHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Clock in, shifts, leave and training'**
+  String get myWorkHint;
+
+  /// No description provided for @sectionYou.
+  ///
+  /// In en, this message translates to:
+  /// **'For you'**
+  String get sectionYou;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

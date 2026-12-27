@@ -128,4 +128,19 @@ class AppLocalizationsYo extends AppLocalizations {
 
   @override
   String get inventoryHint => 'Ẹrù tó wà, ìbéèrè ọjà àti àwọn olùpèsè';
+
+  @override
+  String get staff => 'Àwọn òṣìṣẹ́';
+
+  @override
+  String get staffHint => 'Ẹni tó wà níbí, ètò iṣẹ́, ìsinmi àti ìdánilẹ́kọ̀ọ́';
+
+  @override
+  String get myWork => 'Iṣẹ́ mi';
+
+  @override
+  String get myWorkHint => 'Wíwọlé iṣẹ́, àkókò iṣẹ́, ìsinmi àti ìdánilẹ́kọ̀ọ́';
+
+  @override
+  String get sectionYou => 'Tìrẹ';
 }

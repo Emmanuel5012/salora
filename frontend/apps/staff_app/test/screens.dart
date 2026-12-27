@@ -57,6 +57,11 @@ import 'package:salora_staff/features/nursing/medicines.dart';
 import 'package:salora_staff/features/nursing/nursing_repository.dart';
 import 'package:salora_staff/features/nursing/rounds.dart';
 import 'package:salora_staff/features/patients/patient_app_screen.dart';
+import 'package:salora_staff/features/staff/appraisal_screen.dart';
+import 'package:salora_staff/features/staff/my_work_screen.dart';
+import 'package:salora_staff/features/staff/person_screen.dart';
+import 'package:salora_staff/features/staff/staff_repository.dart' show Appraisal;
+import 'package:salora_staff/features/staff/staff_screen.dart';
 import 'package:salora_staff/features/patients/patient_detail_screen.dart';
 import 'package:salora_staff/features/patients/patient_repository.dart';
 import 'package:salora_staff/features/patients/patient_search_screen.dart';
@@ -90,7 +95,33 @@ const permissions = [
   'critical-results.acknowledge', 'lab-results.enter', 'lab-results.verify', 'lab-samples.collect', 'lab-samples.manage', 'lab-requests.create', 'lab-qc.manage', 'emergency.manage', 'admissions.manage', 'finance.reports', 'reports.view', 'facilities.manage',
   'inventory.manage', 'inventory.adjust', 'procurement.manage', 'procurement.approve',
   'radiology.manage', 'radiology.report', 'imaging-services.manage', 'imaging-requests.create', 'imaging-results.view',
+  'hr.manage',
 ];
+
+const _worker = {'membership_id': 'm1', 'name': 'Oluwadamilola Adeyemi-Okonkwo', 'job_title': 'Senior nurse, female medical ward', 'facility_id': 'f1', 'facility_name': 'Main hospital, Victoria Island', 'status': 'planned'};
+final _shifts = [
+  {..._worker, 'id': 's1', 'kind': 'day', 'starts_at': '2027-03-02T07:00:00Z', 'ends_at': '2027-03-02T15:00:00Z', 'on_leave': false, 'in_at': '2027-03-02T06:52:00Z'},
+  {..._worker, 'id': 's2', 'membership_id': 'm2', 'name': 'Bola Ade', 'kind': 'day', 'starts_at': '2027-03-02T06:00:00Z', 'ends_at': '2027-03-02T14:00:00Z', 'on_leave': false},
+  {..._worker, 'id': 's3', 'membership_id': 'm2', 'name': 'Bola Ade', 'kind': 'night', 'starts_at': '2027-03-04T19:00:00Z', 'ends_at': '2027-03-05T07:00:00Z', 'on_leave': true},
+  {..._worker, 'id': 's4', 'kind': 'on_call', 'starts_at': '2027-03-06T08:00:00Z', 'ends_at': '2027-03-07T08:00:00Z', 'on_leave': false},
+];
+final _people = [
+  {..._worker, 'roles': ['Nurse', 'Nursing supervisor'], 'has_profile': true, 'employment_type': 'permanent', 'department': 'Internal medicine', 'hired_on': '2022-05-01', 'licence_body': 'NMCN', 'licence_number': 'INVENTED-1', 'licence_expires_on': '2027-02-18', 'licence_expired': true, 'licence_ends_soon': false, 'facilities': [{'id': 'f1', 'name': 'Main hospital, Victoria Island'}], 'here_since': '2027-03-02T06:52:00Z', 'is_you': false},
+  {'membership_id': 'm2', 'name': 'Bola Ade', 'roles': ['Doctor'], 'has_profile': false, 'licence_expired': false, 'licence_ends_soon': false, 'facilities': [{'id': 'f1', 'name': 'Main hospital, Victoria Island'}], 'is_you': true},
+];
+final _leaves = [
+  for (final (i, status) in ['requested', 'approved', 'rejected', 'cancelled'].indexed)
+    {'id': 'l$i', 'membership_id': 'm1', 'name': 'Oluwadamilola Adeyemi-Okonkwo', 'type': 'annual', 'starts_on': '2027-03-0${8 + i ~/ 2}', 'ends_on': '2027-03-2$i', 'reason': 'My sister is getting married in Ibadan', 'status': status, 'working_days': 8, 'clashing_shifts': 2, 'mine': false, 'allowance': status == 'requested' ? {'allowed': 20, 'approved': 5, 'pending': 8, 'remaining': 7} : null, if (status == 'rejected') 'decision_note': 'Two others of the ward are already away in this week', if (status != 'requested') 'decided_by_name': 'Hawa Invented'},
+];
+final _appraisals = [
+  for (final status in ['draft', 'submitted', 'acknowledged'])
+    {'id': 'ap-$status', 'membership_id': 'm1', 'name': 'Oluwadamilola Adeyemi-Okonkwo', 'period_start': '2026-01-01', 'period_end': '2026-12-31', 'appraiser_name': 'Hawa Invented', 'ratings': {'Teamwork': 5, 'Reliability': 4}, 'overall': 4.5, 'strengths': 'Calm when the ward is full, and explains things well to families', 'improvement_areas': 'Handing over in writing', 'goals': 'Lead a shift on their own by June', 'status': status, if (status == 'acknowledged') 'staff_comment': 'Agreed'},
+];
+const _certificates = [
+  {'id': 't1', 'course_id': 'c1', 'course': 'Basic life support for ward staff', 'completed_on': '2024-01-10', 'expires_on': '2026-01-10', 'status': 'expired'},
+  {'id': 't2', 'course_id': 'c2', 'course': 'Fire safety', 'completed_on': '2026-04-10', 'expires_on': '2027-04-10', 'status': 'expiring'},
+];
+const _allowances = {'year': 2027, 'balances': {'annual': {'allowed': 20, 'approved': 5, 'pending': 8, 'remaining': 7}, 'sick': {'allowed': 10, 'approved': 0, 'pending': 0, 'remaining': 10}}};
 
 final patient = PatientSummary(id: 'p1', mrn: 'MRN-0000001', name: 'Oluwadamilola Adeyemi-Okonkwo', dateOfBirth: '1990-05-17', sex: 'female', status: 'active', registeredFacilityId: 'f1');
 final _now = DateTime(2027, 3, 2, 8);
@@ -366,6 +397,25 @@ void dashboardAnswers(FakeServer s) {
     data('emergency/visits/${e['id']}', e);
     data('emergency/visits/${e['id']}/resuscitations', [for (final over in [false, true]) {'id': 'rs$over', 'started_at': '2027-03-02T06:30:00Z', 'started_by_name': 'Oluwadamilola Adeyemi-Okonkwo', if (over) 'ended_at': '2027-03-02T06:52:00Z', if (over) 'outcome': 'rosc', 'events': [for (final (k, d) in [('rhythm', 'Ventricular fibrillation'), ('drug', 'Adrenaline, as written down by the doctor who led the team'), ('shock', '200 J')]) {'kind': k, 'detail': d, 'occurred_at': '2027-03-02T06:35:00Z', 'recorded_by_name': 'Oluwadamilola Adeyemi-Okonkwo'}]}]);
   }
+  data('hr/today', {'planned': _shifts.take(2).toList(), 'also_here': [{'membership_id': 'm3', 'name': 'Chidinma Okonkwo-Adeyemi', 'in_at': '2027-03-02T06:20:00Z'}], 'on_leave': [{'membership_id': 'm4', 'name': 'Efe Invented', 'until': '2027-03-05'}]});
+  data('hr/shifts', _shifts);
+  data('hr/staff', _people);
+  for (final (i, person) in _people.indexed) {
+    data('hr/staff/m${i + 1}', person);
+    data('hr/staff/m${i + 1}/leave-balance', _allowances);
+    data('hr/staff/m${i + 1}/training', _certificates);
+  }
+  data('hr/leave-requests', _leaves);
+  data('hr/appraisals', _appraisals);
+  data('hr/training-courses', [for (final (i, name) in ['Basic life support for ward staff', 'Fire safety'].indexed) {'id': 'c${i + 1}', 'name': name, 'validity_months': 24, 'mandatory': i == 0, 'is_active': true}]);
+  data('hr/training/compliance', {'mandatory_courses': 1, 'staff_checked': 2, 'gaps': [for (final (i, status) in ['missing', 'expired', 'expiring'].indexed) {'membership_id': 'm1', 'name': 'Oluwadamilola Adeyemi-Okonkwo', 'course_id': 'c1', 'course': 'Basic life support for ward staff', 'status': status, 'expires_on': i == 0 ? null : '2027-0${i + 1}-20'}]});
+  data('hr/public-holidays', [{'id': 'h1', 'holiday_date': '2027-05-01', 'name': 'Workers\' Day'}]);
+  data('my/attendance', {'here_since': '2027-03-02T06:52:00Z', 'facility_id': 'f1', 'events': [{'event': 'in', 'occurred_at': '2027-03-02T06:52:00Z', 'facility_name': 'Main hospital, Victoria Island'}]});
+  data('my/shifts', _shifts);
+  data('my/leave', _leaves);
+  data('my/leave/balance', _allowances);
+  data('my/training', _certificates);
+  data('my/appraisals', _appraisals.skip(1).toList());
   data('emergency/clinicians', [{'membership_id': 'm1', 'name': 'Oluwadamilola Adeyemi-Okonkwo', 'is_you': true}, {'membership_id': 'm2', 'name': 'Bola Ade', 'is_you': false}]);
   data('inventory/reorder-alerts', [{'name': 'Paracetamol 500mg tablets', 'on_hand': '10.000', 'reorder_level': '50.000', 'unit': 'tablet'}]);
   data('inventory/expiring', [for (final (e, d) in [(true, '2027-02-10'), (false, '2027-03-31')]) {'expired': e, 'expiry_date': d, 'item_id': 'it2', 'name': 'Intravenous cannula, size 20, with injection port', 'unit': 'box', 'batch_number': 'LOT-2027-1181', 'quantity': '40.000', 'location': 'Central medical store', 'location_id': 'pl1', 'batch_id': 'b$e', 'facility_id': 'f1'}]);
@@ -498,6 +548,11 @@ class Screens {
         'prescribe again': () => PrescribeScreen(patient: patient, place: const ForVisit('v1'), again: Order.fromJson(_order('rx3', 'rejected')), repository: PrescribingRepository(_offline.rig.session.api), now: () => _now),
         'prescription for clinicians': () => OrderScreen(orderId: 'rx2', patient: patient, now: () => _now),
         'refused prescription': () => OrderScreen(orderId: 'rx3', patient: patient, now: () => _now),
+        for (final part in ['today', 'roster', 'leave', 'people', 'training']) 'staff: $part': () => StaffScreen(part: part, now: () => _now),
+        for (final id in ['m1', 'm2']) 'one of the staff: $id': () => PersonScreen(personId: id, now: () => _now),
+        for (final a in _appraisals) 'appraisal ${a['status']}': () => AppraisalScreen(appraisal: Appraisal(a), name: 'Oluwadamilola Adeyemi-Okonkwo', now: () => _now),
+        'read my appraisal': () => AppraisalScreen(appraisal: Appraisal(_appraisals[1]), name: 'Oluwadamilola Adeyemi-Okonkwo', mine: true, now: () => _now),
+        'my work': () => MyWorkScreen(now: () => _now),
         'emergency': () => EmergencyScreen(lookEvery: null, now: () => _now),
         for (final e in _emergencies) 'emergency visit ${e['id']}': () => EmergencyVisitScreen(visitId: '${e['id']}', now: () => _now),
         'emergency visits of a patient': () => PatientEmergencyScreen(patient: patient, now: () => _now),

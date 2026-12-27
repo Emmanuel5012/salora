@@ -40,5 +40,10 @@
   "wards": "Dakunan kwanciya (wards)",
   "wardsHint": "Gadaje, magunguna, zagaye da miƙa aiki",
   "inventory": "Kayan ajiya (inventory)",
-  "inventoryHint": "Kaya, oda da masu kawo kaya"
+  "inventoryHint": "Kaya, oda da masu kawo kaya",
+  "staff": "Ma'aikata",
+  "staffHint": "Waɗanda suke nan, jadawalin aiki, hutu da horo",
+  "myWork": "Aikina",
+  "myWorkHint": "Shiga aiki, lokutan aiki, hutu da horo",
+  "sectionYou": "Naka"
 }

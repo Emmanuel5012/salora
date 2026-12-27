@@ -128,4 +128,19 @@ class AppLocalizationsHa extends AppLocalizations {
 
   @override
   String get inventoryHint => 'Kaya, oda da masu kawo kaya';
+
+  @override
+  String get staff => 'Ma\'aikata';
+
+  @override
+  String get staffHint => 'Waɗanda suke nan, jadawalin aiki, hutu da horo';
+
+  @override
+  String get myWork => 'Aikina';
+
+  @override
+  String get myWorkHint => 'Shiga aiki, lokutan aiki, hutu da horo';
+
+  @override
+  String get sectionYou => 'Naka';
 }

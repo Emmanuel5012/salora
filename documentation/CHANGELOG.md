@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Staff and HR in the staff app
+- **The menu has "Staff" now,** for the people who manage staff. It has five parts: Today, Roster, Leave, People and Training.
+- **Today:** who is planned and whether they have come, who is here without a shift, who is on leave, and what waits: requests for leave, licences and certificates that ended or end within 60 days.
+- **Roster:** one week, every person and every day at a glance; on a phone, one day at a time. Several days are planned in one go. Days that are not possible (another shift, leave) are left out, and the app names them. A shift is cancelled after a question. Somebody whose leave was approved after the shift was planned is marked, because somebody else has to be found.
+- **Leave:** a request shows how many working days it takes, what is left of the allowance, and how many shifts fall into it. Declining needs a reason, which the person reads. Nobody decides about their own leave.
+- **People:** everybody who works here, found by name or by what is missing. The page of a person has their record, licence, shifts, leave, certificates and appraisals. The licence number is shown only there.
+- **Training:** certificates that are missing, have ended or end soon, written down from the list. Courses and public holidays are kept here too.
+- **Appraisals:** written over time, handed over when they are ready, then read and confirmed by the person. Nobody appraises themselves.
+- **Everybody has "My work" now,** under a new heading "For you": clock in and out, their own shifts, leave, certificates and appraisals. Asking for leave shows what it costs before it is sent.
+- **People are told:** about new and cancelled shifts, about the answer to their request, and about an appraisal; the staff office is told about a new request for leave. The notice leads to the page and never says what kind of leave it is.
+- **Home:** the staff office sees who is here and what waits. Everybody sees whether they are clocked in and their next shift.
+- **API:** see API_DOCUMENTATION.md. The list of staff no longer contains licence numbers. No database change.
+- **Demo data:** staff records, a roster for this week and the next two, people at work, leave at every step, an ended licence, missing certificates, and appraisals. The public holidays are only those of Nigeria with a fixed date. A demo loaded before this gets it all the next time the button is pressed.
+- **Not in the app yet:** pay, swapping shifts between colleagues, copying a week, correcting a forgotten clock-out, clocking in only when at the hospital (anybody who is signed in can clock in from anywhere).
+- The menu words in Hausa, Igbo and Yoruba await review by a speaker.
+
 ### Emergency in the staff app
 - **The menu has "Emergency" now.** The board shows everybody who is in the department: first who has not been triaged, then the most urgent, then the one who waited longest. It looks for changes every 30 seconds but never moves by itself while somebody reads it.
 - **Somebody arrived:** find the patient, or write a short description when nobody knows who it is. Nobody waits for a registration. Who it is can be said later; the page asks for a second look, because that cannot be changed afterwards.

@@ -128,4 +128,19 @@ class AppLocalizationsIg extends AppLocalizations {
 
   @override
   String get inventoryHint => 'Ngwa dị, ihe e nyere iwu na ndị na-eweta ha';
+
+  @override
+  String get staff => 'Ndị ọrụ';
+
+  @override
+  String get staffHint => 'Ndị nọ ebe a, usoro ọrụ, ezumike na ọzụzụ';
+
+  @override
+  String get myWork => 'Ọrụ m';
+
+  @override
+  String get myWorkHint => 'Ịbanye ọrụ, oge ọrụ, ezumike na ọzụzụ';
+
+  @override
+  String get sectionYou => 'Nke gị';
 }

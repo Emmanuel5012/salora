@@ -41,5 +41,10 @@
   "wards": "Wards",
   "wardsHint": "Beds, medicines, rounds and handovers",
   "inventory": "Inventory",
-  "inventoryHint": "Stock, orders and suppliers"
+  "inventoryHint": "Stock, orders and suppliers",
+  "staff": "Staff",
+  "staffHint": "Who is here, roster, leave and training",
+  "myWork": "My work",
+  "myWorkHint": "Clock in, shifts, leave and training",
+  "sectionYou": "For you"
 }

@@ -11,6 +11,7 @@ import '../imaging/imaging_repository.dart';
 import '../lab/lab_repository.dart';
 import '../pharmacy/pharmacy_repository.dart';
 import '../queues/queue_repository.dart';
+import '../staff/staff_repository.dart';
 import '../wards/ward_repository.dart';
 
 /// One question the dashboard asks the server. It is only asked when the person may know the answer, and an answer that did not come is never shown as
@@ -76,6 +77,14 @@ class DashboardModel extends ChangeNotifier {
   late final imaging = Part<ImagingPage>(worksInImaging(session), () => ImagingRepository(_api).requests(needs: 'open', counts: true));
   late final beds = Part<List<Ward>>(seesWards(session), () async => [for (final w in await WardRepository(_api).wards()) if (w.isActive && w.total > 0) w]);
   late final emergency = Part<List<EmergencyRow>>(worksInEmergency(session), () => EmergencyRepository(_api).board());
+  late final staffToday = Part<StaffDay>(managesStaff(session), () => StaffRepository(_api).today());
+  /// Not one's own request: somebody else decides that.
+  late final leaveAsked = Part<int>(managesStaff(session), () async => (await StaffRepository(_api).leave(status: 'requested')).where((l) => !l.mine).length);
+  /// For everybody who works here: whether they are clocked in, and their next shift.
+  late final mine = Part<({MyClock clock, Shift? next})>(session.has('hr'), () async {
+    final repo = StaffRepository(_api), clock = await repo.myClock();
+    return (clock: clock, next: (await repo.myShifts()).firstOrNull);
+  });
   late final lowStock = Part<List<StockItem>>(_can('inventory.view'), _lowStock);
   late final expiring = Part<({int soon, int expired})>(_can('inventory.view'), () async {
     final rows = _rows(await _api.get('inventory/expiring', query: {'days': '90'}));
@@ -93,7 +102,7 @@ class DashboardModel extends ChangeNotifier {
   });
   late final overview = Part<Map<String, dynamic>>(_can('reports.view'), () async => Map<String, dynamic>.from((await _api.get('reports/operations'))['data'] as Map), once: true);
 
-  late final List<Part<Object?>> _all = [appointments, online, queues, critical, prescriptions, owed, lab, imaging, beds, emergency, toApprove, lowStock, expiring, taken, overview];
+  late final List<Part<Object?>> _all = [appointments, online, queues, critical, prescriptions, owed, lab, imaging, beds, emergency, toApprove, lowStock, expiring, taken, staffToday, leaveAsked, mine, overview];
 
   bool get hasAny => _all.any((p) => p.shown);
 

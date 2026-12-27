@@ -8,13 +8,16 @@ import 'nursing_repository.dart';
 
 /// One section of the ward page. It loads for itself, keeps what it has while it looks again, and says what went wrong in its own place.
 class WardPart<T> extends StatefulWidget {
-  const WardPart({super.key, required this.load, required this.builder, this.turn = 0});
+  const WardPart({super.key, required this.load, required this.builder, this.turn = 0, this.loading = const Placeholders()});
 
   final Future<T> Function() load;
   final List<Widget> Function(BuildContext context, T value, Future<void> Function() reload) builder;
 
   /// Looks again whenever this changes: the page's refresh button counts it up.
   final int turn;
+
+  /// Stands here until the first answer: something smaller where a page has several of these.
+  final Widget loading;
 
   @override
   State<WardPart<T>> createState() => _WardPartState<T>();
@@ -67,7 +70,7 @@ class _WardPartState<T> extends State<WardPart<T>> {
             ),
           ),
         ],
-        if (_value == null && _error == null) const Placeholders(),
+        if (_value == null && _error == null) widget.loading,
         if (_value != null) ...widget.builder(context, _value as T, _load),
       ]);
 }
