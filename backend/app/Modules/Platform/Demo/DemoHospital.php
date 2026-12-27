@@ -28,6 +28,7 @@ use App\Modules\Marketplace\Services\BookingRequestService;
 use App\Modules\Marketplace\Services\MarketplaceService as MarketplaceListingService;
 use App\Modules\Marketplace\Services\MedicineAvailabilityService;
 use App\Modules\Operations\Models\Admission;
+use App\Modules\Operations\Models\EdVisit;
 use App\Modules\Operations\Models\Bed;
 use App\Modules\Operations\Models\Ward;
 use App\Modules\Operations\Models\WardHandover;
@@ -81,7 +82,7 @@ class DemoHospital
     private const WEBSITE = 'appointments.demo-hospital.example.com';       // example.com is reserved for examples: nobody can own it
 
     /** What the person who pressed the button is told was added. */
-    private const COUNTED = ['patients' => Patient::class, 'visits' => Encounter::class, 'laboratory requests' => LabRequest::class, 'imaging requests' => ImagingRequest::class, 'hospital stays' => Admission::class, 'prescriptions' => Prescription::class, 'medicine records' => MedicationAdministration::class, 'handovers' => WardHandover::class, 'appointments' => Appointment::class, 'bills' => Invoice::class, 'requests for supplies' => PurchaseRequest::class, 'orders to suppliers' => PurchaseOrder::class];
+    private const COUNTED = ['patients' => Patient::class, 'visits' => Encounter::class, 'laboratory requests' => LabRequest::class, 'imaging requests' => ImagingRequest::class, 'emergency visits' => EdVisit::class, 'hospital stays' => Admission::class, 'prescriptions' => Prescription::class, 'medicine records' => MedicationAdministration::class, 'handovers' => WardHandover::class, 'appointments' => Appointment::class, 'bills' => Invoice::class, 'requests for supplies' => PurchaseRequest::class, 'orders to suppliers' => PurchaseOrder::class];
 
     /** @var array<int, array{part: string, reason: string}> */
     private array $problems = [];
@@ -232,6 +233,7 @@ class DemoHospital
 
         $day = app(DemoActivity::class);
         $day->load($facility, $staff, $doctor, $this->part(...));
+        app(DemoEmergency::class)->load($facility, $staff, $doctor, $day->patient(...), $day->startOfToday(), $this->part(...));
         app(DemoImaging::class)->load($facility, $staff, $day->patient(...), $day->startOfToday(), $this->part(...));
         $this->part('Patient app account', fn () => $this->patientApp($facility, $day->patient('Demopatient'), $staff['Receptionist'], $hash, $newPassword));
         $this->part('Booking requests', fn () => $this->bookingRequests($facility));

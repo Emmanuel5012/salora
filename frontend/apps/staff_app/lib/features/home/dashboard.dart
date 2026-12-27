@@ -15,6 +15,8 @@ import '../billing/invoice_list_screen.dart' show invoicePill;
 import '../billing/invoice_screen.dart';
 import '../billing/money.dart';
 import '../inventory/inventory_screen.dart';
+import '../emergency/emergency_repository.dart' show triageColours;
+import '../emergency/emergency_screens.dart' show triagePill;
 import '../imaging/imaging_screens.dart' show imagingRows;
 import '../lab/lab_repository.dart';
 import '../lab/lab_request_screen.dart';
@@ -277,18 +279,21 @@ class _DashboardState extends State<Dashboard> {
     ]);
   }
 
-  Widget _emergency() => _Side('Emergency department', part: _m.emergency, show: (e) => [
-        if (e.waitingTriage > 0) Notice('${e.waitingTriage} not triaged yet', icon: Icons.priority_high, tone: SaloraColors.red),
-        Amount('Triaged and waiting', '${e.waiting}'),
-        Amount('Being treated', '${e.inTreatment}'),
-        if (e.byColour.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            for (final c in e.byColour.entries)
-              Pill('${c.value} ${c.key}', switch (c.key) { 'red' => SaloraColors.red, 'orange' || 'yellow' => SaloraColors.amber, 'green' => SaloraColors.green, _ => SaloraColors.info }, icon: c.key == 'red' ? Icons.priority_high : null),
-          ]),
-        ],
-      ]);
+  Widget _emergency() => _Side('Emergency department', part: _m.emergency, onAll: () => _go('emergency'), show: (all) {
+        int count(String status) => all.where((r) => r.status == status).length;
+        final triage = count('waiting_triage'), resus = all.where((r) => r.resusSince != null).length;
+        final colours = [for (final (c, _, _) in triageColours) (c, all.where((r) => r.colour == c).length)].where((c) => c.$2 > 0);
+        return [
+          if (resus > 0) Notice(resus == 1 ? 'A resuscitation is under way' : '$resus resuscitations are under way', icon: Icons.monitor_heart_outlined, tone: SaloraColors.red),
+          if (triage > 0) Notice('$triage not triaged yet', icon: Icons.priority_high, tone: SaloraColors.red),
+          Amount('Triaged and waiting', '${count('waiting')}'),
+          Amount('Being treated', '${count('in_treatment')}'),
+          if (colours.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(spacing: 6, runSpacing: 6, children: [for (final (c, n) in colours) triagePill(c, count: n)]),
+          ],
+        ];
+      });
 
   Widget _beds() => _Side('Beds by ward', part: _m.beds, show: (wards) => [
         if (wards.isEmpty) const Text('No beds have been set up yet.'),

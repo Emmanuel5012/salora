@@ -33,6 +33,8 @@
   "criticalResultsHint": "Àwọn èsì tó nílò ẹnìkan báyìí",
   "laboratory": "Yàrá àyẹ̀wò (laboratory)",
   "laboratoryHint": "Àpẹẹrẹ, èsì àti ìfìdímúlẹ̀",
+  "emergency": "Pàjáwìrì (emergency)",
+  "emergencyHint": "Àwọn tó dé, ìṣàyẹ̀wò àkọ́kọ́ àti ìtọ́jú",
   "radiology": "Ẹ̀ka àwòrán ara (radiology)",
   "radiologyHint": "X-ray, àwòrán ara àti ìròyìn",
   "wards": "Yàrá ìtọ́jú aláìsàn (wards)",

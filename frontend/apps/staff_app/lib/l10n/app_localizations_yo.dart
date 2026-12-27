@@ -106,6 +106,12 @@ class AppLocalizationsYo extends AppLocalizations {
   String get laboratoryHint => 'Àpẹẹrẹ, èsì àti ìfìdímúlẹ̀';
 
   @override
+  String get emergency => 'Pàjáwìrì (emergency)';
+
+  @override
+  String get emergencyHint => 'Àwọn tó dé, ìṣàyẹ̀wò àkọ́kọ́ àti ìtọ́jú';
+
+  @override
   String get radiology => 'Ẹ̀ka àwòrán ara (radiology)';
 
   @override

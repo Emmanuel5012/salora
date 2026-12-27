@@ -31,13 +31,11 @@ use App\Modules\Laboratory\Services\LabReleaseService;
 use App\Modules\Laboratory\Services\LabWorkflow;
 use App\Modules\Operations\Models\Admission;
 use App\Modules\Operations\Models\Bed;
-use App\Modules\Operations\Models\EdVisit;
 use App\Modules\Operations\Models\Ward;
 use App\Modules\Operations\Models\WardHandover;
 use App\Modules\Operations\Models\WardRound;
 use App\Modules\Operations\Services\AdmissionService;
 use App\Modules\Operations\Services\BedDayService;
-use App\Modules\Operations\Services\EmergencyService;
 use App\Modules\Operations\Services\WardCareService;
 use App\Modules\Patients\Models\Patient;
 use App\Modules\Patients\Services\PatientService;
@@ -147,7 +145,7 @@ class DemoActivity
         private readonly ClinicalNoteService $notes, private readonly PrescriptionService $prescriptions, private readonly PharmacyService $pharmacy, private readonly ReferralService $referrals,
         private readonly LabWorkflow $lab, private readonly LabReleaseService $releases, private readonly BillingService $billing, private readonly PaymentService $payments,
         private readonly MedicineRecord $medicines, private readonly WardCareService $wardCare,
-        private readonly AdmissionService $admissions, private readonly BedDayService $bedDays, private readonly EmergencyService $emergency, private readonly AuditLogger $audit,
+        private readonly AdmissionService $admissions, private readonly BedDayService $bedDays, private readonly AuditLogger $audit,
     ) {}
 
     /**
@@ -169,7 +167,6 @@ class DemoActivity
         $part('Beds', $this->fillBeds(...));
         $part('Medicines on the wards', $this->fillMedicines(...));
         $part('Rounds and handovers', $this->fillShifts(...));
-        $part('Emergency', $this->fillEmergency(...));
     }
 
     public function patient(string $lastName): ?Patient
@@ -229,15 +226,6 @@ class DemoActivity
             $inBed = fn () => Admission::query()->whereIn('patient_id', $this->ours())->where('status', 'admitted')->get(['encounter_id', 'ward_encounter_id'])->flatMap(fn ($s) => [$s->encounter_id, $s->ward_encounter_id])->filter()->values();
             foreach (Encounter::query()->whereIn('patient_id', $this->ours())->where('status', 'open')->where('started_at', '<', $this->today)->whereNotIn('id', $inBed())->get() as $visit) {
                 $this->encounters->complete($visit, 'discharged', 'Come back if it does not get better.');
-            }
-            foreach (EdVisit::query()->whereIn('patient_id', $this->ours())->whereIn('status', EmergencyService::OPEN)->where('arrived_at', '<', $this->today)->get() as $visit) {
-                if ($visit->status === 'waiting_triage') {
-                    $this->emergency->triage($visit->id, 'green', 'Invented findings, for demonstration.', $by);
-                }
-                if ($visit->status !== 'in_treatment') {
-                    $this->emergency->startTreatment($visit->id, $this->doctorMembership, $by);
-                }
-                $this->emergency->close($visit->id, 'discharged', 'Treated and sent home (invented).', [], $by);
             }
             $names = array_flip(array_map(fn (Patient $p) => $p->id, $this->people));
             foreach (Admission::query()->whereIn('patient_id', $this->ours())->where('status', 'admitted')->where('admitted_at', '<', $this->today)->get() as $stay) {
@@ -513,7 +501,7 @@ class DemoActivity
         return LabRequest::query()->where('patient_id', $p->id)->needing($step)->exists();
     }
 
-    // ------------------------------------------------------ bills, beds, emergency
+    // ------------------------------------------------------ bills, beds
 
     private function fillBilling(): void
     {
@@ -688,19 +676,5 @@ class DemoActivity
                 }
             });
         }
-    }
-
-    private function fillEmergency(): void
-    {
-        $this->as('Nurse', function (User $by) {
-            foreach ([['Samplename', 'Fell from a ladder', 'yellow'], ['Trialuser', 'Severe asthma attack', 'red'], ['Testcase', 'Cut hand', null]] as [$last, $complaint, $category]) {
-                $p = $this->patient($last);
-                if (! $p || EdVisit::query()->where('patient_id', $p->id)->whereIn('status', EmergencyService::OPEN)->exists()) {
-                    continue;
-                }
-                $visit = $this->emergency->register($this->facility->id, $p->id, null, 'walk_in', $complaint, $by);
-                $category && $this->emergency->triage($visit->id, $category, 'Invented findings, for demonstration.', $by);
-            }
-        });
     }
 }

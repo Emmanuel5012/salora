@@ -112,8 +112,11 @@ class ResuscitationController extends Controller
 
     private function present(EdResuscitation $r): array
     {
-        return ['id' => $r->id, 'visit_id' => $r->visit_id, 'started_at' => $r->started_at, 'started_by' => $r->started_by, 'ended_at' => $r->ended_at, 'outcome' => $r->outcome,
-            'status' => $r->ended_at ? 'ended' : 'running', 'events' => EdResusEvent::query()->where('resus_id', $r->id)->orderBy('occurred_at')->orderBy('id')->get()->map(fn ($e) => $this->event($e))->values()];
+        $events = EdResusEvent::query()->where('resus_id', $r->id)->orderBy('occurred_at')->orderBy('id')->get();
+        $names = $this->staffNames($events->pluck('recorded_by')->push($r->started_by));
+
+        return ['id' => $r->id, 'visit_id' => $r->visit_id, 'started_at' => $r->started_at, 'started_by' => $r->started_by, 'started_by_name' => $names[$r->started_by] ?? null, 'ended_at' => $r->ended_at, 'outcome' => $r->outcome,
+            'status' => $r->ended_at ? 'ended' : 'running', 'events' => $events->map(fn ($e) => $this->event($e) + ['recorded_by_name' => $names[$e->recorded_by] ?? null])->values()];
     }
 
     private function event(EdResusEvent $e): array

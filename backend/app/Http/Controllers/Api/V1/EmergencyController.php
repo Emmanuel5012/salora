@@ -5,12 +5,13 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Api\V1\Concerns\ScopesToFacilities;
 use App\Http\Controllers\Controller;
 use App\Modules\Operations\Models\EdVisit;
+use App\Modules\Operations\Models\EdResuscitation;
+use App\Modules\Operations\Services\EmergencyBook;
 use App\Modules\Operations\Services\EmergencyService;
+use App\Modules\Operations\Services\EmergencyVisitRecord;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Crypt;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
@@ -18,29 +19,58 @@ class EmergencyController extends Controller
 {
     use ScopesToFacilities;
 
-    public function __construct(private readonly TenantContext $tenant, private readonly EmergencyService $ed) {}
+    public function __construct(private readonly TenantContext $tenant, private readonly EmergencyService $ed, private readonly EmergencyBook $book) {}
 
-    /** Open visits, most urgent first, then longest waiting. */
+    /**
+     * Who is in the department, most urgent first, then longest waiting. `state=closed`: who left in the last 24 hours, the last one first.
+     * `patient_id` with `state=all`: every visit of one patient.
+     */
     public function board(Request $request): JsonResponse
     {
         Gate::authorize('emergency.manage');
-        $q = EdVisit::query()->whereIn('status', EmergencyService::OPEN);
+        $data = $request->validate(['state' => ['sometimes', Rule::in(['open', 'closed', 'all'])], 'facility_id' => ['nullable', 'string'], 'patient_id' => ['nullable', 'string', 'size:26', 'required_if:state,all']]);
+        $state = $data['state'] ?? 'open';
+        $q = EdVisit::query();
         $this->limitFacilities($q);
-        $request->filled('facility_id') && $q->where('facility_id', $request->string('facility_id'));
-        $rows = $q->get()->sortBy(fn ($v) => [$v->triage_category ? EmergencyService::PRIORITY[$v->triage_category] : 0, $v->arrived_at])->values();   // untriaged first: someone must look at them
-        $patients = $this->patientSummaries($rows->pluck('patient_id'));
+        ! empty($data['facility_id']) && $q->where('facility_id', $data['facility_id']);
+        ! empty($data['patient_id']) && $q->where('patient_id', $data['patient_id']);
+        match ($state) {
+            'open' => $q->whereIn('status', EmergencyService::OPEN),
+            'closed' => $q->whereNotIn('status', EmergencyService::OPEN)->where('closed_at', '>=', now()->subDay())->orderByDesc('closed_at')->orderByDesc('id')->limit(200),
+            'all' => $q->orderByDesc('arrived_at')->orderByDesc('id')->limit(100),
+        };
+        $rows = $q->get();
+        if ($state === 'open') {
+            $rows = $rows->sortBy(fn ($v) => [$v->triage_category ? EmergencyService::PRIORITY[$v->triage_category] : 0, $v->arrived_at])->values();   // untriaged first: someone must look at them
+        }
 
-        return response()->json(['data' => $rows->map(fn ($v) => $this->present($v) + ['patient' => $patients[$v->patient_id] ?? null])]);
+        return response()->json(['data' => $this->rows($rows)]);
+    }
+
+    /** Doctors who can see a patient here. */
+    public function clinicians(Request $request): JsonResponse
+    {
+        Gate::authorize('emergency.manage');
+
+        return response()->json(['data' => $this->doctorsAt($request->validate(['facility_id' => ['required', 'string', 'size:26']])['facility_id'], $request->user())]);
     }
 
     public function show(string $id): JsonResponse
     {
         Gate::authorize('emergency.manage');
         $v = $this->visit($id);
-        $assessments = DB::table('ed_triage_assessments')->where('organization_id', $this->tenant->id())->where('visit_id', $v->id)->orderBy('id')->get()
-            ->map(fn ($a) => ['category' => $a->category, 'findings' => $this->canReadClinical() ? Crypt::decryptString($a->findings) : null, 'assessed_at' => $a->assessed_at]);
 
-        return response()->json(['data' => $this->present($v) + ['assessments' => $assessments, 'patient' => $this->patientSummaries([$v->patient_id])[$v->patient_id] ?? null]]);
+        return response()->json(['data' => $this->one($v)]);
+    }
+
+    /** The visit that notes and orders are written on; opened with the first of them. */
+    public function record(Request $request, string $id, EmergencyVisitRecord $record): JsonResponse
+    {
+        Gate::authorize('emergency.manage');
+        Gate::authorize('encounters.manage');
+        $v = $this->visit($id);
+
+        return response()->json(['data' => ['encounter_id' => $record->open($v->id, $request->user())->id]]);
     }
 
     public function register(Request $request): JsonResponse
@@ -103,6 +133,9 @@ class EmergencyController extends Controller
             Gate::authorize('admissions.manage');
             abort_unless(request()->attributes->get('organization')?->hasModule('admissions'), 403, 'The admissions module is not enabled for this organization.');
         }
+        if (EdResuscitation::query()->where('visit_id', $v->id)->whereNull('ended_at')->exists()) {
+            return response()->json(['error' => ['code' => 'resuscitation_running', 'message' => 'A resuscitation is under way. End it first.']], 409);
+        }
 
         $closed = \Illuminate\Support\Facades\DB::transaction(function () use ($v, $data, $dying, $request) {
             $closed = $this->ed->close($v->id, $data['outcome'], $data['note'] ?? null, $data, $request->user());
@@ -128,13 +161,20 @@ class EmergencyController extends Controller
         return $v;
     }
 
+    private function rows(\Illuminate\Support\Collection $visits): \Illuminate\Support\Collection
+    {
+        $me = $this->tenant->membership()->id;
+
+        return $this->book->rows($visits, request()->user())->map(fn ($v) => $v + ['mine' => $v['clinician_membership_id'] === $me]);
+    }
+
     private function present(EdVisit $v): array
     {
-        $out = $v->toArray();
-        if (! $this->canReadClinical()) {
-            $out['complaint'] = null;
-        }
+        return $this->rows(collect([$v]))[0];
+    }
 
-        return $out;
+    private function one(EdVisit $v): array
+    {
+        return $this->book->one($v, request()->user()) + ['mine' => $v->clinician_membership_id === $this->tenant->membership()->id];
     }
 }

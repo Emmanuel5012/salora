@@ -13,6 +13,7 @@ use App\Modules\Clinical\Models\VitalSign;
 use App\Modules\Clinical\Services\ClinicalAccess;
 use App\Modules\Clinical\Services\ClinicalNoteService;
 use App\Modules\Clinical\Services\EncounterService;
+use App\Modules\Operations\Services\EmergencyVisitRecord;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -96,6 +97,7 @@ class EncounterController extends Controller
         if ($data['disposition'] === 'deceased') {
             abort_unless($request->user()->can('clinical-notes.sign'), 403, 'Only a doctor can record a death.');
         }
+        $this->notInEmergency($encounter);
         $done = \Illuminate\Support\Facades\DB::transaction(function () use ($encounter, $data, $request) {
             $done = $this->encounters->complete($encounter, $data['disposition'], $data['follow_up_instructions'] ?? null);
             if ($data['disposition'] === 'deceased') {
@@ -113,8 +115,17 @@ class EncounterController extends Controller
     {
         [$encounter] = $this->access->encounter($request->user(), $id, 'encounters.manage', true);
         $reason = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:500']])['reason'];
+        $this->notInEmergency($encounter);
 
         return response()->json(['data' => $this->detail($this->encounters->cancel($encounter, $reason))]);
+    }
+
+    /** While the patient is in the emergency department the visit ends there, together with where the patient goes. */
+    private function notInEmergency(Encounter $encounter): void
+    {
+        if (EmergencyVisitRecord::holds($encounter->id)) {
+            throw new \App\Modules\Operations\Exceptions\OperationsException('in_emergency', 'This patient is still in the emergency department. The visit ends there, when they leave.', 409);
+        }
     }
 
     private function meta(Encounter $e): array
@@ -127,7 +138,7 @@ class EncounterController extends Controller
     private function detail(Encounter $e): array
     {
         return $this->meta($e) + [
-            'chief_complaint' => $e->chief_complaint, 'presenting_symptoms' => $e->presenting_symptoms,
+            'chief_complaint' => $e->chief_complaint, 'presenting_symptoms' => $e->presenting_symptoms, 'in_emergency' => $e->type === 'emergency' && EmergencyVisitRecord::holds($e->id),
             'follow_up_instructions' => $e->follow_up_instructions,
             'diagnoses' => EncounterDiagnosis::query()->where('encounter_id', $e->id)->where('status', '!=', 'entered_in_error')->get(),
             'vital_signs' => VitalSign::query()->where('encounter_id', $e->id)->where('entered_in_error', false)->orderBy('recorded_at')->get(),

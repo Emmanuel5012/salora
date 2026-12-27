@@ -635,11 +635,13 @@ Route::prefix('v1')->group(function () {
                 // ---- Phase 7b: emergency department (modules: emergency + patients; admitting also needs admissions) ----
                 Route::middleware(['module:emergency', 'module:patients'])->group(function () {
                     Route::get('emergency/board', [EmergencyController::class, 'board']);
+                    Route::get('emergency/clinicians', [EmergencyController::class, 'clinicians']);
                     Route::post('emergency/visits', [EmergencyController::class, 'register']);
                     Route::get('emergency/visits/{id}', [EmergencyController::class, 'show']);
                     Route::post('emergency/visits/{id}/triage', [EmergencyController::class, 'triage']);
                     Route::post('emergency/visits/{id}/start-treatment', [EmergencyController::class, 'startTreatment']);
                     Route::post('emergency/visits/{id}/identify', [EmergencyController::class, 'identify']);
+                    Route::post('emergency/visits/{id}/record', [EmergencyController::class, 'record']);
                     Route::post('emergency/visits/{id}/close', [EmergencyController::class, 'close']);
                     Route::post('emergency/visits/{id}/resuscitation', [ResuscitationController::class, 'start']);
                     Route::get('emergency/visits/{id}/resuscitations', [ResuscitationController::class, 'forVisit']);

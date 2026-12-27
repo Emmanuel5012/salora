@@ -6,6 +6,7 @@ import '../appointments/appointment_repository.dart';
 import '../appointments/online_booking_repository.dart';
 import '../billing/billing_repository.dart';
 import '../inventory/inventory_repository.dart';
+import '../emergency/emergency_repository.dart';
 import '../imaging/imaging_repository.dart';
 import '../lab/lab_repository.dart';
 import '../pharmacy/pharmacy_repository.dart';
@@ -47,7 +48,6 @@ class Part<T> {
 }
 
 typedef QueueState = ({QueueInfo queue, List<QueueEntryInfo> entries});
-typedef EmergencyState = ({int waitingTriage, int waiting, int inTreatment, Map<String, int> byColour});
 typedef StockItem = ({String name, String onHand, String level, String unit});
 typedef Owed = ({List<InvoiceRow> rows, int minor});
 typedef LabWork = ({List<LabRequestSummary> rows, int open, int overdue});
@@ -75,7 +75,7 @@ class DashboardModel extends ChangeNotifier {
   late final lab = Part<LabWork>(_can('lab-results.enter'), _lab);
   late final imaging = Part<ImagingPage>(worksInImaging(session), () => ImagingRepository(_api).requests(needs: 'open', counts: true));
   late final beds = Part<List<Ward>>(seesWards(session), () async => [for (final w in await WardRepository(_api).wards()) if (w.isActive && w.total > 0) w]);
-  late final emergency = Part<EmergencyState>(_can('emergency.manage'), _emergency);
+  late final emergency = Part<List<EmergencyRow>>(worksInEmergency(session), () => EmergencyRepository(_api).board());
   late final lowStock = Part<List<StockItem>>(_can('inventory.view'), _lowStock);
   late final expiring = Part<({int soon, int expired})>(_can('inventory.view'), () async {
     final rows = _rows(await _api.get('inventory/expiring', query: {'days': '90'}));
@@ -119,20 +119,6 @@ class DashboardModel extends ChangeNotifier {
   Future<LabWork> _lab() async {
     final p = await LabRepository(_api).worklist(needs: 'open', counts: true);
     return (rows: p.rows, open: p.counts['open'] ?? p.rows.length, overdue: p.counts['overdue'] ?? 0);
-  }
-
-  Future<EmergencyState> _emergency() async {
-    final rows = _rows(await _api.get('emergency/board'));
-    int count(String s) => rows.where((r) => r['status'] == s).length;
-    return (
-      waitingTriage: count('waiting_triage'),
-      waiting: count('waiting'),
-      inTreatment: count('in_treatment'),
-      byColour: {
-        for (final c in const ['red', 'orange', 'yellow', 'green', 'blue'])
-          if (rows.any((r) => r['triage_category'] == c)) c: rows.where((r) => r['triage_category'] == c).length,
-      },
-    );
   }
 
   Future<List<StockItem>> _lowStock() async {

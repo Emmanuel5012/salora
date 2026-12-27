@@ -67,14 +67,14 @@ class DemoLoadTest extends TestCase
         $d = $this->load()->assertOk()->json('data');
         $this->assertTrue($d['created']);
         $this->assertSame([], $d['not_loaded']);
-        $this->assertSame(['patients' => 13, 'visits' => 9, 'laboratory requests' => 7, 'imaging requests' => 7, 'hospital stays' => 4, 'prescriptions' => 10, 'medicine records' => 11, 'handovers' => 3, 'appointments' => 13, 'bills' => 6,
+        $this->assertSame(['patients' => 13, 'visits' => 11, 'laboratory requests' => 7, 'imaging requests' => 7, 'emergency visits' => 7, 'hospital stays' => 4, 'prescriptions' => 10, 'medicine records' => 11, 'handovers' => 3, 'appointments' => 13, 'bills' => 6,
             'requests for supplies' => 3, 'orders to suppliers' => 3], $d['added']);
         $this->assertSame('DEMO Salora Teaching Hospital', $d['organization']['name']);
         $this->assertSame('0', ini_get('max_execution_time'), 'A process without a time limit is not given one.');
         $this->assertCount(14, $d['accounts']);
         $this->assertGreaterThanOrEqual(20, strlen($d['password']));
 
-        $this->assertEquals(['waiting' => 5, 'visits' => 8, 'in a bed' => 4, 'free beds' => 8, 'beds being cleaned' => 1, 'beds out of use' => 1, 'emergency' => 3, 'dangerous results' => 2, 'asked for a time' => 6, 'booked' => 2,
+        $this->assertEquals(['waiting' => 5, 'visits' => 9, 'in a bed' => 4, 'free beds' => 8, 'beds being cleaned' => 1, 'beds out of use' => 1, 'emergency' => 3, 'dangerous results' => 2, 'asked for a time' => 6, 'booked' => 2,
             'laboratory' => ['collect' => 1, 'receive' => 1, 'enter' => 3, 'verify' => 2]], $this->open());
         $this->assertSame(['bank_transfer', 'card_pos', 'cash'], DB::table('payments')->orderBy('method')->pluck('method')->all());
         $this->assertSame(1, DB::table('invoices')->where('status', 'draft')->count());
@@ -134,7 +134,7 @@ class DemoLoadTest extends TestCase
         $d = $this->load()->assertOk()->json('data');
         $this->assertFalse($d['created']);
         $this->assertSame([], $d['not_loaded']);
-        $this->assertSame(['visits' => 8, 'laboratory requests' => 6, 'imaging requests' => 5, 'hospital stays' => 4, 'prescriptions' => 9, 'medicine records' => 11, 'handovers' => 3, 'appointments' => 13, 'bills' => 2], $d['added']);
+        $this->assertSame(['visits' => 10, 'laboratory requests' => 6, 'imaging requests' => 5, 'emergency visits' => 7, 'hospital stays' => 4, 'prescriptions' => 9, 'medicine records' => 11, 'handovers' => 3, 'appointments' => 13, 'bills' => 2], $d['added']);
         $this->assertEquals($day, $this->open(), 'Every department looks as full as on the first day, and nothing of the old day is left open.');
         $this->assertSame(13, DB::table('patients')->count(), 'The same people come back.');
         $this->assertSame('verified', $org->fresh()->status);
@@ -342,6 +342,30 @@ class DemoLoadTest extends TestCase
         $this->assertSame(7, DB::table('imaging_requests')->where('organization_id', $org->id)->where('status', 'reported')->count());
     }
 
+    public function test_the_emergency_department_has_somebody_at_every_step_and_a_later_day_starts_again(): void
+    {
+        $this->load()->assertOk()->assertJsonPath('data.not_loaded', []);
+        $org = app(DemoHospital::class)->find();
+        $doctor = User::query()->where('email', 'demo.doctor@salora-demo.example.test')->firstOrFail();
+        $board = fn (string $query = '') => $this->actingAsMember($doctor, $org)->getJson('/api/v1/emergency/board'.$query)->assertOk()->json('data');
+        $here = $board();
+        $this->assertSame([['waiting_triage', null], ['waiting', 'red'], ['in_treatment', 'orange'], ['in_treatment', 'yellow'], ['waiting', 'green']], array_map(fn ($v) => [$v['status'], $v['triage_category']], $here));
+        $this->assertSame([null, true], [$here[2]['patient'], $here[2]['mine']], 'Nobody knows yet who this is.');
+        $this->assertStringContainsString('(invented)', $here[2]['temp_label']);
+        $this->assertSame(['discharged', 'lwbs'], collect($board('?state=closed'))->pluck('status')->sort()->values()->all());
+
+        $resus = $this->actingAsMember($doctor, $org)->getJson("/api/v1/emergency/visits/{$here[2]['id']}/resuscitations")->assertOk()->json('data.0');
+        $this->assertSame(['rosc', 7], [$resus['outcome'], count($resus['events'])]);
+        $treated = $this->actingAsMember($doctor, $org)->getJson("/api/v1/emergency/visits/{$here[3]['id']}")->json('data');
+        $this->assertSame(['orange', 'yellow'], array_column($treated['assessments'], 'category'));
+        $this->actingAsMember($doctor, $org)->getJson("/api/v1/encounters/{$treated['encounter_id']}")->assertOk()->assertJsonCount(2, 'data.vital_signs')->assertJsonCount(1, 'data.notes');
+
+        $this->travel(1)->days();
+        $this->load()->assertOk()->assertJsonPath('data.not_loaded', [])->assertJsonPath('data.added.emergency visits', 7);
+        $this->assertCount(5, $board());
+        $this->assertNotContains($here[2]['id'], array_column($board(), 'id'));
+    }
+
     public function test_a_demo_made_before_the_stock_pages_gets_its_stores_and_its_inventory_manager(): void
     {
         // As it was: a dispensary with medicines, nothing else in the stores, and nobody who looks after them.
@@ -463,7 +487,7 @@ class DemoLoadTest extends TestCase
         $d = $this->load()->assertOk()->json('data');
         $this->assertSame(['Laboratory'], array_column($d['not_loaded'], 'part'));
         $this->assertStringContainsString('inactive', $d['not_loaded'][0]['reason']);
-        $this->assertSame(6, $d['added']['visits'], 'Four in the clinic, and two people who came into a bed.');
+        $this->assertSame(8, $d['added']['visits'], 'Four in the clinic, two people who came into a bed, and two in the emergency department.');
         $this->assertArrayNotHasKey('laboratory requests', $d['added'], 'Half a laboratory day is not left behind.');
     }
 
@@ -483,7 +507,7 @@ class DemoLoadTest extends TestCase
         Carbon::setTestNow(now()->addDay());
         $this->assertSame(0, Artisan::call('salora:seed-demo', ['--refresh' => true]));
         $out = Artisan::output();
-        $this->assertStringContainsString('6 visits', $out);
+        $this->assertStringContainsString('8 visits', $out);
         $this->assertStringContainsString('keep the password they have', $out);
         $this->assertStringNotContainsString('Not loaded', $out);
     }

@@ -34,6 +34,8 @@
   "criticalResultsHint": "Dangerous values that need someone now",
   "laboratory": "Laboratory",
   "laboratoryHint": "Samples, results and checks",
+  "emergency": "Emergency",
+  "emergencyHint": "Who arrived, triage and treatment",
   "radiology": "Radiology",
   "radiologyHint": "X-rays, scans and reports",
   "wards": "Wards",

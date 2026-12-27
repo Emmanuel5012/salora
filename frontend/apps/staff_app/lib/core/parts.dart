@@ -6,18 +6,21 @@ export 'package:salora_core/parts.dart';
 
 /// Whose record this is. It opens every screen where something is recorded, given or charged, so a mix-up is seen before it happens.
 class PatientHeader extends StatelessWidget {
-  const PatientHeader({super.key, required this.name, this.lines = const [], this.pills = const []});
+  const PatientHeader({super.key, required this.name, this.lines = const [], this.pills = const [], this.known = true});
 
   final String name;
   final List<String> lines;
   final List<Widget> pills;
+
+  /// False for somebody nobody has identified: a description has no initials.
+  final bool known;
 
   @override
   Widget build(BuildContext context) {
     final style = Theme.of(context).textTheme;
     return Panel(children: [
       Row(children: [
-        Initials(name, person: true),
+        known ? Initials(name, person: true) : const ToneIcon(Icons.question_mark, SaloraColors.amber),
         const SizedBox(width: 14),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

@@ -63,7 +63,7 @@ class NoteHeader {
 }
 
 class EncounterDetail {
-  EncounterDetail({required this.summary, this.chiefComplaint, this.presentingSymptoms, this.followUp, this.diagnoses = const [], this.vitals = const [], this.notes = const [], this.prescriptions = const [], this.referralCount = 0});
+  EncounterDetail({required this.summary, this.chiefComplaint, this.presentingSymptoms, this.followUp, this.diagnoses = const [], this.vitals = const [], this.notes = const [], this.prescriptions = const [], this.referralCount = 0, this.inEmergency = false});
 
   factory EncounterDetail.fromJson(Map<String, dynamic> j) => EncounterDetail(
         summary: EncounterSummary.fromJson(j),
@@ -75,6 +75,7 @@ class EncounterDetail {
         notes: [for (final n in (j['notes'] as List? ?? const [])) NoteHeader.fromJson(Map<String, dynamic>.from(n as Map))],
         prescriptions: [for (final p in (j['prescriptions'] as List? ?? const [])) Order.fromJson(Map<String, dynamic>.from(p as Map))],
         referralCount: (j['referrals'] as List?)?.length ?? 0,
+        inEmergency: j['in_emergency'] == true,
       );
 
   final EncounterSummary summary;
@@ -86,6 +87,9 @@ class EncounterDetail {
   final List<NoteHeader> notes;
   final List<Order> prescriptions;
   final int referralCount;
+
+  /// The patient is still in the emergency department. This visit ends when they leave it.
+  final bool inEmergency;
 }
 
 class NoteVersion {

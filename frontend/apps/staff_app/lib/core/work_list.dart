@@ -12,7 +12,7 @@ typedef WorkPage<T> = ({List<T> rows, String? next, Map<String, int> counts});
 /// It looks for new work by itself, but the list on screen never moves on its own. Rows that move while someone reaches for one lead to the wrong
 /// patient, so a line says that something changed and waits to be pressed.
 class WorkList<T> extends StatefulWidget {
-  const WorkList({super.key, required this.steps, required this.ask, required this.sign, required this.rows, required this.empty, this.first, this.lookEvery = const Duration(minutes: 1), this.above = const []});
+  const WorkList({super.key, required this.steps, required this.ask, required this.sign, required this.rows, required this.empty, this.first, this.lookEvery = const Duration(minutes: 1), this.above = const [], this.underButton = false});
 
   /// What can be chosen: the word for the server and the words on the screen.
   final List<(String, String)> steps;
@@ -27,6 +27,9 @@ class WorkList<T> extends StatefulWidget {
   final Widget Function(String step) empty;
   final Duration? lookEvery;
   final List<Widget> above;
+
+  /// Leaves room for the round button of the page on a phone.
+  final bool underButton;
 
   @override
   State<WorkList<T>> createState() => WorkListState<T>();
@@ -114,7 +117,7 @@ class WorkListState<T> extends State<WorkList<T>> {
   @override
   Widget build(BuildContext context) {
     final rows = _rows;
-    return ScreenList(wide: true, onRefresh: refresh, children: [
+    return ScreenList(wide: true, underButton: widget.underButton, onRefresh: refresh, children: [
       ...widget.above,
       if (widget.steps.length > 1)
         Choices(

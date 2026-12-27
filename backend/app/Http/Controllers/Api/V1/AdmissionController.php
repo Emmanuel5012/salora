@@ -150,12 +150,8 @@ class AdmissionController extends Controller
     {
         Gate::authorize('admissions.manage');
         $data = $request->validate(['facility_id' => ['required', 'string', 'size:26']]);
-        $this->facilityOr404($data['facility_id']);
-        $doctors = OrganizationMembership::query()->where('status', 'active')->with('user')->get()
-            ->filter(fn ($m) => $m->user?->can('clinical-notes.sign') && $m->canAccessFacility($data['facility_id']))
-            ->map(fn ($m) => ['membership_id' => $m->id, 'name' => $m->user->name, 'is_you' => $m->user_id === $request->user()->id])->sortBy('name')->values();
 
-        return response()->json(['data' => $doctors]);
+        return response()->json(['data' => $this->doctorsAt($data['facility_id'], $request->user())]);
     }
 
     public function show(string $id): JsonResponse
