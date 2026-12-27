@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Online bookings in the staff app
+- **A time that a patient books on the website or in the patient app is now found in the staff app.** Before, it waited only in the hospital's own page of the admin portal, so a doctor who opened Appointments on that day saw nothing.
+- **Appointments** shows online bookings among that day's appointments, in the order of the clock, marked "Booked online, not confirmed". The top of the page says how many wait on any day and when the first one is, because a patient often books for a day nobody has opened yet. When online bookings cannot be loaded, the page says so instead of looking empty.
+- **Reception answers in the app:** confirm the time or decline it with a reason the patient can read, then say which patient it is. The page suggests similar patients, takes a patient number, or registers a new patient, and asks once more before a second record is made for somebody similar. That makes the appointment.
+- **Doctors and nurses** see who comes, when, and what for. They do not see the phone number or date of birth, and cannot answer: that did not change.
+- **Home** counts the online bookings that wait, for the people who answer them. The notice about a new booking leads to the appointments.
+- **API:** `GET /appointments/online`. No database change.
+- **Demo data:** a second online booking, from an invented person who has the app but no patient record, so that registering somebody from a booking can be shown. A demo loaded before this gets it the next time the button is pressed.
+- **Admin portal:** the demo card says where patients' bookings are found. A platform administrator still does not see them: they belong to the hospital.
+
 ### Prescribing in the staff app
 - **A doctor can prescribe in the app now,** from a visit, from the page of a hospital stay, or from the medicine chart. One prescription can hold up to 20 medicines.
 - **What matters is beside the form all the time:** the patient's allergies, and what they take already as far as this hospital knows. The page says so when either could not be read, and asks the doctor to ask about medicines from elsewhere.

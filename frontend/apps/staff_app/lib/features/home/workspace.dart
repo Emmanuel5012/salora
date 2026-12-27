@@ -107,6 +107,7 @@ class WorkspaceState extends State<Workspace> {
   Future<void> _notices() async {
     final kind = await showNotices(context, _alerts);
     if (kind == 'critical_result' && mounted) await go('critical');
+    if (const ['booking_new', 'booking_cancelled'].contains(kind) && mounted) await go('appointments');
   }
 
   Future<void> _leave(String what, FutureOr<void> Function() proceed) async {

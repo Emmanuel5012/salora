@@ -219,6 +219,41 @@ class PatientBookingTest extends TestCase
         $this->staff($clerk, $b)->postJson('/api/v1/marketplace/booking-requests/'.$this->bookingId($ref).'/decision', ['decision' => 'confirm'])->assertNotFound();
     }
 
+    public function test_an_online_booking_is_found_among_the_appointments_until_it_is_one(): void
+    {
+        $slot = $this->slot();
+        $ref = $this->book($this->token, $slot, ['note' => 'Headaches'])->assertCreated()->json('data.reference');
+        $online = fn ($who, $org = null) => $this->staff($who, $org)->getJson('/api/v1/appointments/online')->assertOk()->json('data');
+
+        // A doctor sees that somebody is coming, but not how to reach them: answering is not the doctor's work.
+        $seen = $online($this->doctor);
+        $this->assertCount(1, $seen);
+        $this->assertSame([$ref, 'new', 'Chidi Okeke', 'General consultation', 'Headaches', $slot->starts_at->toIso8601String()], array_map(fn ($k) => $seen[0][$k], ['reference', 'status', 'name', 'service', 'note', 'starts_at']));
+        $this->assertSame([], array_intersect(['phone', 'date_of_birth', 'sex', 'patient_account_id', 'phone_hash'], array_keys($seen[0])));
+        $desk = $online($this->reception)[0];
+        $this->assertSame(['1990-05-17', 'male', null, false], [$desk['date_of_birth'], $desk['sex'], $desk['price_minor'], $desk['paid']]);
+        $this->assertStringEndsWith('8031234567', $desk['phone']);
+
+        // Not for people without the appointments, another place of this hospital, or another hospital.
+        $this->staff($this->member($this->org, 'Cashier', [$this->f1->id]))->getJson('/api/v1/appointments/online')->assertForbidden();
+        $this->assertSame([], $online($this->member($this->org, 'Receptionist', [$this->makeFacility($this->org, 'F2')->id])));
+        $b = $this->makeOrg('Other Org', 'professional');
+        $this->assertSame([], $online($this->member($b, 'Receptionist'), $b));
+
+        // It stays while it is confirmed without a patient record, and then moves over to the appointments.
+        $this->decide($ref, 'confirm')->assertOk();
+        $this->assertSame(['confirmed'], array_column($online($this->doctor), 'status'));
+        $this->staff($this->reception)->postJson('/api/v1/marketplace/booking-requests/'.$this->bookingId($ref).'/patient', ['register_new' => true])->assertOk();
+        $this->assertSame([], $online($this->doctor));
+        $this->assertSame(['Chidi Okeke'], array_column(array_column($this->staff($this->doctor)->getJson('/api/v1/appointments')->json('data'), 'patient'), 'name'));
+
+        // One the patient cancels is gone at once.
+        $ref = $this->book($this->token, $this->slot(72))->json('data.reference');
+        $this->assertCount(1, $online($this->reception));
+        $this->patient($this->token)->postJson("/api/v1/patient/bookings/{$ref}/cancel")->assertOk();
+        $this->assertSame([], $online($this->reception));
+    }
+
     public function test_unanswered_bookings_close_when_the_time_comes(): void
     {
         $slot = $this->slot();

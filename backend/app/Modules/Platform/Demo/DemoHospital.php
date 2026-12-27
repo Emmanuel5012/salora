@@ -70,6 +70,9 @@ class DemoHospital
 
     public const PATIENT_EMAIL = 'demo.patient@salora-demo.example.test';
 
+    /** Has an app account and a booking, but no patient record. */
+    private const NEWCOMER_EMAIL = 'demo.newcomer@salora-demo.example.test';
+
     private const NAME = 'DEMO Salora Teaching Hospital';
 
     private const WEBSITE = 'appointments.demo-hospital.example.com';       // example.com is reserved for examples: nobody can own it
@@ -371,14 +374,29 @@ class DemoHospital
             $links = app(PatientLinkService::class);
             $links->connect($patient, $links->issueCode($account)['code'], false, $receptionist);
         }
-        // A time picked on the website, waiting for the hospital to say yes.
+        // Two times picked in the app, waiting for the hospital to say yes: by the patient the hospital knows, and by somebody it has never seen, who has to be registered.
+        $this->bookOnline($facility, $account, 3, 'Blood pressure check (demo)');
+        $new = PatientAccount::query()->where('email', self::NEWCOMER_EMAIL)->first();
+        if (! $new) {
+            // Nobody signs in as this person, so the password is thrown away.
+            $new = new PatientAccount(['first_name' => 'Kelechi', 'last_name' => 'Demonewcomer', 'email' => self::NEWCOMER_EMAIL, 'phone' => '08030000005', 'date_of_birth' => '1995-09-21', 'sex' => 'male', 'password' => Hash::make(Str::random(40))]);
+            $new->forceFill(['consent_at' => now(), 'notice_version' => config('salora.marketplace.notice_version')])->save();
+            $new->refresh();
+        }
+        $this->bookOnline($facility, $new, 1, 'First visit, often tired (demo)');
+    }
+
+    /** Books the first free time from so many days ahead, unless this person has a booking that is still to come. */
+    private function bookOnline(Facility $facility, PatientAccount $account, int $days, string $note): void
+    {
         $profile = MarketplaceProfile::query()->where('facility_id', $facility->id)->first();
-        if ($profile?->online_booking && ! BookingRequest::query()->where('patient_account_id', $account->id)->whereIn('status', SlotBookingService::OPEN)->where('slot_ends_at', '>', now()->utc())->exists()) {
-            $slot = ScheduleSlot::query()->where('facility_id', $facility->id)->where('status', 'open')->where('starts_at', '>', now()->addDays(3))->orderBy('starts_at')->value('id');
-            $service = ServiceListing::query()->where('profile_id', $profile->id)->where('is_active', true)->where('category', 'consultation')->value('id');
-            if ($slot && $service) {
-                app(SlotBookingService::class)->book($account, $profile, $slot, $service, 'Blood pressure check (demo)');
-            }
+        if (! $profile?->online_booking || BookingRequest::query()->where('patient_account_id', $account->id)->whereIn('status', SlotBookingService::OPEN)->where('slot_ends_at', '>', now()->utc())->exists()) {
+            return;
+        }
+        $slot = ScheduleSlot::query()->where('facility_id', $facility->id)->where('status', 'open')->where('starts_at', '>', now()->addDays($days))->orderBy('starts_at')->value('id');
+        $service = ServiceListing::query()->where('profile_id', $profile->id)->where('is_active', true)->where('category', 'consultation')->value('id');
+        if ($slot && $service) {
+            app(SlotBookingService::class)->book($account, $profile, $slot, $service, $note);
         }
     }
 

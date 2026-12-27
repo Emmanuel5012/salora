@@ -295,6 +295,7 @@ Route::prefix('v1')->group(function () {
 
                     Route::get('appointments', [AppointmentController::class, 'index']);
                     Route::post('appointments', [AppointmentController::class, 'store']);
+                    Route::get('appointments/online', [AppointmentController::class, 'online']);
                     Route::get('appointments/{id}', [AppointmentController::class, 'show']);
                     Route::post('appointments/{id}/confirm', [AppointmentController::class, 'confirm']);
                     Route::post('appointments/{id}/reschedule', [AppointmentController::class, 'reschedule']);

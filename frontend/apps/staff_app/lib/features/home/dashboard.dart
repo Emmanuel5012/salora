@@ -9,6 +9,7 @@ import '../../l10n/tr.dart';
 import '../appointments/appointment_list_screen.dart' show TimeTag, appointmentPill, clock;
 import '../appointments/appointment_repository.dart';
 import '../appointments/book_appointment_screen.dart';
+import '../appointments/online_bookings_screen.dart';
 import '../billing/billing_repository.dart';
 import '../billing/invoice_list_screen.dart' show invoicePill;
 import '../billing/invoice_screen.dart';
@@ -153,6 +154,11 @@ class _DashboardState extends State<Dashboard> {
           final ask = real.where((a) => a.status == 'requested').length;
           return ('${real.length}', ask > 0 ? '$ask to confirm' : '${real.where((a) => a.status == 'checked_in').length} arrived', false);
         }, () => _go('appointments')),
+      if (_m.online.shown)
+        _figure(_m.online, Icons.phone_iphone, SaloraColors.amber, 'Online bookings waiting', (list) {
+          final answer = list.where((b) => b.toAnswer).length, match = list.where((b) => b.toMatch).length;
+          return ('${answer + match}', answer + match == 0 ? 'None to confirm' : [if (answer > 0) '$answer to confirm', if (match > 0) '$match to match'].join(', '), false);
+        }, () => _show('appointments', const OnlineBookingsScreen())),
       if (_m.lab.shown)
         _figure(_m.lab, Icons.science_outlined, SaloraColors.info, 'Lab requests open', (l) => ('${l.open}', l.overdue > 0 ? '${l.overdue} overdue' : 'None overdue', l.overdue > 0), () => _go('laboratory')),
       if (_m.prescriptions.shown)

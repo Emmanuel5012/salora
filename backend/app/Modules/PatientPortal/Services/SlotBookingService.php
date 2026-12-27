@@ -221,6 +221,26 @@ class SlotBookingService
         BookingRequest::query()->whereNotNull('slot_id')->where('status', 'unpaid')->where('pay_before', '<', now()->subMinutes($graceMinutes))->limit(20)->get()->each(fn ($b) => $this->expireOne($b));
     }
 
+    /**
+     * For staff: the set times that are booked but have no appointment yet, soonest first. One from yesterday is still there, because people are also matched at the desk.
+     *
+     * @param  array<int, string>|null  $facilityIds  null for someone who works everywhere
+     * @return Collection<int, array<string, mixed>>
+     */
+    public function waiting(?array $facilityIds, bool $names, bool $contact): Collection
+    {
+        $rows = BookingRequest::query()->whereNotNull('slot_id')->whereNull('appointment_id')->whereIn('status', self::OPEN)->where('slot_starts_at', '>', now()->utc()->subDay())
+            ->when($facilityIds !== null, fn ($q) => $q->whereIn('profile_id', MarketplaceProfile::query()->whereIn('facility_id', $facilityIds)->select('id')))
+            ->orderBy('slot_starts_at')->limit(200)->get();
+        $services = ServiceListing::query()->whereIn('id', $rows->pluck('service_id'))->pluck('name', 'id');
+        $people = $contact ? PatientAccount::query()->whereIn('id', $rows->pluck('patient_account_id'))->get()->keyBy('id') : collect();
+
+        return $rows->map(fn (BookingRequest $b) => ['id' => $b->id, 'reference' => $b->reference, 'status' => $b->status, 'starts_at' => $b->slot_starts_at->toIso8601String(), 'ends_at' => $b->slot_ends_at?->toIso8601String(),
+            'name' => $names ? $b->requester_name : null, 'service' => $services[$b->service_id] ?? null, 'note' => $names ? $b->note : null, 'created_at' => $b->created_at->toIso8601String()]
+            + ($contact ? ['phone' => $b->phone, 'date_of_birth' => $people[$b->patient_account_id]?->date_of_birth ?? null, 'sex' => $people[$b->patient_account_id]?->sex ?? null, 'price_minor' => $b->price_minor,
+                'paid' => $b->price_minor !== null && $this->payments->current($b->id)?->status === 'succeeded'] : []))->values();
+    }
+
     public function mine(PatientAccount $account, string $reference): BookingRequest
     {
         return BookingRequest::withoutGlobalScopes()->where('patient_account_id', $account->id)->where('reference', $reference)->firstOrFail();
