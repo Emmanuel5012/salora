@@ -7,12 +7,12 @@ import 'dart:async';
 
 import 'helpers.dart';
 
-Rig loggedInRig({List<String> permissions = const ['patients.view', 'patient-history.view'], bool mfa = false}) {
+Rig loggedInRig({List<String> permissions = const ['patients.view', 'patient-history.view'], bool mfa = false, List<String>? modules}) {
   final rig = Rig();
   rig.server.routes['POST auth/login'] = (r) => json({'data': {'token': mfa ? 'pending' : 'full', 'token_type': 'Bearer', 'requires_mfa': mfa}});
   rig.server.routes['POST auth/mfa/verify'] = (r) => json({'data': {'token': 'full', 'token_type': 'Bearer', 'requires_mfa': false}});
   rig.server.routes['GET auth/me'] = (r) => json(me(memberships: [
-        {'organization_id': 'org1', 'organization_name': 'Grace Hospital', 'status': 'active', 'roles': ['Nurse'], 'permissions': permissions},
+        {'organization_id': 'org1', 'organization_name': 'Grace Hospital', 'status': 'active', 'roles': ['Nurse'], 'permissions': permissions, if (modules != null) 'modules': modules},
       ]));
   rig.server.routes['POST auth/logout'] = (r) => json({'data': {'message': 'Logged out.'}});
   return rig;
@@ -46,9 +46,18 @@ void main() {
   });
 
   testWidgets('a role without patient access sees no patients tile', (t) async {
-    final rig = loggedInRig(permissions: const ['hr.manage']);
-    await signIn(t, rig);
+    await signIn(t, loggedInRig(permissions: const ['hr.manage']));
     expect(find.text('Patients'), findsNothing);
+    expect(find.text('Staff'), findsOneWidget);
+    expect(find.text('My work'), findsOneWidget, reason: 'everybody has their own shifts and leave');
+    expect(find.textContaining('no screens in this app yet'), findsNothing);
+  });
+
+  testWidgets('someone with nothing to do in this app is told so', (t) async {
+    // The hospital does not keep its rosters here, so there is not even "My work".
+    await signIn(t, loggedInRig(permissions: const ['hr.manage'], modules: const ['patients']));
+    expect(find.text('Patients'), findsNothing);
+    expect(find.text('My work'), findsNothing);
     expect(find.textContaining('no screens in this app yet'), findsOneWidget);
   });
 

@@ -68,7 +68,7 @@ class DemoLoadTest extends TestCase
         $this->assertTrue($d['created']);
         $this->assertSame([], $d['not_loaded']);
         $this->assertSame(['patients' => 13, 'visits' => 11, 'laboratory requests' => 7, 'imaging requests' => 7, 'emergency visits' => 7, 'hospital stays' => 4, 'prescriptions' => 10, 'medicine records' => 11, 'handovers' => 3, 'appointments' => 13, 'bills' => 6,
-            'requests for supplies' => 3, 'orders to suppliers' => 3], $d['added']);
+            'requests for supplies' => 3, 'orders to suppliers' => 3, 'staff shifts' => 94, 'leave requests' => 5], $d['added']);
         $this->assertSame('DEMO Salora Teaching Hospital', $d['organization']['name']);
         $this->assertSame('0', ini_get('max_execution_time'), 'A process without a time limit is not given one.');
         $this->assertCount(14, $d['accounts']);
@@ -91,6 +91,39 @@ class DemoLoadTest extends TestCase
         // The hospital's trail names the demo staff; the platform's names who pressed the button. The password is on neither.
         $this->assertSame(1, DB::table('audit_logs')->where('action', 'platform.organization.demo_loaded')->whereNull('organization_id')->whereNotNull('actor_user_id')->count());
         $this->assertSame(0, DB::table('audit_logs')->where('changes', 'like', '%'.$d['password'].'%')->count());
+    }
+
+    public function test_the_hr_office_has_a_roster_people_at_work_and_things_to_decide(): void
+    {
+        $this->load()->assertOk()->assertJsonPath('data.not_loaded', []);
+        $org = app(DemoHospital::class)->find();
+        $as = fn (string $role) => $this->actingAsMember(User::query()->where('email', DemoHospital::email($role))->firstOrFail(), $org);
+        $hr = fn (string $path) => $as('Human Resources Officer')->getJson("/api/v1/hr/{$path}")->assertOk()->json('data');
+
+        $day = $hr('today');
+        $here = collect($day['planned'])->mapWithKeys(fn ($s) => [$s['name'].' '.$s['kind'] => $s['in_at'] !== null]);
+        $this->assertGreaterThanOrEqual(3, count($day['planned']), 'Somebody is planned on every day of the week.');
+        $this->assertTrue($here->contains(true));
+        $this->assertSame(['Demo Accountant'], array_column($day['also_here'], 'name'));
+        $this->assertSame(['Demo Cashier'], array_column($day['on_leave'], 'name'));
+
+        $people = collect($hr('staff'));
+        $this->assertCount(12, $people);
+        $this->assertSame([['Demo Pharmacist'], ['Demo Nurse']], [$people->where('licence_expired', true)->pluck('name')->all(), $people->where('licence_ends_soon', true)->pluck('name')->all()]);
+        $asked = collect($hr('leave-requests?status=requested'))->keyBy('name');
+        $this->assertSame(['Demo Nurse', 'Demo Pharmacist'], $asked->keys()->sort()->values()->all());
+        $this->assertGreaterThan(0, $asked['Demo Nurse']['clashing_shifts'], 'There is something to think about.');
+        $this->assertEquals([['Demo Cashier', 'expired'], ['Demo Nurse', 'expiring'], ['Demo Receptionist', 'missing']], collect($hr('training/compliance')['gaps'])->sortBy('name')->map(fn ($g) => [$g['name'], $g['status']])->values()->all());
+        $this->assertSame(['acknowledged', 'draft', 'submitted'], collect($hr('appraisals'))->pluck('status')->sort()->values()->all());
+        $this->assertSame(['approved'], array_column($as('Doctor')->getJson('/api/v1/my/leave')->json('data'), 'status'));
+
+        // Two weeks later: the roster goes on, the licence that ends soon still does, and nobody is stuck at work since the last visit.
+        $shifts = DB::table('shifts')->count();
+        $this->travel(14)->days();
+        $this->load()->assertOk()->assertJsonPath('data.not_loaded', []);
+        $this->assertGreaterThan($shifts, DB::table('shifts')->count());
+        $this->assertSame(['Demo Nurse'], collect($hr('staff'))->where('licence_ends_soon', true)->pluck('name')->all());
+        $this->assertGreaterThanOrEqual(3, count($hr('today')['planned']));
     }
 
     public function test_the_accounts_work_and_the_patient_sees_their_own_care(): void
@@ -134,7 +167,7 @@ class DemoLoadTest extends TestCase
         $d = $this->load()->assertOk()->json('data');
         $this->assertFalse($d['created']);
         $this->assertSame([], $d['not_loaded']);
-        $this->assertSame(['visits' => 10, 'laboratory requests' => 6, 'imaging requests' => 5, 'emergency visits' => 7, 'hospital stays' => 4, 'prescriptions' => 9, 'medicine records' => 11, 'handovers' => 3, 'appointments' => 13, 'bills' => 2], $d['added']);
+        $this->assertSame(['visits' => 10, 'laboratory requests' => 6, 'imaging requests' => 5, 'emergency visits' => 7, 'hospital stays' => 4, 'prescriptions' => 9, 'medicine records' => 11, 'handovers' => 3, 'appointments' => 13, 'bills' => 2, 'staff shifts' => 16], $d['added']);
         $this->assertEquals($day, $this->open(), 'Every department looks as full as on the first day, and nothing of the old day is left open.');
         $this->assertSame(13, DB::table('patients')->count(), 'The same people come back.');
         $this->assertSame('verified', $org->fresh()->status);
@@ -221,7 +254,7 @@ class DemoLoadTest extends TestCase
         $d = $this->load()->assertOk()->json('data');
         $this->assertFalse($d['created']);
         $this->assertSame([], $d['not_loaded']);
-        $this->assertSame(['visits' => 4, 'prescriptions' => 4, 'medicine records' => 11, 'handovers' => 1], $d['added'], 'Each stay gets the visit its orders belong to.');
+        $this->assertSame(['visits' => 4, 'prescriptions' => 4, 'medicine records' => 11, 'handovers' => 1, 'staff shifts' => 14], $d['added'], 'Each stay gets the visit its orders belong to.');
         $this->assertSame($org->id, app(DemoHospital::class)->find()->id);
         $this->assertSame(0, DB::table('admissions')->whereNull('encounter_id')->count());
         $this->assertSame(1, DB::table('medications')->where('generic_name', 'DEMO Insulin')->count());

@@ -20,6 +20,9 @@ import '../patients/patient_search_screen.dart';
 import '../pharmacy/pharmacy_queue_screen.dart';
 import '../queues/queue_list_screen.dart';
 import '../records/records_screens.dart';
+import '../staff/my_work_screen.dart';
+import '../staff/staff_repository.dart' show managesStaff;
+import '../staff/staff_screen.dart';
 import '../wards/ward_board_screen.dart';
 import '../wards/ward_repository.dart' show seesWards;
 
@@ -37,7 +40,7 @@ class Place {
 /// The department of the hospital's plan a place belongs to.
 const _module = {
   'patients': 'patients', 'appointments': 'scheduling', 'queues': 'scheduling', 'wards': 'admissions', 'laboratory': 'laboratory', 'radiology': 'radiology', 'emergency': 'emergency', 'critical': 'laboratory', 'pharmacy': 'pharmacy', //
-  'referrals': 'clinical', 'billing': 'finance', 'sales': 'pharmacy', 'insurance': 'insurance', 'inventory': 'inventory', 'phones': 'sync',
+  'referrals': 'clinical', 'billing': 'finance', 'sales': 'pharmacy', 'insurance': 'insurance', 'inventory': 'inventory', 'phones': 'sync', 'staff': 'hr', 'mywork': 'hr',
 };
 
 /// Only what this person may use and this hospital has, in groups. The server enforces the same rules; this just avoids showing dead ends.
@@ -66,8 +69,12 @@ List<(String, List<Place>)> _places(Session session, AppLocalizations words) => 
       ]),
       (words.sectionHospital, [
         if (seesStock(session)) Place('inventory', Icons.inventory_2_outlined, SaloraColors.amber, words.inventory, words.inventoryHint, () => const InventoryScreen()),
+        if (managesStaff(session)) Place('staff', Icons.badge_outlined, SaloraColors.brand, words.staff, words.staffHint, () => const StaffScreen()),
       ]),
       (words.sectionPhones, [
         if (session.can('sync.devices.manage')) Place('phones', Icons.phonelink_lock_outlined, SaloraColors.accent, words.phones, words.phonesHint, () => const DeviceScreen()),
+      ]),
+      (words.sectionYou, [
+        Place('mywork', Icons.work_history_outlined, SaloraColors.green, words.myWork, words.myWorkHint, () => const MyWorkScreen()),
       ]),
     ];

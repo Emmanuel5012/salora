@@ -247,7 +247,7 @@ class NursingAndHrExtrasTest extends TestCase
         $statuses = collect($this->as($this->hr)->getJson('/api/v1/hr/training/compliance?within_days=0')->json('data.gaps'))->where('membership_id', $m)->pluck('status', 'course')->all();
         $this->assertSame(['Fire safety' => 'expired'], $statuses);
         $this->assertCount(2, $this->as($this->hr)->getJson("/api/v1/hr/staff/{$m}/training")->json('data'));
-        $this->assertCount(2, $this->as($this->staff)->getJson('/api/v1/my/training')->json('data'));
+        $this->assertEqualsCanonicalizing(['Fire safety' => 'expired', 'Basic life support' => 'expiring'], array_column($this->as($this->staff)->getJson('/api/v1/my/training')->json('data'), 'status', 'course'));
         $this->as($this->hrF2)->postJson("/api/v1/hr/staff/{$m}/training", ['course_id' => $fire, 'completed_on' => now()->toDateString()])->assertNotFound();
         $this->as($this->hrF2)->getJson('/api/v1/hr/training/compliance')->assertOk();
         $this->assertNotContains($m, array_column($this->as($this->hrF2)->getJson('/api/v1/hr/training/compliance')->json('data.gaps'), 'membership_id'), 'Another facility\'s HR does not see this person.');

@@ -40,5 +40,10 @@
   "wards": "Ụlọ ndị ọrịa (wards)",
   "wardsHint": "Akwa, ọgwụ, nleta na inyefe ọrụ",
   "inventory": "Ngwa ahịa (inventory)",
-  "inventoryHint": "Ngwa dị, ihe e nyere iwu na ndị na-eweta ha"
+  "inventoryHint": "Ngwa dị, ihe e nyere iwu na ndị na-eweta ha",
+  "staff": "Ndị ọrụ",
+  "staffHint": "Ndị nọ ebe a, usoro ọrụ, ezumike na ọzụzụ",
+  "myWork": "Ọrụ m",
+  "myWorkHint": "Ịbanye ọrụ, oge ọrụ, ezumike na ọzụzụ",
+  "sectionYou": "Nke gị"
 }

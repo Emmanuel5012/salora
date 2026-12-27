@@ -702,9 +702,12 @@ Route::prefix('v1')->group(function () {
                     Route::get('my/appraisals', [HrExtrasController::class, 'myAppraisals']);
                     Route::post('my/appraisals/{id}/acknowledge', [HrExtrasController::class, 'acknowledgeAppraisal']);
                     Route::get('hr/staff', [HrController::class, 'staff']);
+                    Route::get('hr/staff/{membershipId}', [HrController::class, 'person']);
+                    Route::get('hr/today', [HrController::class, 'day']);
                     Route::put('hr/staff/{membershipId}/profile', [HrController::class, 'upsertProfile']);
                     Route::get('hr/shifts', [HrController::class, 'shifts']);
                     Route::post('hr/shifts', [HrController::class, 'createShift']);
+                    Route::post('hr/shifts/plan', [HrController::class, 'planShifts']);
                     Route::post('hr/shifts/{id}/cancel', [HrController::class, 'cancelShift']);
                     Route::get('hr/leave-requests', [HrController::class, 'leaveRequests']);
                     Route::post('hr/leave-requests/{id}/decision', [HrController::class, 'decideLeave']);
@@ -714,6 +717,7 @@ Route::prefix('v1')->group(function () {
                     Route::post('my/leave', [HrController::class, 'requestLeave']);
                     Route::post('my/leave/{id}/cancel', [HrController::class, 'cancelLeave']);
                     Route::post('my/attendance', [HrController::class, 'clock']);
+                    Route::get('my/attendance', [HrController::class, 'myAttendance']);
                 });
                 // ---- Phase 10: device enrolment and conflict review (normal login token; module: sync) ----
                 Route::middleware('module:sync')->prefix('sync')->group(function () {

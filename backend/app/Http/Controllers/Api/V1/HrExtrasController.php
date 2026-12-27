@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Api\V1\Concerns\ScopesToFacilities;
 use App\Http\Controllers\Controller;
 use App\Modules\Audit\Services\AuditLogger;
+use App\Modules\Communication\Services\Notifier;
 use App\Modules\Identity\Models\OrganizationMembership;
 use App\Modules\Operations\Models\Appraisal;
 use App\Modules\Operations\Models\LeaveEntitlement;
@@ -12,6 +13,7 @@ use App\Modules\Operations\Models\PublicHoliday;
 use App\Modules\Operations\Models\TrainingCourse;
 use App\Modules\Operations\Models\TrainingRecord;
 use App\Modules\Operations\Services\HrService;
+use App\Modules\Operations\Services\StaffBook;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -172,7 +174,7 @@ class HrExtrasController extends Controller
         Gate::authorize('hr.manage');
         $within = $request->validate(['within_days' => ['nullable', 'integer', 'between:0,730']])['within_days'] ?? 60;
         $ids = $this->visibleMembershipIds();
-        $staff = OrganizationMembership::query()->with('user')->where('status', 'active')->when($ids !== null, fn ($q) => $q->whereIn('id', $ids))->limit(500)->get();
+        $staff = OrganizationMembership::query()->with('user')->where('status', 'active')->when($ids !== null, fn ($q) => $q->whereIn('id', $ids))->limit(3000)->get();
         $courses = TrainingCourse::query()->where('is_active', true)->where('mandatory', true)->get();
         $records = TrainingRecord::query()->whereIn('membership_id', $staff->pluck('id'))->whereIn('course_id', $courses->pluck('id'))->orderBy('completed_on')->get()->groupBy(fn ($r) => $r->membership_id.'|'.$r->course_id);
 
@@ -232,6 +234,7 @@ class HrExtrasController extends Controller
         abort_if(empty($a->ratings) || empty($a->goals), 422, 'Rate at least one competency and agree goals before submitting.');
         $a->forceFill(['status' => 'submitted', 'submitted_at' => now()])->save();
         $this->audit->record('appraisal.submitted', ['entity_type' => 'appraisal', 'entity_id' => $a->id]);
+        Notifier::safely(fn () => ($user = OrganizationMembership::query()->whereKey($a->membership_id)->value('user_id')) && app(Notifier::class)->toUser($user, 'appraisal', 'Your appraisal is ready to read', 'Open My work to read it.', 'appraisal', $a->id));
 
         return response()->json(['data' => $this->appraisal($a->refresh())]);
     }
@@ -248,14 +251,14 @@ class HrExtrasController extends Controller
         isset($f['status']) && $q->where('status', $f['status']);
         $this->audit->record('appraisals.listed', ['entity_type' => 'appraisal', 'entity_id' => 'list']);
 
-        return response()->json(['data' => $q->limit(100)->get()->map(fn ($a) => $this->appraisal($a))]);
+        return response()->json(['data' => $this->appraisalsWithNames($q->limit(100)->get())]);
     }
 
     public function myAppraisals(): JsonResponse
     {
         $rows = Appraisal::query()->where('membership_id', $this->tenant->membership()->id)->whereIn('status', ['submitted', 'acknowledged'])->orderByDesc('period_end')->get();
 
-        return response()->json(['data' => $rows->map(fn ($a) => $this->appraisal($a))]);
+        return response()->json(['data' => $this->appraisalsWithNames($rows)]);
     }
 
     public function acknowledgeAppraisal(Request $request, string $id): JsonResponse
@@ -276,7 +279,20 @@ class HrExtrasController extends Controller
 
         return TrainingRecord::query()->where('membership_id', $membershipId)->orderByDesc('completed_on')->get()->map(fn ($r) => $r->only(['id', 'course_id', 'certificate_ref']) + [
             'course' => $courses[$r->course_id]->name ?? null, 'completed_on' => $r->completed_on->toDateString(), 'expires_on' => $r->expires_on?->toDateString(),
-            'status' => $r->expires_on === null ? 'current' : ($r->expires_on->lt(now()->startOfDay()) ? 'expired' : 'current')])->all();
+            'status' => match (true) {
+                $r->expires_on === null => 'current',
+                $r->expires_on->lt(now()->startOfDay()) => 'expired',
+                $r->expires_on->lte(now()->addDays(StaffBook::SOON)) => 'expiring',
+                default => 'current',
+            }])->all();
+    }
+
+    private function appraisalsWithNames(\Illuminate\Support\Collection $rows): \Illuminate\Support\Collection
+    {
+        $people = OrganizationMembership::query()->with('user')->whereIn('id', $rows->pluck('membership_id')->unique())->get()->mapWithKeys(fn ($m) => [$m->id => $m->user?->name]);
+        $by = \App\Models\User::query()->whereIn('id', $rows->pluck('appraiser_user_id')->unique())->pluck('name', 'id');
+
+        return $rows->map(fn ($a) => $this->appraisal($a) + ['name' => $people[$a->membership_id] ?? null, 'appraiser_name' => $by[$a->appraiser_user_id] ?? null]);
     }
 
     private function appraisal(Appraisal $a): array

@@ -26,6 +26,10 @@ import '../pharmacy/pharmacy_repository.dart';
 import '../pharmacy/prescription_screen.dart';
 import '../queues/queue_board_screen.dart';
 import '../queues/queue_repository.dart';
+import '../staff/person_screen.dart';
+import '../staff/staff_parts.dart' show shiftIcon;
+import '../staff/staff_repository.dart' show dayInText, hour, sameDay, shiftKindText;
+import '../staff/staff_screen.dart';
 import '../wards/ward_board_screen.dart';
 import '../vitals/vitals_screen.dart' show stamp;
 import 'dashboard_model.dart';
@@ -90,6 +94,7 @@ class _DashboardState extends State<Dashboard> {
               if (_m.queues.shown) _waiting(),
               if (!desk && _m.appointments.shown) _appointments(),
               if (_m.owed.shown && !runs) _toCollect(),
+              if (_m.staffToday.shown && !runs) _staffToday(),
             ];
             final main = [
               if (runs && _m.overview.shown) _overview(),
@@ -102,6 +107,7 @@ class _DashboardState extends State<Dashboard> {
               if (_m.beds.shown) _beds(),
               if (_m.taken.shown) _taken(),
               if (_m.lowStock.shown) _lowStock(),
+              if (_m.mine.shown && (_m.mine.value?.next != null || _m.mine.value?.clock.since != null)) _mine(),
             ];
             return ScreenList(wide: true, children: [
               const SizedBox(height: 16),
@@ -183,6 +189,13 @@ class _DashboardState extends State<Dashboard> {
         }, () => _go('wards')),
       if (_m.toApprove.shown)
         _figure(_m.toApprove, Icons.approval_outlined, SaloraColors.brand, 'Supplies to approve', (w) => ('${w.requests + w.orders}', w.requests + w.orders == 0 ? 'Nothing waits for you' : [if (w.requests > 0) '${w.requests} ${w.requests == 1 ? 'request' : 'requests'}', if (w.orders > 0) '${w.orders} ${w.orders == 1 ? 'order' : 'orders'}'].join(', '), false), () => _show('inventory', const InventoryScreen(part: 'buying'))),
+      if (_m.staffToday.shown)
+        _figure(_m.staffToday, Icons.badge_outlined, SaloraColors.brand, 'Staff here now', (d) {
+          final late = d.missing((widget.now ?? DateTime.now)()).length;
+          return ('${d.here}', late > 0 ? '$late not here yet' : d.planned.isEmpty ? 'No shifts planned today' : '${d.planned.length} planned today', late > 0);
+        }, () => _go('staff')),
+      if (_m.leaveAsked.shown)
+        _figure(_m.leaveAsked, Icons.beach_access_outlined, SaloraColors.amber, 'Leave to decide', (n) => ('$n', n == 0 ? 'Nobody is waiting' : n == 1 ? 'Request waiting' : 'Requests waiting', false), () => _show('staff', const StaffScreen(part: 'leave'))),
       if (_m.expiring.shown && !session.can('encounters.manage'))
         _figure(_m.expiring, Icons.event_busy_outlined, SaloraColors.amber, 'Batches expiring soon', (e) => ('${e.soon}', e.expired > 0 ? '${e.expired} already expired' : 'Within 90 days', e.expired > 0), () => _show('inventory', const InventoryScreen(part: 'attention'))),
     ];
@@ -264,6 +277,10 @@ class _DashboardState extends State<Dashboard> {
       ? const Empty(icon: Icons.sensor_occupied_outlined, title: 'No imaging requests are open.')
       : imagingRows(context, p.rows.take(10).toList(), now: (widget.now ?? DateTime.now)(), place: 'radiology', onBack: (_) async => _again()));
 
+  Widget _staffToday() => _Section('Planned today', onAll: () => _go('staff'), part: _m.staffToday, show: (d) => d.planned.isEmpty
+      ? const Empty(icon: Icons.event_busy_outlined, title: 'No shifts are planned for today.')
+      : todayRows(d.planned.take(10).toList(), (widget.now ?? DateTime.now)(), onOpen: (id) => _show('staff', PersonScreen(personId: id))));
+
   // ------------------------------------------------------------------ beside the lists
 
   Widget _critical() {
@@ -328,6 +345,14 @@ class _DashboardState extends State<Dashboard> {
         if (t.isEmpty) const Text('No payments have been received today.'),
         if (t.isNotEmpty) Bars([for (final r in [...t]..sort((a, b) => b.$2 - a.$2)) (methodLabel(r.$1), r.$2)], show: (v) => formatNaira(v.round())),
       ]);
+
+  Widget _mine() => _Side('My work', onAll: () => _go('mywork'), part: _m.mine, show: (v) {
+        final now = (widget.now ?? DateTime.now)(), s = v.next, since = v.clock.since;
+        return [
+          since != null ? IconLine(Icons.check, 'At work since ${sameDay(since, now) ? '' : 'yesterday '}${hour(since)}', tone: SaloraColors.green) : const IconLine(Icons.login, 'Not clocked in', tone: SaloraColors.muted),
+          if (s != null) IconLine(shiftIcon(s.kind), '${s.starts.isAfter(now) ? 'Next shift' : 'This shift'}: ${dayInText(s.starts, now)}, ${s.hours} (${shiftKindText(s.kind).toLowerCase()})'),
+        ];
+      });
 
   Widget _lowStock() => _Side('Running low', onAll: () => _show('inventory', const InventoryScreen(part: 'attention')), part: _m.lowStock, show: (items) => [
         if (items.isEmpty) const Text('Nothing is at or below its reorder level.'),

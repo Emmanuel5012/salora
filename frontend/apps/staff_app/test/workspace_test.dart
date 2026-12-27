@@ -309,6 +309,35 @@ void main() {
       expect(rig.server.requests.where((r) => r.url.path.endsWith('/wards')), isEmpty);
     });
 
+    testWidgets('shows the staff office who is here and what waits, and everybody their own work', (t) async {
+      final today = DateTime.now(), from = DateTime(today.year, today.month, today.day), next = from.add(const Duration(days: 1, hours: 8));
+      Map<String, dynamic> shift(String id, DateTime at, int hours) => {'id': id, 'membership_id': id, 'name': 'Person $id', 'job_title': 'Nurse', 'facility_id': 'f1', 'kind': 'day', 'status': 'planned', 'on_leave': false, 'starts_at': at.toUtc().toIso8601String(), 'ends_at': at.add(Duration(hours: hours)).toUtc().toIso8601String()};
+      void mine(FakeServer s) {
+        s.routes['GET my/attendance'] = (r) => json({'data': {'here_since': null, 'facility_id': null, 'events': <Object>[]}});
+        s.routes['GET my/shifts'] = (r) => json({'data': [shift('9', next, 8)]});
+      }
+
+      var rig = await _open(t, const ['hr.manage'], answers: (s) {
+        mine(s);
+        s.routes['GET hr/today'] = (r) => json({'data': {'planned': [{...shift('1', from, 24), 'in_at': from.toUtc().toIso8601String()}, shift('2', from, 24)], 'also_here': <Object>[], 'on_leave': <Object>[]}});
+        s.routes['GET hr/leave-requests'] = (r) => json({'data': [for (final own in [false, true]) {'id': 'l$own', 'membership_id': '1', 'name': 'Person 1', 'type': 'annual', 'starts_on': '2027-03-08', 'ends_on': '2027-03-09', 'status': 'requested', 'working_days': 2, 'clashing_shifts': 0, 'mine': own}]});
+      });
+      for (final words in ['Staff here now', '1 not here yet', 'Leave to decide', 'Request waiting', 'Person 1', 'Person 2', 'Not clocked in']) {
+        expect(find.text(words), findsOneWidget, reason: words);
+      }
+      expect(find.textContaining('Next shift: tomorrow, 08:00 to 16:00 (day)'), findsOneWidget);
+      expect(find.widgetWithText(InkWell, 'Staff'), findsOneWidget);
+      expect(rig.server.requests.where((r) => r.url.path.endsWith('hr/leave-requests')).single.url.queryParameters['status'], 'requested');
+
+      await t.pumpWidget(const SizedBox());
+      rig = await _open(t, _frontDesk, answers: mine);
+      expect([find.widgetWithText(InkWell, 'Staff').evaluate().length, find.text('Staff here now').evaluate().length], [0, 0]);
+      expect(find.text('Not clocked in'), findsOneWidget);
+      await _press(t, _menu('My work'));
+      expect(find.text('You are not clocked in'), findsOneWidget);
+      expect(rig.server.requests.where((r) => r.url.path.contains('/hr/staff')), isEmpty);
+    });
+
     testWidgets('offers no department that is not in the plan', (t) async {
       const may = ['patients.view', 'imaging-requests.create', 'imaging-results.view', 'inventory.view', 'encounters.manage'];
       final rig = await _open(t, may, modules: const ['patients', 'inventory']);

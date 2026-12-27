@@ -128,4 +128,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get inventoryHint => 'Stock, orders and suppliers';
+
+  @override
+  String get staff => 'Staff';
+
+  @override
+  String get staffHint => 'Who is here, roster, leave and training';
+
+  @override
+  String get myWork => 'My work';
+
+  @override
+  String get myWorkHint => 'Clock in, shifts, leave and training';
+
+  @override
+  String get sectionYou => 'For you';
 }

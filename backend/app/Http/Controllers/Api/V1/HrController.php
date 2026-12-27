@@ -9,6 +9,7 @@ use App\Modules\Operations\Models\LeaveRequest;
 use App\Modules\Operations\Models\Shift;
 use App\Modules\Operations\Models\StaffProfile;
 use App\Modules\Operations\Services\HrService;
+use App\Modules\Operations\Services\StaffBook;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,7 +21,9 @@ class HrController extends Controller
 {
     use ScopesToFacilities;
 
-    public function __construct(private readonly TenantContext $tenant, private readonly HrService $hr) {}
+    private const MOST = 3000;
+
+    public function __construct(private readonly TenantContext $tenant, private readonly HrService $hr, private readonly StaffBook $book) {}
 
     /** HR staff only see people who work at their facilities (or everyone, for organization-wide HR). */
     private function visibleMembershipIds(): ?array
@@ -41,19 +44,41 @@ class HrController extends Controller
 
     // ---------------------------------------------------------------- profiles
 
+    /** Everybody who works at the caller's facilities. With `licence_expiring_within_days`: only those whose licence ends by then, or has ended. */
     public function staff(Request $request): JsonResponse
     {
         Gate::authorize('hr.manage');
         $days = $request->validate(['licence_expiring_within_days' => ['nullable', 'integer', 'min:0', 'max:3650']])['licence_expiring_within_days'] ?? null;
-        $q = StaffProfile::query()->orderBy('job_title');
-        if (($ids = $this->visibleMembershipIds()) !== null) {
-            $q->whereIn('membership_id', $ids);
+        $rows = $this->book->people($this->visibleMembershipIds());
+        if ($days !== null) {
+            $by = $this->book->today()->addDays((int) $days)->toDateString();
+            $rows = $rows->filter(fn ($r) => $r['licence_expires_on'] !== null && $r['licence_expires_on'] <= $by)->sortBy('licence_expires_on')->values();
         }
-        $days !== null && $q->whereNotNull('licence_expires_on')->where('licence_expires_on', '<=', now()->addDays((int) $days)->toDateString());
-        $rows = $q->limit(300)->get();
-        $names = OrganizationMembership::query()->with('user')->whereIn('id', $rows->pluck('membership_id'))->get()->mapWithKeys(fn ($m) => [$m->id => $m->user->name]);
 
-        return response()->json(['data' => $rows->map(fn ($p) => $p->toArray() + ['name' => $names[$p->membership_id] ?? null, 'licence_expired' => $p->licence_expires_on?->isPast() ?? false])]);
+        return response()->json(['data' => $rows]);
+    }
+
+    /** One person, with the number of their licence. */
+    public function person(string $membershipId): JsonResponse
+    {
+        Gate::authorize('hr.manage');
+
+        return response()->json(['data' => $this->book->one($this->membershipOr404($membershipId), $this->tenant->membership())]);
+    }
+
+    /** Today: who is planned and has clocked in, who is here without a shift, who is away. */
+    public function day(Request $request): JsonResponse
+    {
+        Gate::authorize('hr.manage');
+        $f = $request->validate(['facility_id' => ['nullable', 'string', 'size:26']])['facility_id'] ?? null;
+        $f && $this->facilityOr404($f);
+        $people = $this->visibleMembershipIds();
+        if ($f) {
+            $there = DB::table('user_facilities')->where('organization_id', $this->tenant->id())->where('facility_id', $f)->pluck('membership_id')->unique()->all();
+            $people = $people === null ? $there : array_values(array_intersect($people, $there));
+        }
+
+        return response()->json(['data' => $this->book->day($f ? [$f] : $this->tenant->membership()->accessibleFacilityIds(), $people)]);
     }
 
     public function upsertProfile(Request $request, string $membershipId): JsonResponse
@@ -76,16 +101,19 @@ class HrController extends Controller
     public function shifts(Request $request): JsonResponse
     {
         Gate::authorize('hr.manage');
-        $f = $request->validate(['facility_id' => ['nullable', 'string', 'size:26'], 'membership_id' => ['nullable', 'string', 'size:26'], 'from' => ['nullable', 'date'], 'to' => ['nullable', 'date']]);
-        $q = Shift::query()->orderBy('starts_at');
+        $f = $request->validate(['facility_id' => ['nullable', 'string', 'size:26'], 'membership_id' => ['nullable', 'string', 'size:26'], 'from' => ['nullable', 'date'], 'to' => ['nullable', 'date'], 'status' => ['nullable', Rule::in(['planned', 'cancelled'])]]);
+        $q = Shift::query()->orderBy('starts_at')->orderBy('id');
         $this->limitFacilities($q);
-        foreach (['facility_id', 'membership_id'] as $c) {
+        foreach (['facility_id', 'membership_id', 'status'] as $c) {
             isset($f[$c]) && $q->where($c, $f[$c]);
         }
         isset($f['from']) && $q->where('ends_at', '>=', $f['from']);
         isset($f['to']) && $q->where('starts_at', '<=', $f['to']);
 
-        return response()->json(['data' => $q->limit(500)->get()]);
+        // A week of a large hospital is some thousand shifts. If there are more, the answer says so: a roster with shifts missing would be a trap.
+        $rows = $q->limit(self::MOST + 1)->get();
+
+        return response()->json(['data' => $this->book->shifts($rows->take(self::MOST)), 'more' => $rows->count() > self::MOST]);
     }
 
     public function createShift(Request $request): JsonResponse
@@ -101,21 +129,34 @@ class HrController extends Controller
         return response()->json(['data' => $this->hr->createShift($data['facility_id'], $data['membership_id'], $data['starts_at'], $data['ends_at'], $data['kind'])], 201);
     }
 
-    public function cancelShift(string $id): JsonResponse
+    /** The same shift for one person on several days. Days that are not possible come back with the reason. */
+    public function planShifts(Request $request): JsonResponse
+    {
+        Gate::authorize('hr.manage');
+        $data = $request->validate([
+            'facility_id' => ['required', Rule::exists('facilities', 'id')->where('organization_id', $this->tenant->id())], 'membership_id' => ['required', 'string', 'size:26'],
+            'kind' => ['required', Rule::in(['day', 'night', 'on_call', 'other'])], 'times' => ['required', 'array', 'min:1', 'max:62'],
+            'times.*.starts_at' => ['required', 'date', 'after:2000-01-01', 'before:2037-12-31'], 'times.*.ends_at' => ['required', 'date', 'after:2000-01-01', 'before:2037-12-31'],
+        ]);
+        $this->facilityOr404($data['facility_id']);
+        $this->membershipOr404($data['membership_id']);
+        $done = $this->hr->plan($data['facility_id'], $data['membership_id'], $data['kind'], $data['times'], $request->user());
+
+        return response()->json(['data' => ['planned' => count($done['planned']), 'refused' => $done['refused']]], $done['planned'] ? 201 : 200);
+    }
+
+    public function cancelShift(Request $request, string $id): JsonResponse
     {
         Gate::authorize('hr.manage');
         $shift = Shift::query()->findOrFail($id);
         $this->facilityOr404($shift->facility_id);
-        abort_if($shift->status === 'cancelled', 409, 'This shift is already cancelled.');
-        $shift->status = 'cancelled';
-        $shift->save();
 
-        return response()->json(['data' => $shift->refresh()]);
+        return response()->json(['data' => $this->hr->cancelShift($shift->id, $request->user())]);
     }
 
     public function myShifts(): JsonResponse
     {
-        return response()->json(['data' => Shift::query()->where('membership_id', $this->tenant->membership()->id)->where('status', 'planned')->where('ends_at', '>=', now())->orderBy('starts_at')->limit(100)->get()]);
+        return response()->json(['data' => $this->book->shifts(Shift::query()->where('membership_id', $this->tenant->membership()->id)->where('status', 'planned')->where('ends_at', '>=', now())->orderBy('starts_at')->limit(100)->get())]);
     }
 
     // ---------------------------------------------------------------- leave (self-service plus HR decision)
@@ -132,7 +173,9 @@ class HrController extends Controller
 
     public function myLeave(): JsonResponse
     {
-        return response()->json(['data' => LeaveRequest::query()->where('membership_id', $this->tenant->membership()->id)->latest('id')->limit(100)->get()]);
+        $me = $this->tenant->membership();
+
+        return response()->json(['data' => $this->book->leave(LeaveRequest::query()->where('membership_id', $me->id)->latest('id')->limit(100)->get(), $me)]);
     }
 
     public function cancelLeave(string $id): JsonResponse
@@ -143,14 +186,16 @@ class HrController extends Controller
     public function leaveRequests(Request $request): JsonResponse
     {
         Gate::authorize('hr.manage');
-        $status = $request->validate(['status' => ['nullable', Rule::in(['requested', 'approved', 'rejected', 'cancelled'])]])['status'] ?? null;
+        $f = $request->validate(['status' => ['nullable', Rule::in(['requested', 'approved', 'rejected', 'cancelled'])], 'membership_id' => ['nullable', 'string', 'size:26'], 'from' => ['nullable', 'date']]);
         $q = LeaveRequest::query()->latest('id');
         if (($ids = $this->visibleMembershipIds()) !== null) {
             $q->whereIn('membership_id', $ids);
         }
-        $status && $q->where('status', $status);
+        isset($f['status']) && $q->where('status', $f['status']);
+        isset($f['membership_id']) && $q->where('membership_id', $f['membership_id']);
+        isset($f['from']) && $q->where('ends_on', '>=', $f['from']);
 
-        return response()->json(['data' => $q->limit(200)->get()]);
+        return response()->json(['data' => $this->book->leave($q->limit(200)->get(), $this->tenant->membership())]);
     }
 
     public function decideLeave(Request $request, string $id): JsonResponse
@@ -173,6 +218,12 @@ class HrController extends Controller
         return response()->json(['data' => $this->hr->clock($this->tenant->membership()->id, $data['facility_id'], $data['event'])], 201);
     }
 
+    /** Whether the caller is clocked in, and their last two weeks. */
+    public function myAttendance(): JsonResponse
+    {
+        return response()->json(['data' => $this->book->clock($this->tenant->membership()->id)]);
+    }
+
     public function attendance(Request $request): JsonResponse
     {
         Gate::authorize('hr.manage');
@@ -184,6 +235,6 @@ class HrController extends Controller
         isset($f['membership_id']) && $q->where('membership_id', $f['membership_id']);
         isset($f['date']) && $q->whereDate('occurred_at', $f['date']);
 
-        return response()->json(['data' => $q->limit(300)->get(['membership_id', 'facility_id', 'event', 'occurred_at'])]);
+        return response()->json(['data' => $this->book->attendance($q->limit(300)->get(['membership_id', 'facility_id', 'event', 'occurred_at']))]);
     }
 }
