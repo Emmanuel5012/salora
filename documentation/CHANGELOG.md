@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Phone apps that install over the old version
+- **A permanent signing key:** the apps made for staging are signed with the owner's key, so a new version installs over the one on the phone. Before, every download had a throwaway key and the old copy had to be removed first. The key is made by the owner and kept as a GitHub secret; the steps are in AZURE_STAGING.md.
+- **Release builds:** the downloads are smaller and faster than the test builds were, and other programs cannot look into them.
+- **A version number that goes up** with every build, shown in the phone's settings.
+- **Checked before it is offered:** an app that is not signed with the owner's key, is a test build or has the wrong number cannot be downloaded.
+
 ### The patient app, designed again
 - **Home page:** the app opens with the person's next visit (when and where, not what for), a search box, the way to their prescriptions, bills and results, four kinds of care with the website's pictures, places the Salora team has verified, and how booking works. It no longer opens on a form. Nothing on it needs an account.
 - **Search** has a screen of its own. It suggests places, specialties, doctors, tests, medicines and towns while the person types (the same suggestions as the website). State and filters are one press away, and the results start near the top.

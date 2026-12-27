@@ -69,6 +69,8 @@ jobs:
       - run: flutter test
 
   phone-app-android-build:
+    # Every run builds both apps for Android. Only a push to staging makes the ones people install: release builds signed with the owner's key, so
+    # that a new version installs over the old one. The version number is the number of the run, which only goes up. Nothing else is offered for download.
     needs: phone-app
     strategy:
       fail-fast: false
@@ -78,6 +80,12 @@ jobs:
           - { app: patient_app, file: salora-patient.apk }
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: 'frontend/apps/${{ matrix.app }}' } }
+    env:
+      FOR_STAGING: ${{ github.event_name == 'push' && github.ref == 'refs/heads/staging' }}
+      HAS_KEY: ${{ secrets.SALORA_KEYSTORE_BASE64 != '' && secrets.SALORA_KEYSTORE_PASSWORD != '' }}
+      # The addresses the apps talk to: repository variables. SALORA_SITE is the marketplace website.
+      SALORA_API: ${{ vars.SALORA_API }}
+      SALORA_SITE: ${{ vars.SALORA_SITE }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -85,15 +93,25 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '3.22.3', channel: stable, cache: true }
       - run: flutter pub get
-      # Debug build (not signed for release). The addresses come from the repository variables SALORA_API and SALORA_SITE (Settings > Variables >
-      # Actions); unset, the apps fall back to the emulator address 10.0.2.2. Only the patient app uses SALORA_SITE.
-      - run: flutter build apk --debug ${SALORA_API:+--dart-define=SALORA_API=$SALORA_API} ${SALORA_SITE:+--dart-define=SALORA_SITE=$SALORA_SITE}
+      - name: Build without the key, to see that it builds
+        if: env.FOR_STAGING != 'true' || env.HAS_KEY != 'true'
+        run: flutter build apk --debug
+      - name: Say why there is no download
+        if: env.FOR_STAGING == 'true' && env.HAS_KEY != 'true'
+        run: echo "::warning::No ${{ matrix.file }} to download, because the signing key is not set (documentation/AZURE_STAGING.md, Phone apps)."
+      - name: Build and sign
+        if: env.FOR_STAGING == 'true' && env.HAS_KEY == 'true'
         env:
-          SALORA_API: ${{ vars.SALORA_API }}
-          SALORA_SITE: ${{ vars.SALORA_SITE }}
+          KEYSTORE: ${{ secrets.SALORA_KEYSTORE_BASE64 }}
+          SALORA_KEYSTORE_PASSWORD: ${{ secrets.SALORA_KEYSTORE_PASSWORD }}
+          SALORA_KEYSTORE: ${{ runner.temp }}/salora.jks
+        run: |
+          trap 'rm -f "$SALORA_KEYSTORE"' EXIT
+          base64 --decode --ignore-garbage <<<"$KEYSTORE" > "$SALORA_KEYSTORE"
+          ../../build-signed-apk.sh "$GITHUB_RUN_NUMBER" "$RUNNER_TEMP/${{ matrix.file }}"
       # Each app has its own file name, and is offered as the APK itself instead of a zip, so a phone can open the download directly.
-      - run: cp build/app/outputs/flutter-apk/app-debug.apk "$RUNNER_TEMP/${{ matrix.file }}"
       - uses: actions/upload-artifact@v7
+        if: env.FOR_STAGING == 'true' && env.HAS_KEY == 'true'
         with:
           path: ${{ runner.temp }}/${{ matrix.file }}
           archive: false
