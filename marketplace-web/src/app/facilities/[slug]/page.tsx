@@ -126,7 +126,7 @@ export default async function FacilityPage({ params }: Props) {
               {address}
             </p>
             <Badges f={f} />
-            {f.summary && f.description && <p className="summary">{f.summary}</p>}
+            {f.summary && f.description && <p className="in-short">{f.summary}</p>}
           </div>
           <div className="actions">
             {f.phone && (

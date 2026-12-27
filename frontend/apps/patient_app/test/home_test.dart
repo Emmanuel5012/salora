@@ -99,6 +99,20 @@ void main() {
     expect(find.text('Welcome back'), findsOneWidget);
   });
 
+  testWidgets('what slides under the clock and the battery is covered, so that they stay readable', (t) async {
+    final p = Phone(size: const Size(375, 700));
+    t.view.padding = const FakeViewPadding(top: 40);
+    await p.start(t);
+    final cover = find.byKey(const ValueKey('status bar'));
+    expect(cover, findsNothing, reason: 'At the top of the page its own colour is there already.');
+    await t.drag(find.byType(ListView).first, const Offset(0, -300));
+    await t.pumpAndSettle();
+    expect(t.getSize(cover), const Size(375, 40));
+    await t.drag(find.byType(ListView).first, const Offset(0, 600));
+    await t.pumpAndSettle();
+    expect(cover, findsNothing);
+  });
+
   testWidgets('a tablet shows four kinds in a row and keeps lines readable', (t) async {
     final p = Phone(token: 'T1', size: const Size(1024, 1366));
     p.server.routes['GET patient/appointments'] = (_) => json(records([visit('confirmed')]));

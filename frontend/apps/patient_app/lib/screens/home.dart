@@ -113,7 +113,7 @@ class _HomeScreenState extends State<HomeScreen> {
       child: LayoutBuilder(builder: (context, box) {
         final side = sideOf(box);
         Widget inset(Widget w) => Padding(padding: EdgeInsets.symmetric(horizontal: side), child: w);
-        return RefreshIndicator(
+        return UnderStatusBar(child: RefreshIndicator(
           onRefresh: () => Future.wait([_loadPlaces(), _loadNext()]),
           child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.only(bottom: 24), children: [
             _Top(side: side, onSearch: () => _find(typing: true)),
@@ -139,10 +139,37 @@ class _HomeScreenState extends State<HomeScreen> {
             inset(const _How()),
             if (!signedIn) inset(Padding(padding: const EdgeInsets.only(top: 4), child: OutlinedButton(onPressed: widget.onAccount, child: const Text('Sign in or create an account')))),
           ]),
-        );
+        ));
       }),
     );
   }
+}
+
+/// Keeps the phone's clock and battery readable: once the page is scrolled, what slides under them is covered with the colour of the top.
+class UnderStatusBar extends StatefulWidget {
+  const UnderStatusBar({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<UnderStatusBar> createState() => _UnderStatusBarState();
+}
+
+class _UnderStatusBarState extends State<UnderStatusBar> {
+  bool _covered = false;
+
+  @override
+  Widget build(BuildContext context) => NotificationListener<ScrollUpdateNotification>(
+        onNotification: (n) {
+          final covered = n.metrics.pixels > 0;
+          if (n.depth == 0 && n.metrics.axis == Axis.vertical && covered != _covered) setState(() => _covered = covered);
+          return false;
+        },
+        child: Stack(children: [
+          widget.child,
+          if (_covered) Positioned(top: 0, left: 0, right: 0, height: MediaQuery.paddingOf(context).top, child: const ColoredBox(key: ValueKey('status bar'), color: SaloraColors.indigo)),
+        ]),
+      );
 }
 
 class _Top extends StatelessWidget {
