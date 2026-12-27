@@ -31,5 +31,7 @@
   "criticalResults": "Àwọn èsì eléwu (critical)",
   "criticalResultsHint": "Àwọn èsì tó nílò ẹnìkan báyìí",
   "laboratory": "Yàrá àyẹ̀wò (laboratory)",
-  "laboratoryHint": "Àpẹẹrẹ, èsì àti ìfìdímúlẹ̀"
+  "laboratoryHint": "Àpẹẹrẹ, èsì àti ìfìdímúlẹ̀",
+  "wards": "Yàrá ìtọ́jú aláìsàn (wards)",
+  "wardsHint": "Ibùsùn, ìgbàwọlé àti ìdásílẹ̀"
 }

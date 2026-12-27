@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Api\V1\Concerns\ScopesToFacilities;
 use App\Http\Controllers\Controller;
 use App\Modules\Audit\Services\AuditLogger;
+use App\Modules\Identity\Models\OrganizationMembership;
 use App\Modules\Operations\Models\Admission;
 use App\Modules\Operations\Models\Bed;
 use App\Modules\Operations\Models\Ward;
@@ -36,6 +37,22 @@ class AdmissionController extends Controller
         $request->filled('facility_id') && $q->where('facility_id', $request->string('facility_id'));
 
         return response()->json(['data' => $q->get()]);
+    }
+
+    /**
+     * One ward: every bed, and who is in it, in one answer so that beds and patients always belong together. Why someone is here is left out: a
+     * board stays open on a desk, and the reason is read on the patient's own page, where reading it is recorded.
+     */
+    public function ward(string $id): JsonResponse
+    {
+        $this->reader();
+        $ward = Ward::query()->findOrFail($id);
+        $this->facilityOr404($ward->facility_id);
+        $stays = collect($this->describe(Admission::query()->where('ward_id', $ward->id)->where('status', 'admitted')->get()))
+            ->map(fn ($s) => \Illuminate\Support\Arr::except($s, ['reason', 'discharge_summary']))->keyBy('bed_id');
+        $beds = Bed::query()->where('ward_id', $ward->id)->orderBy('label')->get();
+
+        return response()->json(['data' => $ward->toArray() + ['beds' => $beds->map(fn ($b) => $b->only(['id', 'label', 'status', 'status_note', 'updated_at']) + ['admission' => $stays[$b->id] ?? null])]]);
     }
 
     public function createWard(Request $request): JsonResponse
@@ -124,10 +141,21 @@ class AdmissionController extends Controller
         foreach (['status', 'facility_id', 'patient_id'] as $c) {
             isset($f[$c]) && $q->where($c, $f[$c]);
         }
-        $rows = $q->limit(100)->get();
-        $patients = $this->patientSummaries($rows->pluck('patient_id'));
 
-        return response()->json(['data' => $rows->map(fn ($a) => $this->present($a) + ['patient' => $patients[$a->patient_id] ?? null])]);
+        return response()->json(['data' => $this->describe($q->limit(100)->get())]);
+    }
+
+    /** Who may answer for a patient at a facility: the people there who sign clinical notes. Names only, for the people who admit. */
+    public function attending(Request $request): JsonResponse
+    {
+        Gate::authorize('admissions.manage');
+        $data = $request->validate(['facility_id' => ['required', 'string', 'size:26']]);
+        $this->facilityOr404($data['facility_id']);
+        $doctors = OrganizationMembership::query()->where('status', 'active')->with('user')->get()
+            ->filter(fn ($m) => $m->user?->can('clinical-notes.sign') && $m->canAccessFacility($data['facility_id']))
+            ->map(fn ($m) => ['membership_id' => $m->id, 'name' => $m->user->name, 'is_you' => $m->user_id === $request->user()->id])->sortBy('name')->values();
+
+        return response()->json(['data' => $doctors]);
     }
 
     public function show(string $id): JsonResponse
@@ -137,8 +165,15 @@ class AdmissionController extends Controller
         $this->facilityOr404($a->facility_id);
         $this->audit->record('admission.viewed', ['entity_type' => 'admission', 'entity_id' => $a->id, 'facility_id' => $a->facility_id]);
 
-        return response()->json(['data' => $this->present($a) + ['patient' => $this->patientSummaries([$a->patient_id])[$a->patient_id] ?? null,
-            'bed_history' => \Illuminate\Support\Facades\DB::table('bed_events')->where('organization_id', $this->tenant->id())->where('admission_id', $a->id)->orderBy('id')->get(['bed_id', 'event', 'occurred_at'])]]);
+        $events = \Illuminate\Support\Facades\DB::table('bed_events')->where('organization_id', $this->tenant->id())->where('admission_id', $a->id)->orderBy('id')->get(['bed_id', 'event', 'occurred_at', 'actor_id']);
+        $beds = Bed::query()->whereIn('id', $events->pluck('bed_id'))->get()->keyBy('id');
+        $wards = Ward::query()->whereIn('id', $beds->pluck('ward_id'))->pluck('name', 'id');
+        $names = \App\Models\User::query()->whereIn('id', $events->pluck('actor_id')->push($a->admitted_by, $a->discharged_by)->filter()->unique())->pluck('name', 'id');
+
+        return response()->json(['data' => $this->describe(collect([$a]))[0] + [
+            'admitted_by_name' => $names[$a->admitted_by] ?? null, 'discharged_by_name' => $names[$a->discharged_by] ?? null,
+            'bed_history' => $events->map(fn ($e) => ['bed_id' => $e->bed_id, 'event' => $e->event, 'occurred_at' => \Illuminate\Support\Carbon::parse($e->occurred_at)->toIso8601String(),
+                'bed_label' => $beds[$e->bed_id]->label ?? null, 'ward_name' => $wards[$beds[$e->bed_id]->ward_id ?? ''] ?? null, 'by' => $names[$e->actor_id] ?? null])]]);
     }
 
     public function admit(Request $request): JsonResponse
@@ -247,6 +282,27 @@ class AdmissionController extends Controller
         }
 
         return response()->json(['data' => $out]);
+    }
+
+    /**
+     * Stays as staff read them: names instead of ids, and enough about the patient to be sure who it is. Someone who runs the building but may not
+     * look at patients sees that a bed is taken, not by whom.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function describe(\Illuminate\Support\Collection $stays): array
+    {
+        $patients = Gate::allows('patients.view') ? \App\Modules\Patients\Models\Patient::query()->whereIn('id', $stays->pluck('patient_id'))->get()->keyBy('id') : collect();
+        $wards = Ward::query()->whereIn('id', $stays->pluck('ward_id'))->pluck('name', 'id');
+        $beds = Bed::query()->whereIn('id', $stays->pluck('bed_id'))->pluck('label', 'id');
+        $doctors = OrganizationMembership::query()->whereIn('id', $stays->pluck('attending_membership_id')->filter())->with('user')->get()->keyBy('id');
+
+        return $stays->map(function ($a) use ($patients, $wards, $beds, $doctors) {
+            $p = $patients[$a->patient_id] ?? null;
+
+            return $this->present($a) + ['ward_name' => $wards[$a->ward_id] ?? null, 'bed_label' => $beds[$a->bed_id] ?? null, 'attending_name' => $doctors[$a->attending_membership_id]?->user?->name ?? null,
+                'patient' => $p ? ['id' => $p->id, 'mrn' => $p->mrn, 'name' => $p->fullName(), 'date_of_birth' => $p->date_of_birth?->toDateString(), 'sex' => $p->sex] : null];
+        })->values()->all();
     }
 
     private function present(Admission $a): array

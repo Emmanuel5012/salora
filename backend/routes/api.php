@@ -587,11 +587,13 @@ Route::prefix('v1')->group(function () {
                 Route::middleware(['module:admissions', 'module:patients'])->group(function () {
                     Route::get('wards', [AdmissionController::class, 'wards']);
                     Route::post('wards', [AdmissionController::class, 'createWard']);
+                    Route::get('wards/{id}', [AdmissionController::class, 'ward']);
                     Route::patch('wards/{id}', [AdmissionController::class, 'updateWard']);
                     Route::post('wards/{id}/beds', [AdmissionController::class, 'createBeds']);
                     Route::get('beds', [AdmissionController::class, 'beds']);
                     Route::post('beds/{id}/status', [AdmissionController::class, 'setBedStatus']);
                     Route::get('admissions/occupancy', [AdmissionController::class, 'occupancy']);
+                    Route::get('admissions/attending', [AdmissionController::class, 'attending']);
                     Route::get('admissions', [AdmissionController::class, 'index']);
                     Route::post('admissions', [AdmissionController::class, 'admit']);
                     Route::get('admissions/{id}', [AdmissionController::class, 'show']);

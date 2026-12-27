@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Wards and hospital stays in the staff app
+- **New place in the menu, "Wards",** for people who admit, see patients or nurse. One ward at a time, every bed with who is in it, the responsible doctor, the day of the stay, and whether an empty bed is free, being cleaned or out of use and why. "Beds occupied" and "Beds by ward" on the dashboard lead there.
+- **Admit a patient** from a free bed, from the patient's record, or by completing a visit as "Admitted" (the visit stays linked). The form shows allergies, only the free beds, the price per day, and the doctors who work at that facility.
+- **A page for a stay:** reason, responsible doctor, beds used, bed charges so far, and what to do next: move, discharge, record vital signs, open the record. A discharge names how the stay ends; nothing is chosen beforehand, and it asks once more before it ends the stay. Only a doctor can discharge someone who died, with the time of death.
+- **Beds:** ready after cleaning, out of use with a reason, back in use. Administrators add wards and beds, set the price per day, and close or open a ward.
+- **The board does not move by itself.** It looks for changes every minute and offers "Show it as it is now". A bed someone else took a moment earlier is refused, and nothing typed is lost.
+- **Private by default:** the reason for admission is not on the board, and people who may not see patients (a facility manager, for example) see that a bed is occupied but not by whom.
+- **The patient's record** says "In hospital" with the ward and bed, and lists earlier stays.
+- **Fixed, recording a death:** two of the four places in the form, "In this facility" (chosen beforehand) and "Brought in dead", were words the server refuses, so those deaths could not be recorded in the app. The places are now the server's own (on a ward, in the emergency department, in a clinic, on the way, at home, elsewhere), and none is chosen beforehand. A test compares the app's words with the server's.
+- **Fixed, allergies:** scrolling down a patient's record and back made the allergy box say "Checking…" again. It now stays.
+- **API:** `GET /wards/{id}`, `GET /admissions/attending`, and names on the admission answers, see API_DOCUMENTATION.md. No database change.
+- **Demo data:** three wards with a price per day, four patients in beds who stay for different lengths of time, one bed being cleaned and one out of use. A later day shows stays that ended beside stays that go on. A demo loaded before this gets the new wards the next time the button is pressed; a ward a visitor closed stays closed.
+- **Not in the app yet:** putting bed charges on a bill, ward rounds, shift handovers, and giving medicines on the ward.
+- The menu words in Hausa, Igbo and Yoruba await review by a speaker.
+
 ### Administration portal: an ended sign-in leads to the sign-in page
 - **Fixed:** opening the portal after a sign-in had ended showed "Something went wrong" instead of the sign-in page, and pressing "Try again" did not help. The page tried to delete the old cookie, which Next.js allows only when a form is sent. The old cookie now stays until the next sign-in replaces it; it opens nothing, because the API no longer accepts it.
 - The same happens when a sign-in ends while a page is loading its data. A server that cannot be reached still shows the error page and does not sign anyone out.

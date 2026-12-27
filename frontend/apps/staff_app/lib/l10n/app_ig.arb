@@ -31,5 +31,7 @@
   "criticalResults": "Nsonaazụ dị ize ndụ (critical)",
   "criticalResultsHint": "Nsonaazụ chọrọ mmadụ ugbu a",
   "laboratory": "Ụlọ nyocha (laboratory)",
-  "laboratoryHint": "Ihe nlele, nsonaazụ na nnyocha"
+  "laboratoryHint": "Ihe nlele, nsonaazụ na nnyocha",
+  "wards": "Ụlọ ndị ọrịa (wards)",
+  "wardsHint": "Akwa, nnabata na ọpụpụ"
 }

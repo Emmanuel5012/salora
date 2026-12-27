@@ -101,4 +101,10 @@ class AppLocalizationsYo extends AppLocalizations {
 
   @override
   String get laboratoryHint => 'Àpẹẹrẹ, èsì àti ìfìdímúlẹ̀';
+
+  @override
+  String get wards => 'Yàrá ìtọ́jú aláìsàn (wards)';
+
+  @override
+  String get wardsHint => 'Ibùsùn, ìgbàwọlé àti ìdásílẹ̀';
 }

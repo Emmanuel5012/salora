@@ -23,7 +23,11 @@ class AllergyBox extends StatefulWidget {
   State<AllergyBox> createState() => _AllergyBoxState();
 }
 
-class _AllergyBoxState extends State<AllergyBox> {
+/// Kept while the page is open: scrolling away and back must not turn a known allergy into "Checking…" again.
+class _AllergyBoxState extends State<AllergyBox> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
   List<Allergy>? _list;
   Object? _error;
 
@@ -46,6 +50,7 @@ class _AllergyBoxState extends State<AllergyBox> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     if (!context.watch<Session>().can('patient-history.view')) return const SizedBox();
     if (_error != null) return Notice('Allergies could not be loaded: ${friendlyError(_error!)}', icon: Icons.warning_amber_rounded, tone: SaloraColors.amber);
     final list = _list;

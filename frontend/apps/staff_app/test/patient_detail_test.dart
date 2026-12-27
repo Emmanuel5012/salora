@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salora_staff/app.dart';
+import 'package:salora_staff/core/parts.dart';
 import 'package:salora_staff/features/patients/patient_detail_screen.dart';
 import 'package:salora_staff/features/patients/patient_repository.dart';
 
@@ -22,11 +23,11 @@ Rig rigFor(List<String> permissions, {bool historyForbidden = false}) {
   return rig;
 }
 
-Future<void> open(WidgetTester t, Rig rig) async {
+Future<void> open(WidgetTester t, Rig rig, {bool desk = false}) async {
   await rig.session.login('ada@example.test', 'pw');
   await t.pumpWidget(SaloraApp(session: rig.session));
   await t.pumpAndSettle();
-  await t.pumpWidget(MaterialApp(home: ChangeNotifierProviderHost(session: rig.session, child: PatientDetailScreen(patient: _summary))));
+  await t.pumpWidget(MaterialApp(home: ChangeNotifierProviderHost(session: rig.session, child: Desk(on: desk, child: PatientDetailScreen(patient: _summary)))));
   await t.pumpAndSettle();
 }
 
@@ -47,6 +48,26 @@ void main() {
     double top(String words) => t.getTopLeft(find.text(words)).dy;
     expect(top('penicillin (life threatening)'), lessThan(top('Record vital signs')));
     expect(top('Record a death'), greaterThan(top('Identifiers')));
+  });
+
+  testWidgets('scrolling down the record and back asks for nothing again, and the allergies are there at once', (t) async {
+    t.view.physicalSize = const Size(1200, 500);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final rig = rigFor(['patients.view', 'patient-history.view', 'clinical-notes.view']);
+    rig.server.routes['GET encounters'] = (r) => json({'data': [for (var n = 0; n < 5; n++) {'id': 'e$n', 'type': 'outpatient', 'status': 'completed', 'started_at': '2026-12-2${n}T09:00:00Z'}]});
+    rig.server.routes['GET patients/p1/vital-signs'] = (r) => json({'data': [for (var n = 0; n < 6; n++) {'id': 'v$n', 'recorded_at': '2026-12-2${n}T09:00:00Z', 'pulse_bpm': 70 + n}]});
+    await open(t, rig, desk: true);
+    int asked(String end) => rig.server.requests.where((r) => r.url.path.endsWith(end)).length;
+    final page = find.byType(Scrollable).first;
+    for (final by in const [-3000.0, 3000.0]) {
+      await t.drag(page, Offset(0, by));
+      await t.pump();      // one frame: nothing may have to be waited for
+      if (by < 0) expect(find.text('penicillin (life threatening)'), findsNothing, reason: 'It has to be out of view for this test to mean anything.');
+    }
+    expect(find.text('penicillin (life threatening)'), findsOneWidget);
+    expect(find.text('Checking…'), findsNothing);
+    expect([asked('medical-history'), asked('/encounters')], [1, 1]);
   });
 
   testWidgets('does not even ask for allergies when the role cannot read history', (t) async {

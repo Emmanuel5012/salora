@@ -101,4 +101,10 @@ class AppLocalizationsHa extends AppLocalizations {
 
   @override
   String get laboratoryHint => 'Samfura, sakamako da tantancewa';
+
+  @override
+  String get wards => 'Dakunan kwanciya (wards)';
+
+  @override
+  String get wardsHint => 'Gadaje, kwantarwa da sallama';
 }

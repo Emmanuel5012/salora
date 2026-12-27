@@ -13,6 +13,8 @@ import '../patients/patient_search_screen.dart';
 import '../pharmacy/pharmacy_queue_screen.dart';
 import '../queues/queue_list_screen.dart';
 import '../records/records_screens.dart';
+import '../wards/ward_board_screen.dart';
+import '../wards/ward_repository.dart' show seesWards;
 
 /// A part of the app someone can go to: an entry on the phone's home screen and in the computer's menu.
 class Place {
@@ -31,6 +33,7 @@ List<(String, List<Place>)> placesFor(Session session, AppLocalizations words) =
         if (session.can('patients.view')) Place('patients', Icons.people_alt_outlined, SaloraColors.brand, words.patients, words.patientsHint, () => const PatientSearchScreen()),
         if (session.can('appointments.view')) Place('appointments', Icons.event_available_outlined, SaloraColors.info, words.appointments, words.appointmentsHint, () => const AppointmentListScreen()),
         if (session.can('appointments.view')) Place('queues', Icons.format_list_numbered, SaloraColors.accent, words.queues, words.queuesHint, () => const QueueListScreen()),
+        if (seesWards(session)) Place('wards', Icons.bed_outlined, SaloraColors.brand, words.wards, words.wardsHint, () => const WardBoardScreen()),
         if (worksInLab(session)) Place('laboratory', Icons.science_outlined, SaloraColors.info, words.laboratory, words.laboratoryHint, () => const LabWorklistScreen()),
         if (session.can('critical-results.acknowledge')) Place('critical', Icons.warning_amber_rounded, SaloraColors.red, words.criticalResults, words.criticalResultsHint, () => const CriticalResultsScreen()),
         if (session.can('prescriptions.dispense')) Place('pharmacy', Icons.local_pharmacy_outlined, SaloraColors.green, words.pharmacy, words.pharmacyHint, () => const PharmacyQueueScreen()),

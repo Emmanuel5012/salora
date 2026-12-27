@@ -101,4 +101,10 @@ class AppLocalizationsIg extends AppLocalizations {
 
   @override
   String get laboratoryHint => 'Ihe nlele, nsonaazụ na nnyocha';
+
+  @override
+  String get wards => 'Ụlọ ndị ọrịa (wards)';
+
+  @override
+  String get wardsHint => 'Akwa, nnabata na ọpụpụ';
 }

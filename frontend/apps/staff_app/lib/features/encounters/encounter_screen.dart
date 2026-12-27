@@ -7,6 +7,7 @@ import '../../core/session.dart';
 import '../../core/ui.dart';
 import '../patients/patient_repository.dart';
 import '../vitals/vitals_screen.dart' show VitalsScreen, stamp;
+import '../wards/stay_forms.dart';
 import 'encounter_list_screen.dart' show encounterTypeLabel;
 import '../patients/allergy_box.dart';
 import '../patients/record_blocks.dart' show VitalsTable;
@@ -63,6 +64,10 @@ class _EncounterScreenState extends State<EncounterScreen> {
       await _repo.complete(widget.encounterId, choice.$1, followUp: choice.$2);
       _notice = 'The visit is completed.';
       _error = null;
+      // The next thing someone who is admitted needs is a bed.
+      if (choice.$1 == 'admitted' && mounted && context.read<Session>().can('admissions.manage')) {
+        await admit(context, widget.patient, encounterId: widget.encounterId);
+      }
     } catch (e) {
       _error = friendlyError(e);
     }
