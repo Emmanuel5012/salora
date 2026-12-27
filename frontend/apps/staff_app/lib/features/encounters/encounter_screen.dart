@@ -176,9 +176,10 @@ class _EncounterScreenState extends State<EncounterScreen> {
                     icon: const Icon(Icons.monitor_heart_outlined),
                     label: const Text('Record vital signs'),
                   ),
-                if (session.can('encounters.manage')) OutlinedButton.icon(onPressed: _complete, icon: const Icon(Icons.check_circle_outline), label: const Text('Complete visit')),
-                if (session.can('encounters.manage')) TextButton(style: TextButton.styleFrom(foregroundColor: SaloraColors.red), onPressed: _cancel, child: const Text('Cancel visit')),
+                if (session.can('encounters.manage') && !d.inEmergency) OutlinedButton.icon(onPressed: _complete, icon: const Icon(Icons.check_circle_outline), label: const Text('Complete visit')),
+                if (session.can('encounters.manage') && !d.inEmergency) TextButton(style: TextButton.styleFrom(foregroundColor: SaloraColors.red), onPressed: _cancel, child: const Text('Cancel visit')),
               ]),
+              if (d.inEmergency) const Padding(padding: EdgeInsets.only(top: 12), child: Text('The patient is in the emergency department. This visit ends when they leave it.')),
             ]),
           ], main: [
             Heading('Notes (${d.notes.length})'),

@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Emergency in the staff app
+- **The menu has "Emergency" now.** The board shows everybody who is in the department: first who has not been triaged, then the most urgent, then the one who waited longest. It looks for changes every 30 seconds but never moves by itself while somebody reads it.
+- **Somebody arrived:** find the patient, or write a short description when nobody knows who it is. Nobody waits for a registration. Who it is can be said later; the page asks for a second look, because that cannot be changed afterwards.
+- **Triage:** red, orange, yellow, green or blue, always with the word for it, and what was found. Every triage is kept and stays visible, so it can be seen that somebody got better or worse.
+- **The doctors of the place are told at once** when somebody is triaged red and no doctor is with them yet. The notice does not name the patient and leads to the board.
+- **Treating:** a doctor takes a patient with one press; a nurse says which doctor. Vital signs, notes, prescriptions and requests for X-rays are written from the page of the visit, with the allergies always beside them.
+- **Resuscitation:** what is done is written down minute by minute with few presses. Medicines are offered by name only, never with a dose. Nothing that was written can be changed; a mistake is corrected with another line.
+- **Leaving:** home, a ward (with a bed), another hospital, left before being seen, or died. Only what is possible at that moment is offered, and the page asks before it ends the visit. A death is recorded by a doctor with its time.
+- **Home** shows who waits and how urgent, and leads to the board. **A patient's record** shows their emergency visits.
+- **Changed rules:** one person cannot be on the board twice at the same place. A visit cannot end while a resuscitation is under way. Doctors and nurses can now read the allergies and history of somebody who was brought in to, or admitted at, their place, also when that person was registered at another branch; before, they could not.
+- **API and database:** see API_DOCUMENTATION.md. One new column, `ed_visits.encounter_id`, may stay empty.
+- **Demo data:** seven people a day: one at every step, one nobody knows, brought in by the police and resuscitated, and two who left. A demo loaded before this gets them the next time the button is pressed.
+- **Not in the app yet:** target waiting times for each colour (each hospital has to decide them first), taking back a visit that was entered by mistake (it is ended as "Left before being seen"), a screen for the wall of the waiting room.
+- The menu words in Hausa, Igbo and Yoruba await review by a speaker.
+
 ### Radiology in the staff app
 - **The menu has "Radiology" now.** The imaging department sees every request with what it waits for: to be examined, under way, the report, the signature. The most urgent stands first, then the one that waited longest. Doctors see what they asked for and which reports are ready.
 - **Doctors ask for an X-ray or a scan** from an open visit or from the page of a hospital stay: which examination, how soon, and why. Allergies and what was asked for already stand beside the form, and it says how the patient prepares. For examinations with radiation the question about pregnancy has to be answered.

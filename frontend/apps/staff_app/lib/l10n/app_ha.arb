@@ -33,6 +33,8 @@
   "criticalResultsHint": "Sakamakon da ke buƙatar mataki yanzu",
   "laboratory": "Dakin gwaje-gwaje",
   "laboratoryHint": "Samfura, sakamako da tantancewa",
+  "emergency": "Gaggawa (emergency)",
+  "emergencyHint": "Waɗanda suka iso, tantancewa da magani",
   "radiology": "Sashen hoto (radiology)",
   "radiologyHint": "X-ray, hotunan jiki da rahotanni",
   "wards": "Dakunan kwanciya (wards)",

@@ -9,6 +9,8 @@ import '../vitals/vitals_screen.dart';
 import 'allergy_box.dart';
 import '../appointments/book_appointment_screen.dart';
 import '../encounters/encounter_list_screen.dart';
+import '../emergency/emergency_repository.dart' show worksInEmergency;
+import '../emergency/emergency_screens.dart';
 import '../imaging/imaging_repository.dart' show readsImaging;
 import '../imaging/imaging_screens.dart';
 import '../lab/lab_screens.dart';
@@ -110,6 +112,7 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
       // On a computer the newest of these are on the page itself, with a way to all of them.
       if (!desk && session.can('lab-results.view')) (Icons.science_outlined, SaloraColors.info, 'Lab results', () => go(LabRequestListScreen(patient: p))),
       if (!desk && readsImaging(session)) (Icons.sensor_occupied_outlined, SaloraColors.accent, 'X-ray and scans', () => go(PatientImagingScreen(patient: p))),
+      if (worksInEmergency(session)) (Icons.emergency_outlined, SaloraColors.red, 'Emergency visits', () => go(PatientEmergencyScreen(patient: p))),
       if (!desk && session.can('prescriptions.view')) (Icons.medication_outlined, SaloraColors.green, 'Prescriptions', () => go(PatientPrescriptionsScreen(patient: p))),
       if (session.can('patients.update')) (Icons.phonelink_outlined, SaloraColors.accent, 'Patient app', () => go(PatientAppScreen(patient: p))),
     ];

@@ -288,10 +288,13 @@ Closing an ED visit as `deceased` now always needs a doctor and `died_at`. For a
 
 | Endpoint | Notes |
 |---|---|
-| `GET /emergency/board` | Open visits: untriaged first, then red to blue, then longest waiting. |
-| `POST /emergency/visits` | Patient or a short description (`temp_label`) when unidentified; `422 identity_required`. |
-| `POST /emergency/visits/{id}/triage` | Any number of (re)assessments; all are kept. Categories: red, orange, yellow, green, blue. |
-| `POST .../start-treatment`, `.../identify`, `.../close` | `409 triage_required`; `close` outcomes: `admitted` (needs `bed_id`, an identified patient and `admissions.manage`; the admission and the close are one transaction), `discharged`, `transferred`, `lwbs` (never after treatment started), `deceased`. |
+| `GET /emergency/board` | Open visits: untriaged first, then red to blue, then longest waiting. `state=closed`: who left in the last 24 hours. `state=all` with `patient_id`: every visit of one patient. Also `facility_id`. A row has the patient (with date of birth and sex), `clinician_name`, `mine` and the `resuscitation` that is under way. |
+| `GET /emergency/visits/{id}` | As a row, with `assessments` (who and when), `registered_by_name`, `encounter_id`, `admission_id`, the number of `resuscitations`, and `allowed`: what the caller may do next (`triage`, `treat`, `identify`, `record`, `resuscitate`, `leave`, `discharge`, `transfer`, `admit`, `die`). |
+| `GET /emergency/clinicians?facility_id=` | The doctors who can see a patient there. |
+| `POST /emergency/visits/{id}/record` | Also needs `encounters.manage`. Opens the visit (`encounter_id`) that notes, vital signs and orders are written on, or returns the one that is open. `409 identity_required` while the patient is unknown, `409 visit_closed`. It ends with the emergency visit; `POST /encounters/{id}/complete` and `/cancel` answer `409 in_emergency` until then. |
+| `POST /emergency/visits` | Patient or a short description (`temp_label`) when unidentified; `422 identity_required`. `409 already_here` with `details.visit_id` when the patient has an open visit at that facility; `POST .../identify` answers the same. |
+| `POST /emergency/visits/{id}/triage` | Any number of (re)assessments; all are kept. Categories: red, orange, yellow, green, blue. Red sends the notice `emergency_red` to the doctors of the facility, once, unless one is with the patient. |
+| `POST .../start-treatment`, `.../identify`, `.../close` | `409 triage_required`; `close` outcomes: `admitted` (needs `bed_id`, an identified patient and `admissions.manage`; the admission and the close are one transaction), `discharged`, `transferred`, `lwbs` (never after treatment started), `deceased`. `409 resuscitation_running` while one is under way. |
 
 ### Theatre
 

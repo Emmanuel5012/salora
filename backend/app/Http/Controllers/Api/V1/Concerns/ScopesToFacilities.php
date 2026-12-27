@@ -47,6 +47,16 @@ trait ScopesToFacilities
         return $ids === [] ? [] : Patient::query()->whereIn('id', $ids)->get()->mapWithKeys(fn ($p) => [$p->id => ['id' => $p->id, 'mrn' => $p->mrn, 'name' => $p->fullName(), 'date_of_birth' => $p->date_of_birth?->toDateString(), 'sex' => $p->sex]])->all();
     }
 
+    /** The doctors who work at a place, to say who is responsible for a patient. */
+    protected function doctorsAt(string $facilityId, \App\Models\User $asks): \Illuminate\Support\Collection
+    {
+        $this->facilityOr404($facilityId);
+
+        return \App\Modules\Identity\Models\OrganizationMembership::query()->where('status', 'active')->with('user')->get()
+            ->filter(fn ($m) => $m->user?->can('clinical-notes.sign') && $m->canAccessFacility($facilityId))
+            ->map(fn ($m) => ['membership_id' => $m->id, 'name' => $m->user->name, 'is_you' => $m->user_id === $asks->id])->sortBy('name')->values();
+    }
+
     /** @return \Illuminate\Support\Collection<int, string> the names of staff, by user id */
     protected function staffNames(iterable $ids): \Illuminate\Support\Collection
     {

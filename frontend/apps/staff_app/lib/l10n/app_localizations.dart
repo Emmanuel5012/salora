@@ -295,6 +295,18 @@ abstract class AppLocalizations {
   /// **'Samples, results and checks'**
   String get laboratoryHint;
 
+  /// No description provided for @emergency.
+  ///
+  /// In en, this message translates to:
+  /// **'Emergency'**
+  String get emergency;
+
+  /// No description provided for @emergencyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Who arrived, triage and treatment'**
+  String get emergencyHint;
+
   /// No description provided for @radiology.
   ///
   /// In en, this message translates to:

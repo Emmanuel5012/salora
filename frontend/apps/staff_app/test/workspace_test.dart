@@ -289,6 +289,26 @@ void main() {
       expect(find.text('All open (4)'), findsOneWidget);
     });
 
+    testWidgets('shows the emergency department what cannot wait, and leads to it', (t) async {
+      Map<String, dynamic> visit(String id, String status, String? colour, {bool resus = false}) => {'id': id, 'number': id, 'facility_id': 'f1', 'patient': {..._who, 'name': 'Person $id'}, 'patient_id': id, 'status': status, 'triage_category': colour, 'complaint': 'Chest pain', 'arrival_mode': 'walk_in', 'resuscitation': resus ? {'started_at': '2027-03-02T07:50:00Z'} : null};
+      final rig = await _open(t, const ['patients.view', 'emergency.manage'], answers: (s) {
+        s.routes['GET emergency/board'] = (r) => json({'data': [visit('1', 'waiting_triage', null), visit('2', 'in_treatment', 'red', resus: true), visit('3', 'waiting', 'yellow'), visit('4', 'waiting', 'yellow')]});
+        s.routes['GET notifications'] = (r) => json({'data': [{'id': 'n1', 'kind': 'emergency_red', 'title': 'Somebody was triaged red', 'body': 'Look at the emergency board.', 'created_at': '2027-03-02T07:50:00Z', 'read_at': null}], 'next_cursor': null});
+        s.routes['GET notifications/unread-count'] = (r) => json({'data': {'unread': 1}});
+      });
+      for (final words in ['A resuscitation is under way', '1 not triaged yet', '1 Red: immediate', '2 Yellow: urgent']) {
+        expect(find.text(words), findsOneWidget, reason: words);
+      }
+      await _press(t, find.bySemanticsLabel('Open: Emergency department'));
+      expect(find.text('All here (4)'), findsOneWidget);
+      expect(find.text('Person 2'), findsOneWidget);
+      await _press(t, _menu('Home'));
+      await _press(t, find.byTooltip('Notifications, 1 new'));
+      await _press(t, find.text('Somebody was triaged red'));
+      expect(find.text('All here (4)'), findsOneWidget, reason: 'The message leads to the board.');
+      expect(rig.server.requests.where((r) => r.url.path.endsWith('/wards')), isEmpty);
+    });
+
     testWidgets('offers no department that is not in the plan', (t) async {
       const may = ['patients.view', 'imaging-requests.create', 'imaging-results.view', 'inventory.view', 'encounters.manage'];
       final rig = await _open(t, may, modules: const ['patients', 'inventory']);

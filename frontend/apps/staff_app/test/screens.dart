@@ -21,6 +21,13 @@ import 'package:salora_staff/features/encounters/encounter_list_screen.dart';
 import 'package:salora_staff/features/encounters/encounter_screen.dart';
 import 'package:salora_staff/features/encounters/note_screen.dart';
 import 'package:salora_staff/features/home/dashboard.dart';
+import 'package:salora_staff/features/emergency/arrive_screen.dart';
+import 'package:salora_staff/features/emergency/emergency_repository.dart';
+import 'package:salora_staff/features/emergency/emergency_screens.dart';
+import 'package:salora_staff/features/emergency/emergency_visit_screen.dart';
+import 'package:salora_staff/features/emergency/leave_screen.dart';
+import 'package:salora_staff/features/emergency/resuscitation_screen.dart';
+import 'package:salora_staff/features/emergency/triage_screen.dart';
 import 'package:salora_staff/features/home/home_screen.dart';
 import 'package:salora_staff/features/imaging/ask_imaging_screen.dart';
 import 'package:salora_staff/features/imaging/imaging_offers_screen.dart';
@@ -114,6 +121,19 @@ Map<String, dynamic> _scan(String id, String? needs, {String priority = 'routine
       'report': report, 'allowed': {for (final m in may) m: true},
     };
 const _finding = {'findings': 'Several stones up to 8 mm in the gallbladder, whose wall is not thickened. The bile duct measures 4 mm. Liver, pancreas, spleen and both kidneys look normal.', 'impression': 'Gallstones without a sign of inflammation.'};
+Map<String, dynamic> _emergency(String id, String status, {String? colour, List<String> may = const [], Map<String, dynamic> more = const {}}) => {
+      'id': id, 'number': 'ED-20270302-0001', 'facility_id': 'f1', 'patient_id': 'p1', 'patient': _who, 'arrival_mode': 'referral', 'complaint': 'Pain in the chest since this morning, worse when breathing in', 'status': status, 'triage_category': colour, 'arrived_at': '2027-03-02T05:10:00Z', //
+      'registered_by_name': 'Oluwadamilola Adeyemi-Okonkwo', 'resuscitations': 0, 'allowed': {for (final m in may) m: true},
+      'assessments': [for (final c in ['orange', if (colour != null) colour]) {'category': c, 'findings': 'Pale and sweating, answers in short sentences, oxygen 91 percent', 'assessed_by_name': 'Oluwadamilola Adeyemi-Okonkwo', 'assessed_at': '2027-03-02T05:20:00Z'}], ...more,
+    };
+final _emergencies = [
+  _emergency('em1', 'waiting_triage', may: ['triage', 'identify', 'resuscitate', 'leave', 'die'], more: {'patient_id': null, 'patient': null, 'temp_label': 'Woman, about forty, blue dress, brought in from the market', 'assessments': []}),
+  _emergency('em2', 'waiting', colour: 'yellow', may: ['triage', 'treat', 'record', 'resuscitate', 'leave', 'die']),
+  _emergency('em3', 'in_treatment', colour: 'red', may: ['triage', 'treat', 'record', 'resuscitate', 'discharge', 'transfer', 'admit', 'die'], more: {'clinician_name': 'Oluwadamilola Adeyemi-Okonkwo', 'treatment_started_at': '2027-03-02T05:30:00Z', 'encounter_id': 'v1', 'resuscitations': 2, 'resuscitation': {'id': 'rsfalse', 'started_at': '2027-03-02T06:30:00Z'}}),
+  _emergency('em4', 'deceased', colour: 'red', more: {'closed_at': '2027-03-02T06:40:00Z', 'died_at': '2027-03-02T06:35:00Z', 'cause_of_death': 'Heart attack', 'disposition_note': 'The family was told by the doctor in the quiet room', 'admission_id': null}),
+  _emergency('em5', 'admitted', colour: 'green', more: {'closed_at': '2027-03-02T06:40:00Z', 'admission_id': 'st1'}),
+];
+
 final _scans = [
   _scan('im1', 'examine', priority: 'stat', status: 'ordered', may: ['book', 'start', 'cancel']),
   _scan('im2', 'report', priority: 'urgent', may: ['attach', 'report']),
@@ -341,7 +361,12 @@ void dashboardAnswers(FakeServer s) {
   data('notifications', [{'id': 'm1', 'kind': 'critical_result', 'title': 'A critical result is waiting', 'body': 'Open it now.', 'read_at': null, 'created_at': '2027-03-02T07:00:00Z'}]);
   data('wards', [{'id': 'w1', 'facility_id': 'f1', 'name': 'Female medical ward, second floor', 'daily_rate_minor': 1500000}, {'id': 'w2', 'facility_id': 'f2', 'name': 'Maternity'}]);
   data('admissions/occupancy', {'w1': {'occupied': 18, 'available': 2, 'cleaning': 1}, 'w2': {'available': 6}});
-  data('emergency/board', [for (final (st, c) in [('waiting_triage', null), ('waiting', 'red'), ('waiting', 'yellow'), ('in_treatment', 'red')]) {'id': 'em$c$st', 'status': st, 'triage_category': c}]);
+  data('emergency/board', _emergencies);
+  for (final e in _emergencies) {
+    data('emergency/visits/${e['id']}', e);
+    data('emergency/visits/${e['id']}/resuscitations', [for (final over in [false, true]) {'id': 'rs$over', 'started_at': '2027-03-02T06:30:00Z', 'started_by_name': 'Oluwadamilola Adeyemi-Okonkwo', if (over) 'ended_at': '2027-03-02T06:52:00Z', if (over) 'outcome': 'rosc', 'events': [for (final (k, d) in [('rhythm', 'Ventricular fibrillation'), ('drug', 'Adrenaline, as written down by the doctor who led the team'), ('shock', '200 J')]) {'kind': k, 'detail': d, 'occurred_at': '2027-03-02T06:35:00Z', 'recorded_by_name': 'Oluwadamilola Adeyemi-Okonkwo'}]}]);
+  }
+  data('emergency/clinicians', [{'membership_id': 'm1', 'name': 'Oluwadamilola Adeyemi-Okonkwo', 'is_you': true}, {'membership_id': 'm2', 'name': 'Bola Ade', 'is_you': false}]);
   data('inventory/reorder-alerts', [{'name': 'Paracetamol 500mg tablets', 'on_hand': '10.000', 'reorder_level': '50.000', 'unit': 'tablet'}]);
   data('inventory/expiring', [for (final (e, d) in [(true, '2027-02-10'), (false, '2027-03-31')]) {'expired': e, 'expiry_date': d, 'item_id': 'it2', 'name': 'Intravenous cannula, size 20, with injection port', 'unit': 'box', 'batch_number': 'LOT-2027-1181', 'quantity': '40.000', 'location': 'Central medical store', 'location_id': 'pl1', 'batch_id': 'b$e', 'facility_id': 'f1'}]);
   data('finance/collections', [{'method': 'cash', 'payments': 4, 'total_minor': 125000000}, {'method': 'bank_transfer', 'payments': 2, 'total_minor': 60000000}]);
@@ -473,6 +498,13 @@ class Screens {
         'prescribe again': () => PrescribeScreen(patient: patient, place: const ForVisit('v1'), again: Order.fromJson(_order('rx3', 'rejected')), repository: PrescribingRepository(_offline.rig.session.api), now: () => _now),
         'prescription for clinicians': () => OrderScreen(orderId: 'rx2', patient: patient, now: () => _now),
         'refused prescription': () => OrderScreen(orderId: 'rx3', patient: patient, now: () => _now),
+        'emergency': () => EmergencyScreen(lookEvery: null, now: () => _now),
+        for (final e in _emergencies) 'emergency visit ${e['id']}': () => EmergencyVisitScreen(visitId: '${e['id']}', now: () => _now),
+        'emergency visits of a patient': () => PatientEmergencyScreen(patient: patient, now: () => _now),
+        'somebody arrived': () => const ArriveScreen(),
+        'triage': () => TriageScreen(visit: EmergencyVisit(_emergencies[1]), repository: EmergencyRepository(_offline.rig.session.api), now: () => _now),
+        for (final o in ['admitted', 'deceased']) 'leave the emergency department: $o': () => LeaveScreen(visit: EmergencyVisit(_emergencies[2]), repository: EmergencyRepository(_offline.rig.session.api), outcome: o, now: () => _now),
+        'resuscitation': () => ResuscitationScreen(visit: EmergencyVisit(_emergencies[2]), repository: EmergencyRepository(_offline.rig.session.api), now: () => _now),
         'radiology': () => ImagingScreen(lookEvery: null, now: () => _now),
         for (final i in _scans) 'imaging request ${i['id']}': () => ImagingRequestScreen(requestId: '${i['id']}', now: () => _now),
         'write an imaging report': () => ImagingReportScreen(request: Imaging(_scans[1]), repository: ImagingRepository(_offline.rig.session.api), now: () => _now),

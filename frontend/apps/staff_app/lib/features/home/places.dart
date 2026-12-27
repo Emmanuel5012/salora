@@ -6,6 +6,8 @@ import '../../l10n/app_localizations.dart';
 import '../appointments/appointment_list_screen.dart';
 import '../billing/invoice_list_screen.dart';
 import '../devices/device_screen.dart';
+import '../emergency/emergency_repository.dart' show worksInEmergency;
+import '../emergency/emergency_screens.dart';
 import '../imaging/imaging_offers_screen.dart';
 import '../imaging/imaging_repository.dart' show asksForImaging, readsImaging, worksInImaging;
 import '../imaging/imaging_screens.dart';
@@ -34,7 +36,7 @@ class Place {
 
 /// The department of the hospital's plan a place belongs to.
 const _module = {
-  'patients': 'patients', 'appointments': 'scheduling', 'queues': 'scheduling', 'wards': 'admissions', 'laboratory': 'laboratory', 'radiology': 'radiology', 'critical': 'laboratory', 'pharmacy': 'pharmacy', //
+  'patients': 'patients', 'appointments': 'scheduling', 'queues': 'scheduling', 'wards': 'admissions', 'laboratory': 'laboratory', 'radiology': 'radiology', 'emergency': 'emergency', 'critical': 'laboratory', 'pharmacy': 'pharmacy', //
   'referrals': 'clinical', 'billing': 'finance', 'sales': 'pharmacy', 'insurance': 'insurance', 'inventory': 'inventory', 'phones': 'sync',
 };
 
@@ -46,6 +48,7 @@ List<(String, List<Place>)> _places(Session session, AppLocalizations words) => 
         if (session.can('patients.view')) Place('patients', Icons.people_alt_outlined, SaloraColors.brand, words.patients, words.patientsHint, () => const PatientSearchScreen()),
         if (session.can('appointments.view')) Place('appointments', Icons.event_available_outlined, SaloraColors.info, words.appointments, words.appointmentsHint, () => const AppointmentListScreen()),
         if (session.can('appointments.view')) Place('queues', Icons.format_list_numbered, SaloraColors.accent, words.queues, words.queuesHint, () => const QueueListScreen()),
+        if (worksInEmergency(session)) Place('emergency', Icons.emergency_outlined, SaloraColors.red, words.emergency, words.emergencyHint, () => const EmergencyScreen()),
         if (seesWards(session)) Place('wards', Icons.bed_outlined, SaloraColors.brand, words.wards, words.wardsHint, () => const WardBoardScreen()),
         if (worksInLab(session)) Place('laboratory', Icons.science_outlined, SaloraColors.info, words.laboratory, words.laboratoryHint, () => const LabWorklistScreen()),
         if (worksInImaging(session) || (asksForImaging(session) && readsImaging(session)))

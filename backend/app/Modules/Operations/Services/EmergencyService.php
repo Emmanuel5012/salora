@@ -3,6 +3,7 @@
 namespace App\Modules\Operations\Services;
 
 use App\Models\User;
+use App\Modules\Communication\Services\Notifier;
 use App\Modules\Operations\Exceptions\OperationsException;
 use App\Modules\Operations\Models\EdVisit;
 use App\Modules\Patients\Models\Patient;
@@ -16,7 +17,7 @@ class EmergencyService
 
     public const PRIORITY = ['red' => 1, 'orange' => 2, 'yellow' => 3, 'green' => 4, 'blue' => 5];
 
-    public function __construct(private readonly TenantContext $tenant, private readonly NumberSequence $numbers, private readonly AdmissionService $admissions) {}
+    public function __construct(private readonly TenantContext $tenant, private readonly NumberSequence $numbers, private readonly AdmissionService $admissions, private readonly EmergencyVisitRecord $record) {}
 
     /** Arrival never waits for identification: an unknown patient is registered with a description and identified later. */
     public function register(string $facilityId, ?string $patientId, ?string $tempLabel, string $mode, string $complaint, User $actor): EdVisit
@@ -26,9 +27,7 @@ class EmergencyService
         }
 
         return DB::transaction(function () use ($facilityId, $patientId, $tempLabel, $mode, $complaint, $actor) {
-            if ($patientId && ! Patient::query()->where('status', 'active')->whereKey($patientId)->exists()) {
-                throw new OperationsException('patient_not_found', 'Patient not found or not active.', 404);
-            }
+            $patientId && $this->notHereYet($patientId, $facilityId);
             $v = new EdVisit(['facility_id' => $facilityId, 'patient_id' => $patientId, 'temp_label' => $tempLabel, 'arrival_mode' => $mode, 'complaint' => $complaint, 'registered_by' => $actor->id]);
             $v->number = 'ED-'.str_pad((string) $this->numbers->next($this->tenant->requireId(), 'ed_visit'), 6, '0', STR_PAD_LEFT);
             $v->status = 'waiting_triage';
@@ -39,19 +38,39 @@ class EmergencyService
         });
     }
 
-    /** Every (re)assessment is kept; the visit carries the latest category. */
-    public function triage(string $visitId, string $category, string $findings, User $actor): EdVisit
+    /**
+     * An active patient without an open visit at this place: two entries for one person would split what is found and done between them. The record is
+     * locked, so that two people writing the same arrival at once make one entry. Without a place only the record itself is checked.
+     */
+    private function notHereYet(string $patientId, ?string $facilityId): void
     {
-        return DB::transaction(function () use ($visitId, $category, $findings, $actor) {
+        if (! Patient::query()->where('status', 'active')->whereKey($patientId)->lockForUpdate()->first()) {
+            throw new OperationsException('patient_not_found', 'Patient not found or not active.', 404);
+        }
+        $here = $facilityId ? EdVisit::query()->where('patient_id', $patientId)->where('facility_id', $facilityId)->whereIn('status', self::OPEN)->first() : null;
+        if ($here) {
+            throw new OperationsException('already_here', "This patient is on the board already ({$here->number}).", 409, ['visit_id' => $here->id]);
+        }
+    }
+
+    /** Every (re)assessment is kept; the visit carries the latest category. */
+    public function triage(string $visitId, string $category, string $findings, User $actor, ?\DateTimeInterface $at = null): EdVisit
+    {
+        return DB::transaction(function () use ($visitId, $category, $findings, $actor, $at) {
             $v = $this->lockOpen($visitId);
             DB::table('ed_triage_assessments')->insert(['organization_id' => $this->tenant->requireId(), 'visit_id' => $v->id, 'category' => $category,
-                'findings' => \Illuminate\Support\Facades\Crypt::encryptString($findings), 'assessed_by' => $actor->id, 'assessed_at' => now()]);
+                'findings' => \Illuminate\Support\Facades\Crypt::encryptString($findings), 'assessed_by' => $actor->id, 'assessed_at' => $at ?? now()]);
+            $worse = $category === 'red' && $v->triage_category !== 'red';
             $v->triage_category = $category;
-            $v->triaged_at ??= now();
+            $v->triaged_at ??= $at ?? now();
             if ($v->status === 'waiting_triage') {
                 $v->status = 'waiting';
             }
             $v->save();
+            if ($worse && $v->status !== 'in_treatment') {
+                DB::afterCommit(fn () => Notifier::safely(fn () => app(Notifier::class)->toPermission('clinical-notes.sign', $v->facility_id, 'emergency_red', 'Somebody needs a doctor immediately',
+                    'Open Emergency to see who.', 'ed_visit', $v->id, $actor->id)));
+            }
 
             return $v->refresh();
         });
@@ -69,6 +88,7 @@ class EmergencyService
             $v->clinician_membership_id = $clinicianMembershipId;
             $v->treatment_started_at ??= now();
             $v->save();
+            $this->record->seenBy($v);
 
             return $v->refresh();
         });
@@ -81,9 +101,7 @@ class EmergencyService
             if ($v->patient_id !== null) {
                 throw new OperationsException('already_identified', 'This visit already has a patient.', 409);
             }
-            if (! Patient::query()->where('status', 'active')->whereKey($patientId)->exists()) {
-                throw new OperationsException('patient_not_found', 'Patient not found or not active.', 404);
-            }
+            $this->notHereYet($patientId, in_array($v->status, self::OPEN, true) ? $v->facility_id : null);
             $v->patient_id = $patientId;
             $v->save();
             // A patient who died unidentified: now that we know who they were, the death is recorded on their record. If it was already
@@ -121,12 +139,13 @@ class EmergencyService
                 if ($v->patient_id === null) {
                     throw new OperationsException('identity_required', 'Identify the patient before admitting them.', 409);
                 }
-                $this->admissions->admit($v->facility_id, $v->patient_id, $admit['bed_id'], 'emergency', $admit['reason'] ?? 'Admitted from the emergency department', $admit['attending_membership_id'] ?? null, null, $v->id, $actor);
+                $this->admissions->admit($v->facility_id, $v->patient_id, $admit['bed_id'], 'emergency', $admit['reason'] ?? 'Admitted from the emergency department', $admit['attending_membership_id'] ?? null, $v->encounter_id, $v->id, $actor);
             }
             $v->status = $outcome;
             $v->closed_at = now();
             $v->disposition_note = $note;
             $v->save();
+            $this->record->close($v);
 
             return $v->refresh();
         });

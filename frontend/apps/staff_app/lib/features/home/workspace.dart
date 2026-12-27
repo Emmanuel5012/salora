@@ -109,6 +109,7 @@ class WorkspaceState extends State<Workspace> {
     if (kind == 'critical_result' && mounted) await go('critical');
     if (const ['booking_new', 'booking_cancelled'].contains(kind) && mounted) await go('appointments');
     if (const ['imaging_request', 'imaging_report'].contains(kind) && mounted) await go('radiology');
+    if (kind == 'emergency_red' && mounted) await go('emergency');
   }
 
   Future<void> _leave(String what, FutureOr<void> Function() proceed) async {
