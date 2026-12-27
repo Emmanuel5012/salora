@@ -185,13 +185,13 @@ class _EmergencyVisitScreenState extends State<EmergencyVisitScreen> with Busy {
     return Scaffold(
       appBar: AppBar(title: Text(v == null ? 'Emergency visit' : v.number), actions: [IconButton(tooltip: 'Refresh', icon: const Icon(Icons.refresh), onPressed: _load), const SizedBox(width: 12)]),
       body: ScreenList(wide: true, onRefresh: _load, children: [
-        if (_said != null) Notice(_said!),
-        problemBanner(),
         if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ErrorBanner(_error!)),
         if (v == null && _error == null) const Placeholders(),
         if (v != null) ...[
           EmergencyHeader(v, now: now),
           if (v.resusSince != null && v.isOpen) Notice('Resuscitation under way since ${_clock(v.resusSince!)}.', icon: Icons.monitor_heart_outlined, tone: SaloraColors.red),
+          if (_said != null) Notice(_said!),                    // right above the buttons, where it was pressed
+          problemBanner(),
           Sides(sideFirst: true, side: nextSteps(context, _buttons(v)), main: [
             if (!v.isOpen) _ended(v, now),
             Panel(children: [

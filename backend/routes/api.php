@@ -653,9 +653,13 @@ Route::prefix('v1')->group(function () {
                 Route::middleware(['module:theatre', 'module:patients'])->group(function () {
                     Route::get('theatres', [TheatreController::class, 'theatres']);
                     Route::post('theatres', [TheatreController::class, 'createTheatre']);
+                    Route::patch('theatres/{id}', [TheatreController::class, 'updateTheatre']);
+                    Route::get('theatre/board', [TheatreController::class, 'board']);
+                    Route::get('theatre/staff', [TheatreController::class, 'staff']);
                     Route::get('surgical-cases', [TheatreController::class, 'cases']);
                     Route::post('surgical-cases', [TheatreController::class, 'schedule']);
                     Route::get('surgical-cases/{id}', [TheatreController::class, 'show']);
+                    Route::patch('surgical-cases/{id}', [TheatreController::class, 'move']);
                     Route::post('surgical-cases/{id}/consent', [TheatreController::class, 'consent']);
                     Route::post('surgical-cases/{id}/checklist/{phase}', [TheatreController::class, 'checklist']);
                     Route::post('surgical-cases/{id}/start', [TheatreController::class, 'start']);
@@ -675,6 +679,7 @@ Route::prefix('v1')->group(function () {
                     Route::get('implants', [TheatreRecordsController::class, 'searchImplants']);
                     Route::post('implants/{id}/removal', [TheatreRecordsController::class, 'removeImplant']);
                     Route::middleware('module:inventory')->group(function () {
+                        Route::get('theatre/stock', [TheatreController::class, 'stock']);
                         Route::post('surgical-cases/{id}/supplies', [TheatreRecordsController::class, 'addSupply']);
                         Route::get('surgical-cases/{id}/supplies', [TheatreRecordsController::class, 'caseSupplies']);
                     });

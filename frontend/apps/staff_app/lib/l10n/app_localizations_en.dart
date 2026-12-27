@@ -142,6 +142,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reportsHint => 'Activity, care, money and the books';
 
   @override
+  String get theatre => 'Operating theatre';
+
+  @override
+  String get theatreHint => 'Operations, safety checks and recovery';
+
+  @override
   String get myWork => 'My work';
 
   @override

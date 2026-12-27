@@ -25,6 +25,9 @@ import '../reports/reports_screen.dart';
 import '../staff/my_work_screen.dart';
 import '../staff/staff_repository.dart' show managesStaff;
 import '../staff/staff_screen.dart';
+import '../theatre/rooms_screen.dart';
+import '../theatre/theatre_repository.dart' show setsUpTheatre, worksInTheatre;
+import '../theatre/theatre_screen.dart';
 import '../wards/ward_board_screen.dart';
 import '../wards/ward_repository.dart' show seesWards;
 
@@ -41,7 +44,7 @@ class Place {
 
 /// The department of the hospital's plan a place belongs to.
 const _module = {
-  'patients': 'patients', 'appointments': 'scheduling', 'queues': 'scheduling', 'wards': 'admissions', 'laboratory': 'laboratory', 'radiology': 'radiology', 'emergency': 'emergency', 'critical': 'laboratory', 'pharmacy': 'pharmacy', //
+  'patients': 'patients', 'appointments': 'scheduling', 'queues': 'scheduling', 'wards': 'admissions', 'laboratory': 'laboratory', 'radiology': 'radiology', 'emergency': 'emergency', 'theatre': 'theatre', 'critical': 'laboratory', 'pharmacy': 'pharmacy', //
   'referrals': 'clinical', 'billing': 'finance', 'sales': 'pharmacy', 'insurance': 'insurance', 'inventory': 'inventory', 'phones': 'sync', 'staff': 'hr', 'mywork': 'hr',
 };
 
@@ -55,6 +58,10 @@ List<(String, List<Place>)> _places(Session session, AppLocalizations words) => 
         if (session.can('appointments.view')) Place('queues', Icons.format_list_numbered, SaloraColors.accent, words.queues, words.queuesHint, () => const QueueListScreen()),
         if (worksInEmergency(session)) Place('emergency', Icons.emergency_outlined, SaloraColors.red, words.emergency, words.emergencyHint, () => const EmergencyScreen()),
         if (seesWards(session)) Place('wards', Icons.bed_outlined, SaloraColors.brand, words.wards, words.wardsHint, () => const WardBoardScreen()),
+        if (worksInTheatre(session))
+          Place('theatre', Icons.healing_outlined, SaloraColors.accent, words.theatre, words.theatreHint, () => const TheatreScreen())
+        else if (setsUpTheatre(session))
+          Place('theatre', Icons.healing_outlined, SaloraColors.accent, words.theatre, words.theatreHint, () => const RoomsScreen()),
         if (worksInLab(session)) Place('laboratory', Icons.science_outlined, SaloraColors.info, words.laboratory, words.laboratoryHint, () => const LabWorklistScreen()),
         if (worksInImaging(session) || (asksForImaging(session) && readsImaging(session)))
           Place('radiology', Icons.sensor_occupied_outlined, SaloraColors.accent, words.radiology, words.radiologyHint, () => const ImagingScreen())

@@ -41,7 +41,7 @@ use Carbon\CarbonImmutable;
 
 /**
  * The weeks before today, so that the reports have something to show: visits with a diagnosis, appointments that were kept and missed, tests, medicines, stays,
- * emergencies, bills and payments of invented people who appear nowhere else in the demo.
+ * emergencies, operations, bills and payments of invented people who appear nowhere else in the demo.
  *
  * Each step runs through the service the real screens use, with the clock set to the moment it would have happened. A day that has a visit is finished and
  * never touched again, so a later load only adds the days since the last one. What happens on a day follows from its date alone: no two demos differ.
@@ -99,6 +99,8 @@ class DemoHistory
 
     private DemoActivity $day;
 
+    private DemoTheatre $theatre;
+
     /** The start of the day being filled, on the hospital's own clock. */
     private CarbonImmutable $date;
 
@@ -120,9 +122,9 @@ class DemoHistory
      * @param  CarbonImmutable  $today  the start of the hospital's own day
      * @param  callable(string, callable): void  $part
      */
-    public function load(Facility $facility, array $staff, string $doctorMembership, DemoActivity $day, CarbonImmutable $today, callable $part): void
+    public function load(Facility $facility, array $staff, string $doctorMembership, DemoActivity $day, DemoTheatre $theatre, CarbonImmutable $today, callable $part): void
     {
-        [$this->facility, $this->staff, $this->doctor, $this->day] = [$facility, $staff, $doctorMembership, $day];
+        [$this->facility, $this->staff, $this->doctor, $this->day, $this->theatre] = [$facility, $staff, $doctorMembership, $day, $theatre];
         $days = (int) config('salora.demo.history_days', 56);
         if ($days < 1) {
             return;
@@ -248,6 +250,11 @@ class DemoHistory
         }
         if ($number % 4 === 0 && $ago > 1) {
             $this->stay($who(23), min(1 + $this->pick('nights', 3), $ago - 1));        // the one who is next in turn only after they have gone home
+        }
+        if (! $weekend && $number % 3 === 0) {
+            $start = $this->at(10);
+            $this->at(20);                                      // by the evening it is over, and written down
+            $this->theatre->past($who(7), $start, intdiv($number, 3));
         }
         if ($this->pick('counter', 5) < 3) {
             $this->overTheCounter($this->pick('counter', 5) === 0 ? ['salts', 5] : ['pain', 10]);

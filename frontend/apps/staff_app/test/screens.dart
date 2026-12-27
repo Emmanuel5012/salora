@@ -63,6 +63,15 @@ import 'package:salora_staff/features/staff/my_work_screen.dart';
 import 'package:salora_staff/features/staff/person_screen.dart';
 import 'package:salora_staff/features/staff/staff_repository.dart' show Appraisal;
 import 'package:salora_staff/features/staff/staff_screen.dart';
+import 'package:salora_staff/features/theatre/anaesthesia_screen.dart';
+import 'package:salora_staff/features/theatre/checklist_screen.dart';
+import 'package:salora_staff/features/theatre/implant_screens.dart';
+import 'package:salora_staff/features/theatre/operation_screen.dart';
+import 'package:salora_staff/features/theatre/plan_screen.dart';
+import 'package:salora_staff/features/theatre/recovery_screen.dart';
+import 'package:salora_staff/features/theatre/rooms_screen.dart';
+import 'package:salora_staff/features/theatre/theatre_repository.dart';
+import 'package:salora_staff/features/theatre/theatre_screen.dart';
 import 'package:salora_staff/features/patients/patient_detail_screen.dart';
 import 'package:salora_staff/features/patients/patient_repository.dart';
 import 'package:salora_staff/features/patients/patient_search_screen.dart';
@@ -97,6 +106,7 @@ const permissions = [
   'inventory.manage', 'inventory.adjust', 'procurement.manage', 'procurement.approve',
   'radiology.manage', 'radiology.report', 'imaging-services.manage', 'imaging-requests.create', 'imaging-results.view',
   'hr.manage', 'reports.view',
+  'theatre.manage',
 ];
 
 const _worker = {'membership_id': 'm1', 'name': 'Oluwadamilola Adeyemi-Okonkwo', 'job_title': 'Senior nurse, female medical ward', 'facility_id': 'f1', 'facility_name': 'Main hospital, Victoria Island', 'status': 'planned'};
@@ -164,6 +174,43 @@ final _emergencies = [
   _emergency('em3', 'in_treatment', colour: 'red', may: ['triage', 'treat', 'record', 'resuscitate', 'discharge', 'transfer', 'admit', 'die'], more: {'clinician_name': 'Oluwadamilola Adeyemi-Okonkwo', 'treatment_started_at': '2027-03-02T05:30:00Z', 'encounter_id': 'v1', 'resuscitations': 2, 'resuscitation': {'id': 'rsfalse', 'started_at': '2027-03-02T06:30:00Z'}}),
   _emergency('em4', 'deceased', colour: 'red', more: {'closed_at': '2027-03-02T06:40:00Z', 'died_at': '2027-03-02T06:35:00Z', 'cause_of_death': 'Heart attack', 'disposition_note': 'The family was told by the doctor in the quiet room', 'admission_id': null}),
   _emergency('em5', 'admitted', colour: 'green', more: {'closed_at': '2027-03-02T06:40:00Z', 'admission_id': 'st1'}),
+];
+
+/// An operation at one step of the way.
+Map<String, dynamic> _operation(String id, String step, {String status = 'scheduled', List<String> phases = const [], List<String> may = const [], Map<String, dynamic> more = const {}}) => {
+      'id': id, 'facility_id': 'f1', 'patient_id': 'p1', 'patient': _who, 'procedure_name': 'Repair of an inguinal hernia with a mesh', 'laterality': 'left', 'status': status, 'step': step, 'theatre_id': 'r1', 'theatre_name': 'Theatre 1, second floor',
+      'surgeon_membership_id': 'm2', 'surgeon_name': 'Chukwuemeka Nwachukwu-Eze', 'anaesthetist_membership_id': 'm1', 'anaesthetist_name': 'Oluwadamilola Adeyemi-Okonkwo', 'mine': true, 'phases': phases,
+      'scheduled_start': '2027-03-02T06:30:00Z', 'scheduled_end': '2027-03-02T07:45:00Z', 'planned_by_name': 'Hawa Invented', 'notes': 'A mesh of 10 by 15 cm has to be ready, and the patient is afraid of needles',
+      'consent_confirmed_by_name': step == 'consent' ? null : 'Chukwuemeka Nwachukwu-Eze', 'consent_confirmed_at': step == 'consent' ? null : '2027-03-01T15:00:00Z',
+      'checklists': [for (final p in phases) {'phase': p, 'confirmed_by_name': 'Oluwadamilola Adeyemi-Okonkwo', 'confirmed_at': '2027-03-02T06:20:00Z', 'items': {'identity_confirmed': true}}],
+      'implants': 0, 'supplies': 0, 'stay': {'id': 'st1', 'ward': 'Female surgical ward, second floor', 'bed': '12'}, 'allowed': {for (final m in may) m: true}, ...more,
+    };
+final _operations = [
+  _operation('op1', 'consent', may: ['consent', 'move', 'cancel']),
+  _operation('op2', 'sign_in', may: ['checklist', 'move', 'cancel', 'anaesthesia'], more: {'next_checklist': {'phase': 'sign_in', 'items': ['identity_confirmed', 'site_marked', 'consent_confirmed', 'allergies_checked', 'anaesthesia_check_complete']}}),
+  _operation('op3', 'sign_out', status: 'in_progress', phases: ['sign_in', 'time_out'], may: ['checklist', 'anaesthesia', 'implants', 'supplies'], more: {
+    'actual_start': '2027-03-02T06:35:00Z', 'implants': 2, 'supplies': 1, 'anaesthesia': {'id': 'ar1', 'technique': 'spinal', 'started_at': '2027-03-02T06:10:00Z'}, 'next_checklist': {'phase': 'sign_out', 'items': ['procedure_recorded', 'counts_correct', 'specimens_labelled', 'recovery_concerns_stated']},
+  }),
+  _operation('op4', 'in_recovery', status: 'completed', phases: ['sign_in', 'time_out', 'sign_out'], may: ['implants', 'recovery'], more: {
+    'actual_start': '2027-03-02T05:35:00Z', 'actual_end': '2027-03-02T06:25:00Z', 'anaesthesia': {'id': 'ar2', 'technique': 'general', 'finalized_at': '2027-03-02T06:30:00Z'}, 'recovery': {'id': 'rc1', 'arrived_at': '2027-03-02T06:30:00Z'},
+  }),
+  _operation('op5', 'cancelled', status: 'cancelled', more: {'cancel_reason': 'The patient has a fever since last night', 'anaesthetist_membership_id': null, 'anaesthetist_name': null, 'mine': false, 'stay': null}),
+];
+Map<String, dynamic> _anaesthesia({bool closed = false}) => {
+      'id': 'ar1', 'technique': 'spinal', 'asa_class': 3, 'emergency': true, 'pre_op_assessment': 'High blood pressure, well treated. Ate last at ten in the evening.', 'airway': 'Opens the mouth widely, no loose teeth', 'recorded_by_name': 'Oluwadamilola Adeyemi-Okonkwo',
+      'started_at': '2027-03-02T06:10:00Z', if (closed) 'finalized_at': '2027-03-02T06:30:00Z', if (closed) 'finalized_by_name': 'Oluwadamilola Adeyemi-Okonkwo',
+      'events': [
+        {'kind': 'drug', 'label': 'Bupivacaine, heavy', 'value': 12.5, 'unit': 'mg', 'note': 'Between the third and fourth lumbar vertebra, at the first attempt', 'recorded_by_name': 'Oluwadamilola Adeyemi-Okonkwo', 'occurred_at': '2027-03-02T06:15:00Z'},
+        for (final (what, n, unit) in [('Pulse', 72, '/min'), ('Systolic pressure', 124, 'mmHg'), ('Diastolic pressure', 78, 'mmHg'), ('Oxygen', 99, '%')]) {'kind': 'vital', 'label': what, 'value': n, 'unit': unit, 'recorded_by_name': 'Chukwuemeka Nwachukwu-Eze', 'occurred_at': '2027-03-02T06:20:00Z'},
+      ],
+    };
+Map<String, dynamic> _recovery({bool left = false}) => {
+      'id': 'rc1', 'arrived_at': '2027-03-02T06:30:00Z', 'arrived_by_name': 'Oluwadamilola Adeyemi-Okonkwo', 'min_score': 9, if (left) 'discharged_at': '2027-03-02T07:40:00Z', if (left) 'discharged_by_name': 'Hawa Invented', if (left) 'discharged_to': 'icu', if (left) 'override_reason': 'Needs to be watched there',
+      'observations': [for (final (n, s) in [6, 8].indexed) {'aldrete_score': s, 'pain_score': 4 - n, 'note': 'The dressing is dry, and the patient asks for water', 'recorded_by_name': 'Oluwadamilola Adeyemi-Okonkwo', 'observed_at': '2027-03-02T06:${40 + n}:00Z'}],
+    };
+final _implants = [
+  for (final out in [false, true])
+    {'id': 'ip$out', 'case_id': 'op3', 'device_name': 'Mesh for a hernia, light, 10 by 15 cm', 'manufacturer': 'Invented Medical Supplies', 'model_number': 'M-1015', 'serial_number': 'SN-2027-000123', 'lot_number': 'LOT-88', 'site': 'Left groin', 'implanted_by_name': 'Chukwuemeka Nwachukwu-Eze', 'implanted_at': '2027-03-02T06:50:00Z', if (out) 'removed_at': '2027-03-02T07:10:00Z', if (out) 'removal_note': 'Wrong size, another one was put in', 'patient': _who},
 ];
 
 final _scans = [
@@ -398,6 +445,21 @@ void dashboardAnswers(FakeServer s) {
     data('emergency/visits/${e['id']}', e);
     data('emergency/visits/${e['id']}/resuscitations', [for (final over in [false, true]) {'id': 'rs$over', 'started_at': '2027-03-02T06:30:00Z', 'started_by_name': 'Oluwadamilola Adeyemi-Okonkwo', if (over) 'ended_at': '2027-03-02T06:52:00Z', if (over) 'outcome': 'rosc', 'events': [for (final (k, d) in [('rhythm', 'Ventricular fibrillation'), ('drug', 'Adrenaline, as written down by the doctor who led the team'), ('shock', '200 J')]) {'kind': k, 'detail': d, 'occurred_at': '2027-03-02T06:35:00Z', 'recorded_by_name': 'Oluwadamilola Adeyemi-Okonkwo'}]}]);
   }
+  data('theatre/board', {
+    'date': '2027-03-02', 'today': '2027-03-02', 'operations': _operations, 'earlier': [{..._operation('op6', 'consent'), 'scheduled_start': '2027-03-01T09:00:00Z', 'scheduled_end': '2027-03-01T10:00:00Z'}], 'days': [for (var d = 1; d <= 7; d++) {'date': '2027-03-0$d', 'operations': d}],
+  });
+  data('surgical-cases', _operations);
+  for (final o in _operations) {
+    data('surgical-cases/${o['id']}', o);
+    data('surgical-cases/${o['id']}/anaesthesia', _anaesthesia(closed: o['id'] == 'op4'));
+    data('surgical-cases/${o['id']}/recovery', _recovery(left: o['id'] == 'op3'));
+    data('surgical-cases/${o['id']}/implants', _implants);
+    data('surgical-cases/${o['id']}/supplies', [{'item': 'Drape for operations, sterile, 150 by 200 cm', 'quantity': '2.000', 'unit': 'piece', 'batch_number': 'LOT-2027-1181', 'issued_by_name': 'Hawa Invented', 'issued_at': '2027-03-02T06:40:00Z'}]);
+  }
+  s.routes['GET surgical-cases/op2/anaesthesia'] = (r) => json({'error': {'message': 'Not found.'}}, 404);
+  data('theatres', [for (final (i, open) in [true, true, false].indexed) {'id': 'r${i + 1}', 'facility_id': 'f1', 'name': 'Theatre ${i + 1}, second floor, beside the lift', 'is_active': open}]);
+  data('theatre/staff', [{'membership_id': 'm2', 'name': 'Chukwuemeka Nwachukwu-Eze', 'doctor': true, 'is_you': false}, {'membership_id': 'm1', 'name': 'Oluwadamilola Adeyemi-Okonkwo', 'doctor': false, 'is_you': true}]);
+  data('implants', _implants);
   data('hr/today', {'planned': _shifts.take(2).toList(), 'also_here': [{'membership_id': 'm3', 'name': 'Chidinma Okonkwo-Adeyemi', 'in_at': '2027-03-02T06:20:00Z'}], 'on_leave': [{'membership_id': 'm4', 'name': 'Efe Invented', 'until': '2027-03-05'}]});
   data('hr/shifts', _shifts);
   data('hr/staff', _people);
@@ -622,6 +684,16 @@ class Screens {
         'triage': () => TriageScreen(visit: EmergencyVisit(_emergencies[1]), repository: EmergencyRepository(_offline.rig.session.api), now: () => _now),
         for (final o in ['admitted', 'deceased']) 'leave the emergency department: $o': () => LeaveScreen(visit: EmergencyVisit(_emergencies[2]), repository: EmergencyRepository(_offline.rig.session.api), outcome: o, now: () => _now),
         'resuscitation': () => ResuscitationScreen(visit: EmergencyVisit(_emergencies[2]), repository: EmergencyRepository(_offline.rig.session.api), now: () => _now),
+        'theatre': () => TheatreScreen(lookEvery: null, now: () => _now),
+        for (final o in _operations) 'operation ${o['id']}': () => OperationScreen(operationId: '${o['id']}', now: () => _now),
+        'operations of a patient': () => PatientOperationsScreen(patient: patient, now: () => _now),
+        'plan an operation': () => PlanOperationScreen(patient: patient, now: () => _now),
+        'move an operation': () => PlanOperationScreen(moving: Operation(_operations[1]), now: () => _now),
+        'safety check': () => ChecklistScreen(operation: Operation(_operations[1]), repository: TheatreRepository(_offline.rig.session.api), now: () => _now),
+        for (final n in [1, 2, 3]) 'anaesthesia record ${_operations[n]['id']}': () => AnaesthesiaScreen(operation: Operation(_operations[n]), repository: TheatreRepository(_offline.rig.session.api), now: () => _now),
+        for (final n in [2, 3]) 'recovery ${_operations[n]['id']}': () => RecoveryScreen(operation: Operation(_operations[n]), repository: TheatreRepository(_offline.rig.session.api), now: () => _now),
+        'theatre rooms': () => const RoomsScreen(),
+        'find an implant': () => ImplantSearchScreen(now: () => _now),
         'radiology': () => ImagingScreen(lookEvery: null, now: () => _now),
         for (final i in _scans) 'imaging request ${i['id']}': () => ImagingRequestScreen(requestId: '${i['id']}', now: () => _now),
         'write an imaging report': () => ImagingReportScreen(request: Imaging(_scans[1]), repository: ImagingRepository(_offline.rig.session.api), now: () => _now),

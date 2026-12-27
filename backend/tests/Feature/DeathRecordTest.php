@@ -130,7 +130,7 @@ class DeathRecordTest extends TestCase
         $edVisit = $this->as($this->nurse)->postJson('/api/v1/emergency/visits', ['facility_id' => $this->f1->id, 'patient_id' => $this->patient->id, 'arrival_mode' => 'walk_in', 'complaint' => 'Collapse'])->assertCreated()->json('data.id');
 
         $effects = $this->die()->assertCreated()->json('data.effects');
-        $this->assertSame(['admissions_discharged' => 1, 'encounters_closed' => 1, 'ed_visits_closed' => 1, 'appointments_cancelled' => 1, 'waitlist_cancelled' => 1, 'prescriptions_cancelled' => 1], $effects);
+        $this->assertSame(['admissions_discharged' => 1, 'encounters_closed' => 1, 'ed_visits_closed' => 1, 'appointments_cancelled' => 1, 'operations_cancelled' => 0, 'waitlist_cancelled' => 1, 'prescriptions_cancelled' => 1], $effects);
 
         $this->assertSame('discharged', DB::table('admissions')->where('id', $adm)->value('status'));
         $this->assertSame('deceased', DB::table('admissions')->where('id', $adm)->value('discharge_type'));
