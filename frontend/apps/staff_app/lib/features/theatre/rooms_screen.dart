@@ -86,7 +86,7 @@ class _RoomsScreenState extends State<RoomsScreen> with Busy {
                 quiet: !r.open,
                 title: r.name,
                 text: all.places.length > 1 ? all.places[r.facilityId] : null,
-                pills: [r.open ? const Pill('In use', SaloraColors.green, icon: Icons.check) : const Pill('Closed', SaloraColors.muted, icon: Icons.block)],
+                pills: [r.open ? const Pill('Open', SaloraColors.green, icon: Icons.check) : const Pill('Closed', SaloraColors.muted, icon: Icons.block)],
                 actions: [
                   TextButton(onPressed: busy ? null : () => _edit(r), child: Text('Rename', semanticsLabel: 'Rename ${r.name}')),
                   TextButton(onPressed: busy ? null : () => _open(r), child: Text(r.open ? 'Close' : 'Open again', semanticsLabel: '${r.open ? 'Close' : 'Open again'}: ${r.name}')),

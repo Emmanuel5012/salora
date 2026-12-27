@@ -405,7 +405,7 @@ void main() {
     rig.server.routes['POST theatres'] = (r) => json({'data': {'id': 'r4'}}, 201);
     rig.server.routes['PATCH theatres/r1'] = (r) => json({'data': {'id': 'r1'}});
     await _show(t, rig, const RoomsScreen());
-    expect(find.text('In use'), findsNWidgets(2));
+    expect(find.text('Open'), findsNWidgets(2));
     await press(t, find.text('Add a room'));
     await type(t, 'Name', 'Minor theatre');
     await press(t, find.text('Add'));
