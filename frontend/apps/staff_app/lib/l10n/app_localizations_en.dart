@@ -85,6 +85,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sectionMoney => 'Payments';
 
   @override
+  String get sectionHospital => 'Running the hospital';
+
+  @override
   String get sectionPhones => 'Phones and offline work';
 
   @override
@@ -107,4 +110,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get wardsHint => 'Beds, medicines, rounds and handovers';
+
+  @override
+  String get inventory => 'Inventory';
+
+  @override
+  String get inventoryHint => 'Stock, orders and suppliers';
 }

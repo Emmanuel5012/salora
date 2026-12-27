@@ -14,6 +14,7 @@ import '../billing/billing_repository.dart';
 import '../billing/invoice_list_screen.dart' show invoicePill;
 import '../billing/invoice_screen.dart';
 import '../billing/money.dart';
+import '../inventory/inventory_screen.dart';
 import '../lab/lab_repository.dart';
 import '../lab/lab_request_screen.dart';
 import '../lab/lab_screens.dart' show labPriorityPill, labStatusPill;
@@ -171,8 +172,10 @@ class _DashboardState extends State<Dashboard> {
           final taken = w.fold(0, (s, x) => s + x.occupied), all = w.fold(0, (s, x) => s + x.total);
           return ('$taken of $all', '${w.fold(0, (s, x) => s + x.free)} free', false);
         }, () => _go('wards')),
+      if (_m.toApprove.shown)
+        _figure(_m.toApprove, Icons.approval_outlined, SaloraColors.brand, 'Supplies to approve', (w) => ('${w.requests + w.orders}', w.requests + w.orders == 0 ? 'Nothing waits for you' : [if (w.requests > 0) '${w.requests} ${w.requests == 1 ? 'request' : 'requests'}', if (w.orders > 0) '${w.orders} ${w.orders == 1 ? 'order' : 'orders'}'].join(', '), false), () => _show('inventory', const InventoryScreen(part: 'buying'))),
       if (_m.expiring.shown && !session.can('encounters.manage'))
-        _figure(_m.expiring, Icons.inventory_2_outlined, SaloraColors.amber, 'Batches expiring soon', (e) => ('${e.soon}', e.expired > 0 ? '${e.expired} already expired' : 'Within 90 days', e.expired > 0), null),
+        _figure(_m.expiring, Icons.event_busy_outlined, SaloraColors.amber, 'Batches expiring soon', (e) => ('${e.soon}', e.expired > 0 ? '${e.expired} already expired' : 'Within 90 days', e.expired > 0), () => _show('inventory', const InventoryScreen(part: 'attention'))),
     ];
   }
 
@@ -310,7 +313,7 @@ class _DashboardState extends State<Dashboard> {
         if (t.isNotEmpty) Bars([for (final r in [...t]..sort((a, b) => b.$2 - a.$2)) (methodLabel(r.$1), r.$2)], show: (v) => formatNaira(v.round())),
       ]);
 
-  Widget _lowStock() => _Side('Running low', part: _m.lowStock, show: (items) => [
+  Widget _lowStock() => _Side('Running low', onAll: () => _show('inventory', const InventoryScreen(part: 'attention')), part: _m.lowStock, show: (items) => [
         if (items.isEmpty) const Text('Nothing is at or below its reorder level.'),
         for (final i in items.take(6)) Amount(i.name, '${i.onHand} left (reorder at ${i.level})'),
         if (items.length > 6) Padding(padding: const EdgeInsets.only(top: 8), child: Text('and ${items.length - 6} more')),
@@ -439,9 +442,12 @@ class _Section<T> extends StatelessWidget {
 
 /// A titled card beside the lists.
 class _Side<T> extends StatelessWidget {
-  const _Side(this.title, {required this.part, required this.show});
+  const _Side(this.title, {required this.part, required this.show, this.onAll});
 
   final String title;
+
+  /// Where something can be done about it.
+  final VoidCallback? onAll;
   final Part<T> part;
   final List<Widget> Function(T) show;
 
@@ -451,7 +457,10 @@ class _Side<T> extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Panel(children: [
-        PanelTitle(title),
+        if (onAll == null)
+          PanelTitle(title)
+        else
+          Row(children: [Expanded(child: PanelTitle(title)), TextButton(onPressed: onAll, child: Text('Open', semanticsLabel: 'Open: $title'))]),
         if (v != null) ...show(v) else if (part.error != null) ErrorBanner(friendlyError(part.error!)) else const LoadingLines(bare: true),
       ]),
     );

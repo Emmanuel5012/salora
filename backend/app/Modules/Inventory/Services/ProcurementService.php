@@ -61,7 +61,8 @@ class ProcurementService
             if (! empty($data['request_id'])) {
                 $request = PurchaseRequest::query()->lockForUpdate()->findOrFail($data['request_id']);
                 // A request can only be ordered for its own facility, by someone who may act there.
-                if ($request->facility_id !== $data['facility_id'] || ! $this->tenant->membership()?->canAccessFacility($request->facility_id)) {
+                $member = $this->tenant->membership();       // nobody, when the system itself does it (the demo loader)
+                if ($request->facility_id !== $data['facility_id'] || ($member && ! $member->canAccessFacility($request->facility_id))) {
                     throw new InventoryException('request_facility_mismatch', 'That purchase request belongs to a different facility.', 422);
                 }
                 if ($request->status !== 'approved') {
@@ -111,6 +112,10 @@ class ProcurementService
                 throw new InventoryException('cannot_cancel', 'An order with receipts cannot be cancelled.', 409);
             }
             $order->forceFill(['status' => 'cancelled'])->save();
+            // What was asked for is still needed, so it can be ordered again, from somebody else for instance.
+            if ($order->request_id) {
+                PurchaseRequest::query()->whereKey($order->request_id)->where('status', 'ordered')->first()?->forceFill(['status' => 'approved'])->save();
+            }
 
             return $order;
         });

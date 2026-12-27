@@ -27,6 +27,7 @@
   "queuesHint": "Who is waiting, called and in service",
   "sectionCare": "Patients and care",
   "sectionMoney": "Payments",
+  "sectionHospital": "Running the hospital",
   "sectionPhones": "Phones and offline work",
   "home": "Home",
   "criticalResults": "Critical results",
@@ -34,5 +35,7 @@
   "laboratory": "Laboratory",
   "laboratoryHint": "Samples, results and checks",
   "wards": "Wards",
-  "wardsHint": "Beds, medicines, rounds and handovers"
+  "wardsHint": "Beds, medicines, rounds and handovers",
+  "inventory": "Inventory",
+  "inventoryHint": "Stock, orders and suppliers"
 }

@@ -26,6 +26,7 @@
   "queuesHint": "Onye na-eche, onye a kpọrọ na onye a na-elekọta",
   "sectionCare": "Ndị ọrịa na nlekọta",
   "sectionMoney": "Ịkwụ ụgwọ",
+  "sectionHospital": "Ịchịkwa ụlọ ọgwụ",
   "sectionPhones": "Ekwentị na ọrụ na-enweghị ịntanetị",
   "home": "Ibe mbụ",
   "criticalResults": "Nsonaazụ dị ize ndụ (critical)",
@@ -33,5 +34,7 @@
   "laboratory": "Ụlọ nyocha (laboratory)",
   "laboratoryHint": "Ihe nlele, nsonaazụ na nnyocha",
   "wards": "Ụlọ ndị ọrịa (wards)",
-  "wardsHint": "Akwa, ọgwụ, nleta na inyefe ọrụ"
+  "wardsHint": "Akwa, ọgwụ, nleta na inyefe ọrụ",
+  "inventory": "Ngwa ahịa (inventory)",
+  "inventoryHint": "Ngwa dị, ihe e nyere iwu na ndị na-eweta ha"
 }

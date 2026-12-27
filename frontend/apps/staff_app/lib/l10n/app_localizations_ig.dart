@@ -85,6 +85,9 @@ class AppLocalizationsIg extends AppLocalizations {
   String get sectionMoney => 'Ịkwụ ụgwọ';
 
   @override
+  String get sectionHospital => 'Ịchịkwa ụlọ ọgwụ';
+
+  @override
   String get sectionPhones => 'Ekwentị na ọrụ na-enweghị ịntanetị';
 
   @override
@@ -107,4 +110,10 @@ class AppLocalizationsIg extends AppLocalizations {
 
   @override
   String get wardsHint => 'Akwa, ọgwụ, nleta na inyefe ọrụ';
+
+  @override
+  String get inventory => 'Ngwa ahịa (inventory)';
+
+  @override
+  String get inventoryHint => 'Ngwa dị, ihe e nyere iwu na ndị na-eweta ha';
 }

@@ -85,6 +85,9 @@ class AppLocalizationsHa extends AppLocalizations {
   String get sectionMoney => 'Biyan kuɗi';
 
   @override
+  String get sectionHospital => 'Tafiyar da asibiti';
+
+  @override
   String get sectionPhones => 'Wayoyi da aiki ba intanet';
 
   @override
@@ -107,4 +110,10 @@ class AppLocalizationsHa extends AppLocalizations {
 
   @override
   String get wardsHint => 'Gadaje, magunguna, zagaye da miƙa aiki';
+
+  @override
+  String get inventory => 'Kayan ajiya (inventory)';
+
+  @override
+  String get inventoryHint => 'Kaya, oda da masu kawo kaya';
 }

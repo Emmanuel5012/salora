@@ -26,6 +26,7 @@
   "queuesHint": "Ẹni tó ń dúró, ẹni tí a pè, ẹni tí a ń tọ́jú",
   "sectionCare": "Àwọn aláìsàn àti ìtọ́jú",
   "sectionMoney": "Ìsanwó",
+  "sectionHospital": "Ìṣàkóso ilé ìwòsàn",
   "sectionPhones": "Àwọn fóònù àti iṣẹ́ láìsí íńtánẹ́ẹ̀tì",
   "home": "Ojú-ìwé àkọ́kọ́",
   "criticalResults": "Àwọn èsì eléwu (critical)",
@@ -33,5 +34,7 @@
   "laboratory": "Yàrá àyẹ̀wò (laboratory)",
   "laboratoryHint": "Àpẹẹrẹ, èsì àti ìfìdímúlẹ̀",
   "wards": "Yàrá ìtọ́jú aláìsàn (wards)",
-  "wardsHint": "Ibùsùn, oògùn, àbẹ̀wò àti fífi iṣẹ́ lé ara lọ́wọ́"
+  "wardsHint": "Ibùsùn, oògùn, àbẹ̀wò àti fífi iṣẹ́ lé ara lọ́wọ́",
+  "inventory": "Àkójọ ẹrù (inventory)",
+  "inventoryHint": "Ẹrù tó wà, ìbéèrè ọjà àti àwọn olùpèsè"
 }

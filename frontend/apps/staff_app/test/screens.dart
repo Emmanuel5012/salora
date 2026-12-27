@@ -19,6 +19,11 @@ import 'package:salora_staff/features/encounters/encounter_screen.dart';
 import 'package:salora_staff/features/encounters/note_screen.dart';
 import 'package:salora_staff/features/home/dashboard.dart';
 import 'package:salora_staff/features/home/home_screen.dart';
+import 'package:salora_staff/features/inventory/buying.dart';
+import 'package:salora_staff/features/inventory/inventory_repository.dart';
+import 'package:salora_staff/features/inventory/inventory_screen.dart';
+import 'package:salora_staff/features/inventory/item_screen.dart';
+import 'package:salora_staff/features/inventory/receive_screen.dart';
 import 'package:salora_staff/features/lab/critical_results_screen.dart';
 import 'package:salora_staff/features/lab/lab_culture_screen.dart';
 import 'package:salora_staff/features/lab/lab_qc_screen.dart';
@@ -66,6 +71,7 @@ const permissions = [
   'patients.view', 'patients.register', 'patients.update', 'patient-history.view', 'appointments.view', 'appointments.manage', 'queues.manage', 'vitals.record', 'clinical-notes.view', 'clinical-notes.write', 'clinical-notes.sign',
   'nursing.manage', 'encounters.manage', 'lab-results.view', 'lab-results.release', 'prescriptions.view', 'prescriptions.write', 'prescriptions.dispense', 'inventory.view', 'billing.view', 'billing.manage', 'payments.take', 'pharmacy.manage', 'insurance.manage', 'referrals.manage', 'sync.devices.manage',
   'critical-results.acknowledge', 'lab-results.enter', 'lab-results.verify', 'lab-samples.collect', 'lab-samples.manage', 'lab-requests.create', 'lab-qc.manage', 'emergency.manage', 'admissions.manage', 'finance.reports', 'reports.view', 'facilities.manage',
+  'inventory.manage', 'inventory.adjust', 'procurement.manage', 'procurement.approve',
 ];
 
 final patient = PatientSummary(id: 'p1', mrn: 'MRN-0000001', name: 'Oluwadamilola Adeyemi-Okonkwo', dateOfBirth: '1990-05-17', sex: 'female', status: 'active', registeredFacilityId: 'f1');
@@ -86,6 +92,25 @@ Map<String, dynamic> _rx(String status) => {
       'item_state': [for (final (id, mapped, controlled) in [('i1', true, false), ('i2', true, true), ('i3', status != 'issued', false)]) {'id': id, 'mapped': mapped, 'is_controlled': controlled, 'dispensed': 0, 'remaining': 10, 'medication': mapped ? {'id': 'm$id', 'generic_name': 'Medicine', 'brand_name': null, 'form': 'tablet', 'strength': '500 mg'} : null}],
       'warnings': [for (final (type, words) in [('allergy', 'Recorded allergy matches penicillin'), ('interaction', 'Increases drowsiness'), ('unmapped_medication', 'Cough syrup is not linked')]) {'type': type, 'severity': 'major', 'detail': words, 'needs_override': type == 'allergy', 'needs_acknowledgement': true}],
     };
+/// The stock, with an item in every state and two places.
+Map<String, dynamic> _stocked(String id, String name, Map<String, dynamic> more) => {
+      'id': id, 'code': 'CON-$id', 'name': name, 'type': 'consumable', 'unit': 'box', 'reorder_level': '20.000', 'track_expiry': true, 'is_active': true, 'on_hand': '1680.000', 'expired': '0.000', 'on_order': '0.000', 'low': false, 'next_expiry': '2028-08-31', 'expires_soon': false,
+      'places': [{'location_id': 'pl1', 'name': 'Central medical store', 'on_hand': '1500.000', 'expired': '0.000'}, {'location_id': 'pl2', 'name': 'Female medical ward cupboard', 'on_hand': '180.000', 'expired': '0.000'}], ...more,
+    };
+final _low = _stocked('it2', 'Intravenous cannula, size 20, with injection port', {'on_hand': '12.000', 'expired': '40.000', 'on_order': '200.000', 'low': true, 'next_expiry': '2027-03-31', 'expires_soon': true});
+final _buyLines = [for (final (i, n, got) in [('it1', 'Examination gloves, medium', '100.000'), ('it2', 'Intravenous cannula, size 20, with injection port', '0.000')]) {'id': 'bl$i', 'item_id': i, 'name': n, 'code': 'CON-$i', 'unit': 'box', 'track_expiry': true, 'quantity': '1200.000', 'quantity_ordered': '1200.000', 'quantity_received': got, 'unit_cost_minor': 1250000, 'on_hand': '12.000', 'reorder_level': '20.000'}];
+Map<String, dynamic> _asked(String status, [Map<String, dynamic> more = const {}]) => {
+      'id': 'rq-$status', 'facility_id': 'f1', 'status': status, 'requested_by_name': 'Oluwadamilola Adeyemi-Okonkwo', 'mine': false, 'created_at': '2027-03-01T08:00:00Z', 'notes': 'Two wards run out before the end of the week.', 'items': _buyLines,
+      'decided_by_name': status == 'submitted' ? null : 'Chukwuemeka Nwachukwu-Eze', 'decided_at': status == 'submitted' ? null : '2027-03-01T10:00:00Z', 'decision_note': status == 'rejected' ? 'We have enough until April.' : null, 'order': null,
+      'allowed': {'decide': status == 'submitted', 'order': status == 'approved'}, ...more,
+    };
+Map<String, dynamic> _bought(String status, [Map<String, dynamic> more = const {}]) => {
+      'id': 'po-$status', 'po_number': 'PO-000012', 'facility_id': 'f1', 'status': status, 'supplier_name': 'Invented Medical Supplies and Logistics Limited', 'created_by_name': 'Oluwadamilola Adeyemi-Okonkwo', 'mine': status == 'draft', 'created_at': '2027-03-01T08:00:00Z',
+      'approved_by_name': 'Chukwuemeka Nwachukwu-Eze', 'approved_at': status == 'draft' ? null : '2027-03-01T10:00:00Z', 'expected_date': '2027-02-28', 'notes': 'Deliver at the back gate before noon.', 'total_minor': 3000000000, 'items': _buyLines,
+      'allowed': {'approve': false, 'cancel': true, 'receive': status != 'draft'},
+      'receipts': [{'grn_number': 'GRN-000004', 'received_at': '2027-03-02T07:00:00Z', 'received_by_name': 'Oluwadamilola Adeyemi-Okonkwo', 'location_name': 'Central medical store', 'notes': 'One box was wet and went back.', 'items': [{..._buyLines.first, 'quantity': '100.000', 'batch_number': 'LOT-2027-1181', 'expiry_date': '2028-08-31'}]}], ...more,
+    };
+
 final _visit = {
   'id': 'v1', 'patient_id': 'p1', 'facility_id': 'f1', 'type': 'outpatient', 'status': 'open', 'started_at': '2027-03-02T07:00:00Z', 'ended_at': null, 'disposition': null, 'chief_complaint': 'Cough and fever for three days', 'follow_up_instructions': 'Come back in one week',
   'diagnoses': [{'description': 'Malaria', 'is_primary': true}], 'vital_signs': [{'recorded_at': '2027-03-02T07:10:00Z', 'pulse_bpm': 80, 'temperature_c': 38.2, 'systolic_mmhg': 120, 'diastolic_mmhg': 80}],
@@ -236,6 +261,24 @@ void _answers(FakeServer s) {
     {'recorded_at': '2027-03-01T07:10:00Z', 'pulse_bpm': 84},
   ]);
   dashboardAnswers(s);
+  s.routes['GET inventory/overview'] = (r) => json({'data': [
+        _stocked('it1', 'Examination gloves, medium', {}), _low, _stocked('it3', 'Surgical blade', {'on_hand': '0.000', 'low': true, 'places': []}), _stocked('it4', 'Old thermometer', {'is_active': false, 'on_hand': '2.000'}),
+      ], 'meta': {'items': 4, 'low': 2, 'unused': 1, 'more': true}});
+  one('inventory-items/it2', {..._low, 'stock': [
+    for (final (b, p, name, q, e) in [('ba1', 'pl1', 'Central medical store', '40.000', '2027-02-10'), ('ba2', 'pl1', 'Central medical store', '9.000', '2027-03-31'), ('ba3', 'pl2', 'Female medical ward cupboard', '3.000', '2028-08-31')])
+      {'location_id': p, 'location': name, 'facility_id': 'f1', 'location_active': true, 'batch_id': b, 'batch_number': 'LOT-2027-$b', 'expiry_date': e, 'expired': b == 'ba1', 'quantity': q},
+  ], 'movements': [
+    for (final (i, reason) in ['receipt', 'transfer_out', 'transfer_in', 'adjustment', 'dispense', 'sale', 'sale_return', 'expiry_writeoff', 'opening'].indexed)
+      {'id': i, 'quantity_delta': i.isEven ? '1200.000' : '-3.000', 'reason': reason, 'batch_number': 'LOT-2027-1181', 'location': 'Female medical ward cupboard', 'actor_name': 'Oluwadamilola Adeyemi-Okonkwo', 'note': 'Two boxes were wet after the roof leaked', 'created_at': '2027-03-01 09:30:00'},
+  ]});
+  list('stock-locations', [for (final (i, n) in [('pl1', 'Central medical store'), ('pl2', 'Female medical ward cupboard')]) {'id': i, 'name': n, 'type': 'store', 'facility_id': 'f1', 'is_active': true}]);
+  list('suppliers', [for (final (i, on) in [('su1', true), ('su2', false)]) {'id': i, 'name': 'Invented Medical Supplies and Logistics Limited $i', 'contact_name': 'Oluwadamilola Adeyemi-Okonkwo', 'phone': '0800 000 0000', 'email': 'orders@supplies.example', 'address': '12 Invented Close, off Long Street, Ikeja', 'is_active': on}]);
+  list('purchase-requests', [for (final st in ['submitted', 'approved', 'rejected', 'ordered', 'cancelled']) _asked(st)]);
+  list('purchase-orders', [for (final st in ['draft', 'approved', 'partially_received', 'received', 'cancelled']) _bought(st)]);
+  one('purchase-requests/rq-submitted', _asked('submitted'));
+  one('purchase-requests/rq-approved', _asked('approved', {'order': {'id': 'po-draft', 'po_number': 'PO-000012'}}));
+  one('purchase-orders/po-draft', _bought('draft'));
+  one('purchase-orders/po-partially_received', _bought('partially_received'));
   one('clinical-notes/n1', {'id': 'n1', 'encounter_id': 'v1', 'patient_id': 'p1', 'type': 'soap', 'latest_version_no': 2, 'signed': true, 'content': 'S: cough and fever for three days.\nO: temperature 38.2.\nA: malaria.\nP: treat and review.', 'versions': [for (final v in [1, 2]) {'version_no': v, 'kind': 'draft', 'content': 'S: cough', 'created_at': '2027-03-02T07:30:00Z', 'signed_at': v == 2 ? '2027-03-02T07:40:00Z' : null}], 'amendments': [{'reason': 'Wrong temperature'}]});
   s.routes['GET clinical-notes/n2'] = (r) => json({'data': {'id': 'n2', 'encounter_id': 'v1', 'patient_id': 'p1', 'type': 'nursing', 'latest_version_no': 1, 'signed': false, 'content': 'Patient comfortable.', 'versions': [], 'amendments': []}});
   list('referrals', [{'id': 'rf1', 'to_name': 'Teaching Hospital', 'specialty': 'Cardiology', 'status': 'sent', 'urgency': 'urgent', 'created_at': '2027-03-02T07:00:00Z'}]);
@@ -262,7 +305,7 @@ void dashboardAnswers(FakeServer s) {
   data('admissions/occupancy', {'w1': {'occupied': 18, 'available': 2, 'cleaning': 1}, 'w2': {'available': 6}});
   data('emergency/board', [for (final (st, c) in [('waiting_triage', null), ('waiting', 'red'), ('waiting', 'yellow'), ('in_treatment', 'red')]) {'id': 'em$c$st', 'status': st, 'triage_category': c}]);
   data('inventory/reorder-alerts', [{'name': 'Paracetamol 500mg tablets', 'on_hand': '10.000', 'reorder_level': '50.000', 'unit': 'tablet'}]);
-  data('inventory/expiring', [{'expired': false}, {'expired': true}]);
+  data('inventory/expiring', [for (final (e, d) in [(true, '2027-02-10'), (false, '2027-03-31')]) {'expired': e, 'expiry_date': d, 'item_id': 'it2', 'name': 'Intravenous cannula, size 20, with injection port', 'unit': 'box', 'batch_number': 'LOT-2027-1181', 'quantity': '40.000', 'location': 'Central medical store', 'location_id': 'pl1', 'batch_id': 'b$e', 'facility_id': 'f1'}]);
   data('finance/collections', [{'method': 'cash', 'payments': 4, 'total_minor': 125000000}, {'method': 'bank_transfer', 'payments': 2, 'total_minor': 60000000}]);
   data('reports/operations', {'appointments': {'completed': 120, 'no_show': 14}, 'encounters': {'outpatient': 98, 'emergency': 22}, 'admissions': {'admitted': 12, 'discharged': 9}, 'emergency': {'visits': 22, 'average_wait_to_treatment_minutes': 17.6}});
 }
@@ -366,6 +409,19 @@ class Screens {
         'ward handovers': () => _page((nursing, ward) => HandoversPart(ward: ward, repository: nursing, now: () => _now)),
         'handover': () => HandoverScreen(handoverId: 'ho1', now: () => _now),
         'write a handover': () => WriteHandoverScreen(ward: _w1, repository: NursingRepository(_offline.rig.session.api), now: () => _now),
+        'stock': () => InventoryScreen(now: () => _now),
+        'stock that needs attention': () => InventoryScreen(part: 'attention', now: () => _now),
+        'ordering': () => InventoryScreen(part: 'buying', now: () => _now),
+        'suppliers': () => InventoryScreen(part: 'suppliers', now: () => _now),
+        'stock item': () => ItemScreen(itemId: 'it2', facilityId: 'f1', now: () => _now),
+        'ask for supplies': () => AskScreen(facilityId: 'f1', items: [StockedItem.fromJson(_low)]),
+        'choose an item': () => PickItemScreen(repository: InventoryRepository(_offline.rig.session.api), facilityId: 'f1'),
+        'request for supplies': () => const RequestScreen(requestId: 'rq-submitted'),
+        'approved request': () => const RequestScreen(requestId: 'rq-approved'),
+        'new order': () => OrderForm(facilityId: 'f1', request: BuyRequest.fromJson(_asked('approved')), now: () => _now),
+        'order to a supplier': () => PurchaseScreen(orderId: 'po-partially_received', now: () => _now),
+        'order to approve': () => PurchaseScreen(orderId: 'po-draft', now: () => _now),
+        'receive goods': () => ReceiveScreen(order: BuyOrder.fromJson(_bought('approved')), now: () => _now),
         'visits': () => EncounterListScreen(patient: patient),
         'visit': () => EncounterScreen(patient: patient, encounterId: 'v1'),
         'signed note': () => const NoteScreen(noteId: 'n1'),

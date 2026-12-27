@@ -26,6 +26,7 @@
   "queuesHint": "Wa ke jira, wa aka kira, wa ake dubawa",
   "sectionCare": "Marasa lafiya da kulawa",
   "sectionMoney": "Biyan kuɗi",
+  "sectionHospital": "Tafiyar da asibiti",
   "sectionPhones": "Wayoyi da aiki ba intanet",
   "home": "Shafin farko",
   "criticalResults": "Sakamako mai haɗari (critical)",
@@ -33,5 +34,7 @@
   "laboratory": "Dakin gwaje-gwaje",
   "laboratoryHint": "Samfura, sakamako da tantancewa",
   "wards": "Dakunan kwanciya (wards)",
-  "wardsHint": "Gadaje, magunguna, zagaye da miƙa aiki"
+  "wardsHint": "Gadaje, magunguna, zagaye da miƙa aiki",
+  "inventory": "Kayan ajiya (inventory)",
+  "inventoryHint": "Kaya, oda da masu kawo kaya"
 }

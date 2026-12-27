@@ -265,6 +265,18 @@ void main() {
       expect(find.byType(ErrorBanner), findsOneWidget);
     });
 
+    testWidgets('tells who approves supplies how many wait for them, not what they asked for themselves', (t) async {
+      Map<String, dynamic> thing(String id, String may, bool yes) => {'id': id, 'facility_id': 'f1', 'status': 'x', 'items': [], 'mine': !yes, 'allowed': {may: yes}};
+      await _open(t, const ['inventory.view', 'procurement.approve'], answers: (s) {
+        s.routes['GET purchase-requests'] = (r) => json({'data': [thing('r1', 'decide', true), thing('r2', 'decide', true), thing('r3', 'decide', false)]});
+        s.routes['GET purchase-orders'] = (r) => json({'data': [thing('o1', 'approve', true)]});
+      });
+      expect(find.text('Supplies to approve'), findsOneWidget);
+      expect(find.text('2 requests, 1 order'), findsOneWidget);
+      expect(find.text('Running the hospital'), findsOneWidget);
+      expect(find.text('Patients and care'), findsNothing);
+    });
+
     testWidgets('leaves out what the hospital does not use', (t) async {
       await _open(t, ['billing.view', 'prescriptions.dispense'], answers: (s) => s.routes['GET pharmacy/prescriptions'] = (r) => json({'error': {'code': 'module_disabled', 'message': 'Not in your plan.'}}, 403));
       expect(find.text('Prescriptions to check'), findsNothing);

@@ -414,4 +414,112 @@ class InventoryTest extends TestCase
         $this->as($this->approver)->postJson("/api/v1/purchase-orders/{$poId}/approve")->assertStatus(409);
         $this->as($this->manager)->postJson("/api/v1/purchase-orders/{$poId}/cancel")->assertStatus(409);
     }
+
+    // ------------------------------------------------------------ what the stock pages read
+
+    public function test_the_overview_shows_what_a_facility_has_what_is_low_and_what_is_coming(): void
+    {
+        $f2 = $this->makeFacility($this->org, 'F2');
+        $elsewhere = $this->as($this->admin)->postJson('/api/v1/stock-locations', ['facility_id' => $f2->id, 'name' => 'Other store'])->json('data.id');
+        $ward = $this->as($this->manager)->postJson('/api/v1/stock-locations', ['facility_id' => $this->f1->id, 'name' => 'Ward shelf', 'type' => 'ward'])->json('data.id');
+        $tape = $this->as($this->manager)->postJson('/api/v1/inventory-items', ['code' => 'TAPE', 'name' => 'Tape', 'unit' => 'roll'])->json('data.id');
+        $this->stock($this->itemId, 6, '+30 days', 'SOON');
+        $this->stock($this->itemId, 3, '+1 year', 'LATER', $ward);
+        $this->stock($this->itemId, 5, '+1 year', 'LATER', $elsewhere);
+        $old = $this->stock($this->itemId, 2, '+2 days', 'OLD');
+        DB::table('inventory_batches')->where('id', $old->id)->update(['expiry_date' => now()->subDay()->format('Y-m-d')]);
+        $po = $this->newPo([['item_id' => $this->itemId, 'quantity' => 20, 'unit_cost_minor' => 100]])->json('data.id');
+        $this->as($this->approver)->postJson("/api/v1/purchase-orders/{$po}/approve")->assertOk();
+
+        $look = fn (string $more = '', $who = null) => $this->as($who ?? $this->manager)->getJson("/api/v1/inventory/overview?facility_id={$this->f1->id}{$more}")->assertOk()->json();
+        $all = $look();
+        $gloves = $all['data'][0];
+        $this->assertSame(['GLV-M', '9.000', '2.000', '20.000', true, now()->addDays(30)->format('Y-m-d'), true],
+            [$gloves['code'], $gloves['on_hand'], $gloves['expired'], $gloves['on_order'], $gloves['low'], $gloves['next_expiry'], $gloves['expires_soon']]);
+        $this->assertSame([['Main store', '6.000', '2.000'], ['Ward shelf', '3.000', '0.000']], array_map(fn ($p) => [$p['name'], $p['on_hand'], $p['expired']], $gloves['places']));
+        $this->assertSame(['Tape', '0.000', false, null, []], [$all['data'][1]['name'], $all['data'][1]['on_hand'], $all['data'][1]['low'], $all['data'][1]['next_expiry'], $all['data'][1]['places']], 'No order level, so it is never low.');
+        $this->assertSame(['items' => 2, 'low' => 1, 'unused' => 0, 'more' => false, 'soon_days' => 90], $all['meta']);
+        $this->assertSame(['GLV-M'], array_column($look('&show=low')['data'], 'code'));
+        $this->assertSame(['TAPE'], array_column($look('&q=tap')['data'], 'code'));
+
+        // Out of use: gone from the list, unless some of it is still there.
+        $this->as($this->manager)->patchJson("/api/v1/inventory-items/{$tape}", ['is_active' => false])->assertOk();
+        $this->as($this->manager)->patchJson("/api/v1/inventory-items/{$this->itemId}", ['is_active' => false])->assertOk();
+        $this->assertSame(['GLV-M'], array_column($look()['data'], 'code'));
+        $this->assertSame(['GLV-M', 'TAPE'], array_column($look('&show=unused')['data'], 'code'));
+
+        $this->as($this->manager)->getJson("/api/v1/inventory/overview?facility_id={$f2->id}")->assertNotFound();
+        $this->as($this->member($this->org, 'Cashier', [$this->f1->id]))->getJson("/api/v1/inventory/overview?facility_id={$this->f1->id}")->assertForbidden();
+    }
+
+    public function test_one_item_shows_its_batches_and_its_history_with_names(): void
+    {
+        $this->stock($this->itemId, 6, '+30 days', 'SOON');
+        $later = $this->stock($this->itemId, 4, '+1 year', 'LATER');
+        $this->as($this->manager)->postJson('/api/v1/stock-adjustments', ['location_id' => $this->storeId, 'item_id' => $this->itemId, 'batch_id' => $later->id, 'quantity_delta' => -1, 'reason_code' => 'damage', 'note' => 'Torn box'])->assertCreated();
+
+        $item = $this->as($this->approver)->getJson("/api/v1/inventory-items/{$this->itemId}")->assertOk()->json('data');
+        $this->assertSame(['9.000', '0.000', '0.000', true, true], [$item['on_hand'], $item['expired'], $item['on_order'], $item['low'], $item['expires_soon']]);
+        $this->as($this->approver)->getJson("/api/v1/inventory-items/{$this->itemId}?facility_id={$this->f1->id}")->assertOk()->assertJsonPath('data.on_hand', '9.000');
+        $this->as($this->approver)->getJson("/api/v1/inventory-items/{$this->itemId}?facility_id={$this->makeFacility($this->org, 'F3')->id}")->assertNotFound();
+        $this->assertSame([['SOON', '6.000', 'Main store', false], ['LATER', '3.000', 'Main store', false]], array_map(fn ($s) => [$s['batch_number'], $s['quantity'], $s['location'], $s['expired']], $item['stock']));
+        $last = $item['movements'][0];
+        $this->assertSame(['adjustment', '-1.000', 'Torn box', $this->manager->name, 'Main store', 'LATER'], [$last['reason'], number_format((float) $last['quantity_delta'], 3, '.', ''), $last['note'], $last['actor_name'], $last['location'], $last['batch_number']]);
+        $this->assertSame('Examination gloves (M)', $this->as($this->manager)->getJson('/api/v1/stock-movements')->json('data.0.item_name'));
+
+        // Someone at another place of the same hospital sees the item, but not what is here.
+        $far = $this->member($this->org, 'Inventory Manager', [$this->makeFacility($this->org, 'F2')->id]);
+        $this->as($far)->getJson("/api/v1/inventory-items/{$this->itemId}")->assertOk()->assertJsonPath('data.stock', [])->assertJsonPath('data.movements', []);
+        $b = $this->makeOrg('Other Org', 'professional');
+        $this->as($this->member($b, 'Inventory Manager'), $b)->getJson("/api/v1/inventory-items/{$this->itemId}")->assertNotFound();
+    }
+
+    public function test_stock_that_is_already_there_can_be_entered_with_its_batch(): void
+    {
+        $enter = fn (array $more, $who = null) => $this->as($who ?? $this->manager)->postJson('/api/v1/stock-adjustments', $more + ['location_id' => $this->storeId, 'item_id' => $this->itemId,
+            'batch_number' => 'SHELF-1', 'expiry_date' => now()->addYear()->format('Y-m-d'), 'quantity_delta' => 40, 'reason_code' => 'opening', 'note' => 'First count of the store']);
+        $enter([])->assertCreated();
+        $enter(['quantity_delta' => 2, 'reason_code' => 'found', 'note' => 'Behind the door'])->assertCreated();
+        $this->assertSame(1, DB::table('inventory_batches')->count());
+        $this->assertSame(42.0, $this->balance(DB::table('inventory_batches')->value('id')));
+        $this->assertSame([], $this->inTenant($this->org, fn () => app(InventoryService::class)->reconcile()));
+
+        $enter(['expiry_date' => now()->addMonth()->format('Y-m-d')])->assertStatus(422)->assertJsonPath('error.code', 'batch_expiry_mismatch');
+        $enter(['batch_number' => 'OLD', 'expiry_date' => now()->subDay()->format('Y-m-d')])->assertStatus(422)->assertJsonPath('error.code', 'expiry_required');
+        $enter(['batch_number' => 'NODATE', 'expiry_date' => null])->assertStatus(422)->assertJsonPath('error.code', 'expiry_required');
+        $enter(['quantity_delta' => -5])->assertStatus(422);
+        $enter(['batch_id' => DB::table('inventory_batches')->value('id')])->assertStatus(422);
+        $enter([], $this->approver)->assertForbidden();
+        $this->assertSame(1, DB::table('inventory_batches')->count(), 'A refused entry leaves no batch behind.');
+    }
+
+    public function test_requests_and_orders_carry_names_and_what_the_reader_may_do(): void
+    {
+        $id = $this->as($this->manager)->postJson('/api/v1/purchase-requests', ['facility_id' => $this->f1->id, 'items' => [['item_id' => $this->itemId, 'quantity' => 30]]])->assertCreated()->json('data.id');
+        $mine = $this->as($this->manager)->getJson("/api/v1/purchase-requests/{$id}")->assertOk()->json('data');
+        $this->assertSame(['0.000', '10.000'], [$mine['items'][0]['on_hand'], $mine['items'][0]['reorder_level']], 'What is left, for whoever decides.');
+        $this->assertSame([$this->manager->name, 'Examination gloves (M)', 'box', true, false, false], [$mine['requested_by_name'], $mine['items'][0]['name'], $mine['items'][0]['unit'], $mine['mine'], $mine['allowed']['decide'], $mine['allowed']['order']]);
+        $this->as($this->approver)->getJson('/api/v1/purchase-requests')->assertJsonPath('data.0.allowed.decide', true);
+        $this->as($this->approver)->postJson("/api/v1/purchase-requests/{$id}/decision", ['decision' => 'approve'])->assertOk();
+        $this->as($this->manager)->getJson("/api/v1/purchase-requests/{$id}")->assertJsonPath('data.allowed.order', true)->assertJsonPath('data.decided_by_name', $this->approver->name);
+
+        $order = fn () => $this->as($this->manager)->postJson('/api/v1/purchase-orders', ['facility_id' => $this->f1->id, 'supplier_id' => $this->supplierId, 'request_id' => $id, 'items' => [['item_id' => $this->itemId, 'quantity' => 30, 'unit_cost_minor' => 1000]]]);
+        $po = $order()->assertCreated()->json('data.id');
+        $this->as($this->manager)->getJson("/api/v1/purchase-requests/{$id}")->assertJsonPath('data.order.id', $po)->assertJsonPath('data.allowed.order', false);
+        $this->as($this->manager)->getJson("/api/v1/purchase-orders/{$po}")->assertOk()->assertJsonPath('data.supplier_name', 'MedSupply Ltd')->assertJsonPath('data.allowed', ['approve' => false, 'cancel' => true, 'receive' => false]);
+
+        // Called off: what was asked for is still needed, and can be ordered from somebody else.
+        $this->as($this->manager)->postJson("/api/v1/purchase-orders/{$po}/cancel")->assertOk();
+        $this->as($this->manager)->getJson("/api/v1/purchase-requests/{$id}")->assertJsonPath('data.status', 'approved')->assertJsonPath('data.order', null);
+        $po = $order()->assertCreated()->json('data.id');
+        $this->as($this->approver)->postJson("/api/v1/purchase-orders/{$po}/approve")->assertOk();
+        $line = $this->as($this->manager)->getJson("/api/v1/purchase-orders/{$po}")->assertJsonPath('data.allowed.receive', true)->json('data.items.0.id');
+        $this->as($this->manager)->postJson("/api/v1/purchase-orders/{$po}/receipts", ['location_id' => $this->storeId, 'lines' => [['po_item_id' => $line, 'quantity' => 10, 'batch_number' => 'N1', 'expiry_date' => now()->addYear()->format('Y-m-d')]]])->assertCreated();
+        $got = $this->as($this->approver)->getJson("/api/v1/purchase-orders/{$po}")->assertOk()->json('data');
+        $this->assertSame(['partially_received', $this->manager->name, 'Main store', 'N1', false], [$got['status'], $got['receipts'][0]['received_by_name'], $got['receipts'][0]['location_name'], $got['receipts'][0]['items'][0]['batch_number'], $got['allowed']['receive']]);
+
+        $far = $this->member($this->org, 'Inventory Manager', [$this->makeFacility($this->org, 'F2')->id]);
+        $this->as($far)->getJson("/api/v1/purchase-orders/{$po}")->assertNotFound();
+        $this->as($far)->getJson("/api/v1/purchase-requests/{$id}")->assertNotFound();
+    }
 }

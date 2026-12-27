@@ -253,6 +253,12 @@ abstract class AppLocalizations {
   /// **'Payments'**
   String get sectionMoney;
 
+  /// No description provided for @sectionHospital.
+  ///
+  /// In en, this message translates to:
+  /// **'Running the hospital'**
+  String get sectionHospital;
+
   /// No description provided for @sectionPhones.
   ///
   /// In en, this message translates to:
@@ -300,6 +306,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Beds, medicines, rounds and handovers'**
   String get wardsHint;
+
+  /// No description provided for @inventory.
+  ///
+  /// In en, this message translates to:
+  /// **'Inventory'**
+  String get inventory;
+
+  /// No description provided for @inventoryHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Stock, orders and suppliers'**
+  String get inventoryHint;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

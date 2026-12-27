@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Modules\Inventory\Services\InventoryService;
 use App\Modules\Laboratory\Models\LabRequest;
 use App\Modules\Platform\Demo\DemoHospital;
+use App\Modules\Platform\Demo\DemoStock;
 use App\Modules\Platform\Models\Organization;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
@@ -63,10 +65,11 @@ class DemoLoadTest extends TestCase
         $d = $this->load()->assertOk()->json('data');
         $this->assertTrue($d['created']);
         $this->assertSame([], $d['not_loaded']);
-        $this->assertSame(['patients' => 13, 'visits' => 9, 'laboratory requests' => 7, 'hospital stays' => 4, 'prescriptions' => 10, 'medicine records' => 11, 'handovers' => 3, 'appointments' => 13, 'bills' => 6], $d['added']);
+        $this->assertSame(['patients' => 13, 'visits' => 9, 'laboratory requests' => 7, 'hospital stays' => 4, 'prescriptions' => 10, 'medicine records' => 11, 'handovers' => 3, 'appointments' => 13, 'bills' => 6,
+            'requests for supplies' => 3, 'orders to suppliers' => 3], $d['added']);
         $this->assertSame('DEMO Salora Teaching Hospital', $d['organization']['name']);
         $this->assertSame('0', ini_get('max_execution_time'), 'A process without a time limit is not given one.');
-        $this->assertCount(12, $d['accounts']);
+        $this->assertCount(13, $d['accounts']);
         $this->assertGreaterThanOrEqual(20, strlen($d['password']));
 
         $this->assertEquals(['waiting' => 5, 'visits' => 8, 'in a bed' => 4, 'free beds' => 8, 'beds being cleaned' => 1, 'beds out of use' => 1, 'emergency' => 3, 'dangerous results' => 2, 'asked for a time' => 6, 'booked' => 2,
@@ -272,6 +275,59 @@ class DemoLoadTest extends TestCase
         $as('receptionist')->postJson("/api/v1/marketplace/booking-requests/{$id}/patient", ['register_new' => true])->assertOk();
         $this->assertSame(['Adaeze Demopatient'], array_column($online(), 'name'));
         $this->assertSame(1, DB::table('appointments as a')->join('patients as p', 'p.id', '=', 'a.patient_id')->where('p.last_name', 'Demonewcomer')->where('a.status', 'confirmed')->count());
+    }
+
+    public function test_the_stores_have_something_at_every_step_and_a_later_day_brings_back_what_was_dealt_with(): void
+    {
+        $this->load()->assertOk();
+        $org = app(DemoHospital::class)->find();
+        $facility = DB::table('facilities')->where('organization_id', $org->id)->where('code', 'DEMO1')->value('id');
+        $as = fn (string $role) => $this->actingAsMember(User::query()->where('email', DemoHospital::email($role))->firstOrFail(), $org);
+        $look = fn () => collect($as('Inventory Manager')->getJson("/api/v1/inventory/overview?facility_id={$facility}")->assertOk()->json('data'))->keyBy('code');
+        $statuses = fn (string $table) => DB::table($table)->where('organization_id', $org->id)->orderBy('status')->pluck('status')->countBy()->all();
+
+        $stock = $look();
+        $this->assertSame(['160.000', true, '400.000'], [$stock['DEMO-SYR5']['on_hand'], $stock['DEMO-SYR5']['low'], $stock['DEMO-SYR5']['on_order']], 'Running low, and more is on its way.');
+        $this->assertSame(['0.000', true, 'DEMO Ward Cupboard'], [$stock['DEMO-SUTURE']['on_hand'], $stock['DEMO-CANN20']['low'], $stock['DEMO-GLOVE']['places'][1]['name']]);
+        $this->assertSame(['22.000', true, true], [$stock['DEMO-TAPE']['on_hand'], $stock['DEMO-MASK']['expires_soon'], $stock['DEMO-GAUZE']['expires_soon']]);
+        $this->assertSame([['approved' => 1, 'ordered' => 1, 'submitted' => 1], ['draft' => 1, 'partially_received' => 1, 'received' => 1]], [$statuses('purchase_requests'), $statuses('purchase_orders')]);
+        $this->assertSame([], $this->inTenant($org, fn () => app(InventoryService::class)->reconcile()));
+
+        // The administrator can decide what the inventory manager asked for: the demo shows both sides.
+        $draft = DB::table('purchase_orders')->where('organization_id', $org->id)->where('status', 'draft')->value('id');
+        $as('Inventory Manager')->postJson("/api/v1/purchase-orders/{$draft}/approve")->assertForbidden();
+        $as('Hospital Administrator')->postJson("/api/v1/purchase-orders/{$draft}/approve")->assertOk();
+        $waiting = DB::table('purchase_requests')->where('organization_id', $org->id)->where('status', 'submitted')->value('id');
+        $as('Hospital Administrator')->postJson("/api/v1/purchase-requests/{$waiting}/decision", ['decision' => 'reject', 'note' => 'Not now'])->assertOk();
+
+        Carbon::setTestNow(now()->addDays(3));
+        $d = $this->load()->assertOk()->json('data');
+        $this->assertSame([], $d['not_loaded']);
+        $this->assertSame([1, 1], [$d['added']['requests for supplies'], $d['added']['orders to suppliers']], 'Only what was dealt with is brought back.');
+        $this->assertSame('4.000', $look()['DEMO-MASK']['expired'], 'What was about to expire has expired, and can be taken out.');
+        $store = DB::table('stock_locations')->where('organization_id', $org->id)->where('name', 'DEMO Central Store')->value('id');
+        $as('Inventory Manager')->postJson('/api/v1/stock/write-off-expired', ['location_id' => $store])->assertOk()->assertJsonPath('data.batches_written_off', 1);
+        $this->load()->assertOk();
+        $this->assertSame(['0.000', true], [$look()['DEMO-MASK']['expired'], $look()['DEMO-MASK']['expires_soon']]);
+    }
+
+    public function test_a_demo_made_before_the_stock_pages_gets_its_stores_and_its_inventory_manager(): void
+    {
+        // As it was: a dispensary with medicines, nothing else in the stores, and nobody who looks after them.
+        $this->mock(DemoStock::class)->shouldReceive('load')->once();
+        $this->load()->assertOk();
+        $this->app->offsetUnset(DemoStock::class);
+        $org = app(DemoHospital::class)->find();
+        $this->assertSame(['DEMO Dispensary'], DB::table('stock_locations')->pluck('name')->all());
+        $keeper = User::query()->where('email', DemoHospital::email('Inventory Manager'))->firstOrFail();
+        DB::table('user_facilities')->whereIn('membership_id', DB::table('organization_memberships')->where('user_id', $keeper->id)->select('id'))->delete();
+        DB::table('organization_memberships')->where('user_id', $keeper->id)->delete();
+        DB::table('users')->where('id', $keeper->id)->delete();
+
+        $d = $this->load()->assertOk()->json('data');
+        $this->assertSame([[], ['requests for supplies' => 3, 'orders to suppliers' => 3]], [$d['not_loaded'], $d['added']]);
+        $this->assertContains('demo.inventory-manager@salora-demo.example.test', array_column($d['accounts'], 'email'));
+        $this->assertSame(3, DB::table('stock_locations')->where('organization_id', $org->id)->count());
     }
 
     public function test_a_demo_made_before_a_ward_existed_gets_it_in_the_same_hospital(): void

@@ -19,23 +19,6 @@ List<String> bedLabels(String letters, int many, Iterable<Bed> there) {
   return [for (var i = 1; i <= many; i++) '$letters${last + i}'];
 }
 
-class _Frame extends StatelessWidget {
-  const _Frame({required this.title, required this.yes, required this.busy, required this.onYes, required this.children});
-
-  final String title, yes;
-  final bool busy;
-  final VoidCallback? onYes;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-        scrollable: true,
-        title: Text(title),
-        content: SizedBox(width: 420, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: children)),
-        actions: [TextButton(onPressed: busy ? null : () => Navigator.pop(context), child: const Text('Back')), FilledButton(onPressed: busy ? null : onYes, child: Text(busy ? 'Saving…' : yes))],
-      );
-}
-
 class _WardDialog extends StatefulWidget {
   const _WardDialog({required this.repository, this.ward});
 
@@ -91,7 +74,7 @@ class _WardDialogState extends State<_WardDialog> with Busy {
       });
 
   @override
-  Widget build(BuildContext context) => _Frame(
+  Widget build(BuildContext context) => FormDialog(
         title: widget.ward == null ? 'Add a ward' : 'Name and price',
         yes: widget.ward == null ? 'Add the ward' : 'Save',
         busy: busy,
@@ -146,7 +129,7 @@ class _BedsDialogState extends State<_BedsDialog> with Busy {
   @override
   Widget build(BuildContext context) {
     final labels = _labels;
-    return _Frame(
+    return FormDialog(
       title: 'Add beds to ${widget.ward.name}',
       yes: labels.length == 1 ? 'Add 1 bed' : 'Add ${labels.length} beds',
       busy: busy,
@@ -182,7 +165,7 @@ class _CloseDialogState extends State<_CloseDialog> with Busy {
   @override
   Widget build(BuildContext context) {
     final w = widget.ward;
-    return _Frame(
+    return FormDialog(
       title: w.isActive ? 'Close ${w.name}?' : 'Open ${w.name} again?',
       yes: w.isActive ? 'Close the ward' : 'Open the ward',
       busy: busy,
