@@ -87,9 +87,27 @@ class InventoryService
         return DB::transaction(function () use ($item, $location, $batch, $delta, $reasonCode, $note, $actor) {
             $adjustment = StockAdjustment::query()->create(['location_id' => $location->id, 'item_id' => $item->id, 'batch_id' => $batch->id,
                 'quantity_delta' => $this->fmt($delta), 'reason_code' => $reasonCode, 'note' => $note, 'actor_user_id' => $actor->id]);
-            $this->move($item->id, $batch->id, $location->id, $this->fmt($delta), 'adjustment', $actor, 'stock_adjustment', $adjustment->id, $note);
+            $this->move($item->id, $batch->id, $location->id, $this->fmt($delta), $reasonCode === 'opening' ? 'opening' : 'adjustment', $actor, 'stock_adjustment', $adjustment->id, $note);
 
             return $adjustment;
+        });
+    }
+
+    /** Stock that is on the shelf but not in the book, in a batch the book may not know yet. Only ever adds, and only what can still be used. */
+    public function enter(InventoryItem $item, StockLocation $location, string $batchNumber, ?string $expiry, string $quantity, string $reasonCode, string $note, User $actor): StockAdjustment
+    {
+        $this->assertPositive($quantity);
+        if (($item->track_expiry && $expiry === null) || ($expiry !== null && $expiry < now()->format('Y-m-d'))) {
+            throw new InventoryException('expiry_required', $expiry === null ? 'This item needs an expiry date.' : 'That batch has expired. Expired stock is not added.', 422);
+        }
+
+        return DB::transaction(function () use ($item, $location, $batchNumber, $expiry, $quantity, $reasonCode, $note, $actor) {
+            $batch = InventoryBatch::query()->firstOrCreate(['item_id' => $item->id, 'batch_number' => $batchNumber], ['expiry_date' => $expiry]);
+            if (! $batch->wasRecentlyCreated && $batch->expiry_date?->format('Y-m-d') !== $expiry) {
+                throw new InventoryException('batch_expiry_mismatch', 'That batch number already exists with a different expiry date.', 422);
+            }
+
+            return $this->adjust($item, $location, $batch, $quantity, $reasonCode, $note, $actor);
         });
     }
 

@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Inventory in the staff app
+- **The menu has "Inventory" now,** under a new heading "Running the hospital", for everybody who may see stock. It has up to four parts: Stock, Needs attention, Ordering and Suppliers. People who only look see the first two.
+- **Stock:** every item with how much can be used, where it is, and how it stands in words: enough, running low, out of stock, expires soon, on order. Expired stock is counted apart, because it must not be used. Search by name or code, or look at one place.
+- **The page of an item:** every batch, where it lies and until when it can be used, and what happened to it, with who did it and why. From here stock is moved to another place, counted again, or asked for.
+- **A count is corrected by writing what is really there.** The app works out the difference and says it ("This takes 3 boxes out of the book") before it is saved, with a reason and a note.
+- **A hospital can enter the stock it already has when it starts,** with batch and expiry date. Before this, stock could only come in through an order, so the shelves of a new hospital could not be written down at all.
+- **Needs attention:** what expired, place by place, to be taken out of the book after it was taken off the shelf; what is running low, to be asked for in one go (what is on order already is left out); and what expires within 90 days.
+- **Ordering:** somebody asks, somebody else approves, the order goes to a supplier, somebody else approves that too, and the goods are received. Every page says who has to act next. Nobody can approve their own request or order, and the page says so.
+- **Receiving goods:** people write what they counted, with the batch and the expiry date as printed on the pack ("08/2027" is understood, and shown as a full date). One item can come in several batches. What did not come stays open on the order. Nothing is filled in beforehand, so that nobody confirms a number they have not counted.
+- **Home:** "Running low" and "Batches expiring soon" lead to these pages. People who approve supplies see how many requests and orders wait for them.
+- **Changed rule:** when an order that came from a request is cancelled, the request can be ordered again. Before this it stayed "ordered" for ever, although nothing was coming.
+- **API:** `GET /inventory/overview`, `GET /inventory-items/{id}`, `GET /purchase-requests/{id}`, `GET /purchase-orders/{id}`; names and `allowed` on requests and orders; names on stock movements; `POST /stock-adjustments` takes a new batch. See API_DOCUMENTATION.md. No database change.
+- **Demo data:** a central store and a ward cupboard with gloves, syringes and the like, two invented suppliers, and a purchase at every step: waiting for a decision, approved, to be approved as an order, half delivered, finished. New account "Inventory Manager"; the Hospital Administrator approves. A demo loaded before this gets it all the next time the button is pressed.
+- **Not in the app yet:** counting a whole store in one session, closing a place, sending an order to the supplier (it is approved here, but someone still has to send it), returning goods to a supplier.
+- The menu words in Hausa, Igbo and Yoruba await review by a speaker.
+
 ### Online bookings in the staff app
 - **A time that a patient books on the website or in the patient app is now found in the staff app.** Before, it waited only in the hospital's own page of the admin portal, so a doctor who opened Appointments on that day saw nothing.
 - **Appointments** shows online bookings among that day's appointments, in the order of the clock, marked "Booked online, not confirmed". The top of the page says how many wait on any day and when the first one is, because a patient often books for a day nobody has opened yet. When online bookings cannot be loaded, the page says so instead of looking empty.

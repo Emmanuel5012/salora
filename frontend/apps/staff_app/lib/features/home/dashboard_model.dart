@@ -5,6 +5,7 @@ import '../../core/session.dart';
 import '../appointments/appointment_repository.dart';
 import '../appointments/online_booking_repository.dart';
 import '../billing/billing_repository.dart';
+import '../inventory/inventory_repository.dart';
 import '../lab/lab_repository.dart';
 import '../pharmacy/pharmacy_repository.dart';
 import '../queues/queue_repository.dart';
@@ -78,13 +79,19 @@ class DashboardModel extends ChangeNotifier {
     final rows = _rows(await _api.get('inventory/expiring', query: {'days': '90'}));
     return (soon: rows.where((r) => r['expired'] != true).length, expired: rows.where((r) => r['expired'] == true).length);
   });
+  /// What waits for this person's yes or no: not what they asked for or ordered themselves.
+  late final toApprove = Part<({int requests, int orders})>(_can('procurement.approve'), () async {
+    final repo = InventoryRepository(_api);
+    final asked = await repo.requests();
+    return (requests: asked.where((r) => r.mayDecide).length, orders: (await repo.orders()).where((o) => o.mayApprove).length);
+  });
   late final taken = Part<List<(String, int)>>(_can('finance.reports'), () async {
     final t = _now(), start = DateTime(t.year, t.month, t.day);
     return [for (final r in _rows(await _api.get('finance/collections', query: {'from': serverTime(start)}))) ('${r['method']}', _int(r['total_minor']))];
   });
   late final overview = Part<Map<String, dynamic>>(_can('reports.view'), () async => Map<String, dynamic>.from((await _api.get('reports/operations'))['data'] as Map), once: true);
 
-  late final List<Part<Object?>> _all = [appointments, online, queues, critical, prescriptions, owed, lab, beds, emergency, lowStock, expiring, taken, overview];
+  late final List<Part<Object?>> _all = [appointments, online, queues, critical, prescriptions, owed, lab, beds, emergency, toApprove, lowStock, expiring, taken, overview];
 
   bool get hasAny => _all.any((p) => p.shown);
 

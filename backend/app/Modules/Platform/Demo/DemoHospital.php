@@ -14,6 +14,8 @@ use App\Modules\Identity\Models\OrganizationMembership;
 use App\Modules\Identity\Services\RoleTemplateSync;
 use App\Modules\Inventory\Models\InventoryBatch;
 use App\Modules\Inventory\Models\InventoryItem;
+use App\Modules\Inventory\Models\PurchaseOrder;
+use App\Modules\Inventory\Models\PurchaseRequest;
 use App\Modules\Inventory\Models\StockLocation;
 use App\Modules\Inventory\Services\InventoryService;
 use App\Modules\Laboratory\Models\LabRequest;
@@ -63,7 +65,7 @@ use Throwable;
  */
 class DemoHospital
 {
-    public const ROLES = ['Organization Owner', 'Hospital Administrator', 'Doctor', 'Nurse', 'Pharmacist', 'Cashier', 'Accountant', 'Human Resources Officer', 'Receptionist', 'Laboratory Scientist'];
+    public const ROLES = ['Organization Owner', 'Hospital Administrator', 'Doctor', 'Nurse', 'Pharmacist', 'Cashier', 'Accountant', 'Human Resources Officer', 'Receptionist', 'Laboratory Scientist', 'Inventory Manager'];
 
     /** A second person in a role, so that one can take over a shift from the other or watch a controlled medicine being given: name => role. */
     public const SECOND = ['Night Nurse' => 'Nurse'];
@@ -78,7 +80,7 @@ class DemoHospital
     private const WEBSITE = 'appointments.demo-hospital.example.com';       // example.com is reserved for examples: nobody can own it
 
     /** What the person who pressed the button is told was added. */
-    private const COUNTED = ['patients' => Patient::class, 'visits' => Encounter::class, 'laboratory requests' => LabRequest::class, 'hospital stays' => Admission::class, 'prescriptions' => Prescription::class, 'medicine records' => MedicationAdministration::class, 'handovers' => WardHandover::class, 'appointments' => Appointment::class, 'bills' => Invoice::class];
+    private const COUNTED = ['patients' => Patient::class, 'visits' => Encounter::class, 'laboratory requests' => LabRequest::class, 'hospital stays' => Admission::class, 'prescriptions' => Prescription::class, 'medicine records' => MedicationAdministration::class, 'handovers' => WardHandover::class, 'appointments' => Appointment::class, 'bills' => Invoice::class, 'requests for supplies' => PurchaseRequest::class, 'orders to suppliers' => PurchaseOrder::class];
 
     /** @var array<int, array{part: string, reason: string}> */
     private array $problems = [];
@@ -222,6 +224,7 @@ class DemoHospital
 
         $this->part('Wards and prices', fn () => $this->wardsAndPrices($facility));
         $this->part('Pharmacy', fn () => $this->pharmacy($facility, $owner));
+        app(DemoStock::class)->load($facility, $staff, $this->part(...));
         $this->part('Public website', fn () => $this->marketplace($facility, $owner));
         $this->part('Online booking times', fn () => $this->onlineBooking($facility, $doctor));
         $this->part('Website address', fn () => $this->website($organization));

@@ -4,12 +4,10 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Inventory\Models\GoodsReceivedItem;
-use App\Modules\Inventory\Models\GoodsReceivedNote;
 use App\Modules\Inventory\Models\PurchaseOrder;
-use App\Modules\Inventory\Models\PurchaseOrderItem;
 use App\Modules\Inventory\Models\PurchaseRequest;
-use App\Modules\Inventory\Models\PurchaseRequestItem;
 use App\Modules\Inventory\Models\StockLocation;
+use App\Modules\Inventory\Services\ProcurementBook;
 use App\Modules\Inventory\Services\ProcurementService;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
@@ -19,17 +17,26 @@ use Illuminate\Validation\Rule;
 
 class ProcurementController extends Controller
 {
-    public function __construct(private readonly TenantContext $tenant, private readonly ProcurementService $procurement) {}
+    public function __construct(private readonly TenantContext $tenant, private readonly ProcurementService $procurement, private readonly ProcurementBook $book) {}
 
     // ---------------------------------------------------------------- purchase requests
 
-    public function requests(): JsonResponse
+    public function requests(Request $request): JsonResponse
     {
         abort_unless(Gate::any(['inventory.manage', 'procurement.manage', 'procurement.approve']), 403);
         $query = PurchaseRequest::query()->latest();
         $this->limit($query, 'facility_id');
 
-        return response()->json(['data' => $query->limit(100)->get()->map(fn ($r) => $r->toArray() + ['items' => PurchaseRequestItem::query()->where('request_id', $r->id)->get()])]);
+        return response()->json(['data' => $this->book->requests($query->limit(100)->get(), $request->user())]);
+    }
+
+    public function showRequest(Request $request, string $id): JsonResponse
+    {
+        abort_unless(Gate::any(['inventory.manage', 'procurement.manage', 'procurement.approve']), 403);
+        $purchaseRequest = PurchaseRequest::query()->findOrFail($id);
+        abort_unless($this->tenant->membership()->canAccessFacility($purchaseRequest->facility_id), 404);
+
+        return response()->json(['data' => $this->book->withStock($this->book->requests(collect([$purchaseRequest]), $request->user())[0])]);
     }
 
     public function createRequest(Request $request): JsonResponse
@@ -58,13 +65,22 @@ class ProcurementController extends Controller
 
     // ---------------------------------------------------------------- purchase orders
 
-    public function orders(): JsonResponse
+    public function orders(Request $request): JsonResponse
     {
         abort_unless(Gate::any(['inventory.manage', 'procurement.manage', 'procurement.approve']), 403);
         $query = PurchaseOrder::query()->latest();
         $this->limit($query, 'facility_id');
 
-        return response()->json(['data' => $query->limit(100)->get()->map(fn ($o) => $o->toArray() + ['items' => PurchaseOrderItem::query()->where('purchase_order_id', $o->id)->get()])]);
+        return response()->json(['data' => $this->book->orders($query->limit(100)->get(), $request->user())]);
+    }
+
+    /** One order with its deliveries. */
+    public function showOrder(Request $request, string $id): JsonResponse
+    {
+        abort_unless(Gate::any(['inventory.manage', 'procurement.manage', 'procurement.approve']), 403);
+        $order = $this->order($id);
+
+        return response()->json(['data' => $this->book->orders(collect([$order]), $request->user())[0] + ['receipts' => $this->book->receipts($order)]]);
     }
 
     public function createOrder(Request $request): JsonResponse
@@ -122,8 +138,7 @@ class ProcurementController extends Controller
         abort_unless(Gate::any(['inventory.manage', 'procurement.manage', 'procurement.approve']), 403);
         $order = $this->order($id);
 
-        return response()->json(['data' => GoodsReceivedNote::query()->where('purchase_order_id', $order->id)->get()->map(fn ($g) => $g->toArray() + [
-            'items' => GoodsReceivedItem::query()->where('grn_id', $g->id)->get()])]);
+        return response()->json(['data' => $this->book->receipts($order)]);
     }
 
     private function order(string $id): PurchaseOrder

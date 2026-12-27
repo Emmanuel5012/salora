@@ -85,6 +85,9 @@ class AppLocalizationsYo extends AppLocalizations {
   String get sectionMoney => 'Ìsanwó';
 
   @override
+  String get sectionHospital => 'Ìṣàkóso ilé ìwòsàn';
+
+  @override
   String get sectionPhones => 'Àwọn fóònù àti iṣẹ́ láìsí íńtánẹ́ẹ̀tì';
 
   @override
@@ -107,4 +110,10 @@ class AppLocalizationsYo extends AppLocalizations {
 
   @override
   String get wardsHint => 'Ibùsùn, oògùn, àbẹ̀wò àti fífi iṣẹ́ lé ara lọ́wọ́';
+
+  @override
+  String get inventory => 'Àkójọ ẹrù (inventory)';
+
+  @override
+  String get inventoryHint => 'Ẹrù tó wà, ìbéèrè ọjà àti àwọn olùpèsè';
 }

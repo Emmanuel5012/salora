@@ -120,6 +120,26 @@ class LoadingLines extends StatelessWidget {
 List<Widget> nextSteps(BuildContext context, List<Widget> buttons, {String title = 'What to do next'}) =>
     buttons.isEmpty || !Desk.of(context) ? buttons : [Panel(children: [PanelTitle(title), const SizedBox(height: 4), Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: buttons)])];
 
+/// A small form over the page: a title, the fields, and the button that saves.
+class FormDialog extends StatelessWidget {
+  const FormDialog({super.key, required this.title, required this.yes, required this.busy, required this.onYes, required this.children});
+
+  final String title, yes;
+  final bool busy;
+
+  /// Null while something is still missing.
+  final VoidCallback? onYes;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        scrollable: true,
+        title: Text(title),
+        content: SizedBox(width: 420, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: children)),
+        actions: [TextButton(onPressed: busy ? null : () => Navigator.pop(context), child: const Text('Back')), FilledButton(onPressed: busy ? null : onYes, child: Text(busy ? 'Saving…' : yes))],
+      );
+}
+
 /// Asks why, and closes with the answer or with null. The reason is kept in the record, so the button waits for one.
 class ReasonDialog extends StatefulWidget {
   const ReasonDialog({super.key, required this.title, required this.text, required this.yes, this.label = 'Reason', this.min = 3, this.max = 500, this.common = const []});

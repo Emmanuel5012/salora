@@ -457,6 +457,7 @@ Route::prefix('v1')->group(function () {
                     Route::post('inventory-categories', [InventoryController::class, 'createCategory']);
                     Route::get('inventory-items', [InventoryController::class, 'items']);
                     Route::post('inventory-items', [InventoryController::class, 'createItem']);
+                    Route::get('inventory-items/{id}', [InventoryController::class, 'item']);
                     Route::patch('inventory-items/{id}', [InventoryController::class, 'updateItem']);
                     Route::get('stock-locations', [InventoryController::class, 'locations']);
                     Route::post('stock-locations', [InventoryController::class, 'createLocation']);
@@ -466,6 +467,7 @@ Route::prefix('v1')->group(function () {
 
                     Route::get('stock', [InventoryController::class, 'stock']);
                     Route::get('stock-movements', [InventoryController::class, 'movements']);
+                    Route::get('inventory/overview', [InventoryController::class, 'overview']);
                     Route::get('inventory/expiring', [InventoryController::class, 'expiring']);
                     Route::get('inventory/reorder-alerts', [InventoryController::class, 'reorderAlerts']);
                     Route::get('inventory/reconcile', [InventoryController::class, 'reconcile']);
@@ -475,9 +477,11 @@ Route::prefix('v1')->group(function () {
 
                     Route::get('purchase-requests', [ProcurementController::class, 'requests']);
                     Route::post('purchase-requests', [ProcurementController::class, 'createRequest']);
+                    Route::get('purchase-requests/{id}', [ProcurementController::class, 'showRequest']);
                     Route::post('purchase-requests/{id}/decision', [ProcurementController::class, 'decideRequest']);
                     Route::get('purchase-orders', [ProcurementController::class, 'orders']);
                     Route::post('purchase-orders', [ProcurementController::class, 'createOrder']);
+                    Route::get('purchase-orders/{id}', [ProcurementController::class, 'showOrder']);
                     Route::post('purchase-orders/{id}/approve', [ProcurementController::class, 'approveOrder']);
                     Route::post('purchase-orders/{id}/cancel', [ProcurementController::class, 'cancelOrder']);
                     Route::post('purchase-orders/{id}/receipts', [ProcurementController::class, 'receive']);

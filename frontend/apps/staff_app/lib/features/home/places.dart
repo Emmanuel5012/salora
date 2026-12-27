@@ -6,6 +6,8 @@ import '../../l10n/app_localizations.dart';
 import '../appointments/appointment_list_screen.dart';
 import '../billing/invoice_list_screen.dart';
 import '../devices/device_screen.dart';
+import '../inventory/inventory_repository.dart' show seesStock;
+import '../inventory/inventory_screen.dart';
 import '../lab/critical_results_screen.dart';
 import '../lab/lab_request_screen.dart' show worksInLab;
 import '../lab/lab_worklist_screen.dart';
@@ -43,6 +45,9 @@ List<(String, List<Place>)> placesFor(Session session, AppLocalizations words) =
         if (session.can('billing.view')) Place('billing', Icons.receipt_long_outlined, SaloraColors.accent, words.billing, words.billingHint, () => const InvoiceListScreen()),
         if (session.can('pharmacy.manage')) Place('sales', Icons.point_of_sale_outlined, SaloraColors.amber, words.counterSales, words.counterSalesHint, () => const SalesListScreen()),
         if (session.can('insurance.manage')) Place('insurance', Icons.health_and_safety_outlined, SaloraColors.brand, words.insurance, words.insuranceHint, () => const InsuranceScreen()),
+      ]),
+      (words.sectionHospital, [
+        if (seesStock(session)) Place('inventory', Icons.inventory_2_outlined, SaloraColors.amber, words.inventory, words.inventoryHint, () => const InventoryScreen()),
       ]),
       (words.sectionPhones, [
         if (session.can('sync.devices.manage')) Place('phones', Icons.phonelink_lock_outlined, SaloraColors.accent, words.phones, words.phonesHint, () => const DeviceScreen()),

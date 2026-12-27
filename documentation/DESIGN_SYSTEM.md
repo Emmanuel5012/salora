@@ -167,6 +167,9 @@ Only in the hospital workspace (staff app on a computer):
 | An online booking | `bookingPill`, `bookingRow` | Stands in the same list as appointments, in the order of the clock, with words that say it is not one yet. What waits on another day is named at the top of the page: a list of one day never hides it |
 | State of a prescription | `orderPill`, `orderRows` | An icon and words ("Refused by the pharmacy"), never only a colour. Lists name the medicines first, the number second |
 | Stopping a medicine | `stopMedicine` | One dialog everywhere: what stopping does, usual reasons to pick, and a button that waits for a reason |
+| How stock stands | `itemPills`, `expiryPill` | Out of stock and expired are red, running low and expiring soon amber, on order blue-green; always with an icon and words. Expired stock is never added to what can be used |
+| An amount of something | `counted` | "1,680 tablets", never a bare number, because a box and a piece are not the same |
+| A small form over the page | `FormDialog` | Title, fields, "Back" and one button named after what it does. It stays shut until everything needed is there |
 | Choosing a bed | `BedPicker` | Only free beds, by ward, with the price per day. The button names the bed it will use |
 | Unsaved words | `KeepTyping` | Around every form. Going back or choosing in the menu asks first when something was typed |
 
