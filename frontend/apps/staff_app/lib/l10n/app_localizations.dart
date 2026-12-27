@@ -355,6 +355,18 @@ abstract class AppLocalizations {
   /// **'Who is here, roster, leave and training'**
   String get staffHint;
 
+  /// No description provided for @reports.
+  ///
+  /// In en, this message translates to:
+  /// **'Reports'**
+  String get reports;
+
+  /// No description provided for @reportsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Activity, care, money and the books'**
+  String get reportsHint;
+
   /// No description provided for @myWork.
   ///
   /// In en, this message translates to:

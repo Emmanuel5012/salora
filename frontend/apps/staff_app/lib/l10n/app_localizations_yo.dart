@@ -136,6 +136,12 @@ class AppLocalizationsYo extends AppLocalizations {
   String get staffHint => 'Ẹni tó wà níbí, ètò iṣẹ́, ìsinmi àti ìdánilẹ́kọ̀ọ́';
 
   @override
+  String get reports => 'Ìjábọ̀';
+
+  @override
+  String get reportsHint => 'Iṣẹ́, ìtọ́jú, owó àti ìwé ìṣirò owó';
+
+  @override
   String get myWork => 'Iṣẹ́ mi';
 
   @override

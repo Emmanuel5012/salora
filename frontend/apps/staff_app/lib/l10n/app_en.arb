@@ -44,6 +44,8 @@
   "inventoryHint": "Stock, orders and suppliers",
   "staff": "Staff",
   "staffHint": "Who is here, roster, leave and training",
+  "reports": "Reports",
+  "reportsHint": "Activity, care, money and the books",
   "myWork": "My work",
   "myWorkHint": "Clock in, shifts, leave and training",
   "sectionYou": "For you"

@@ -26,6 +26,8 @@ import '../pharmacy/pharmacy_repository.dart';
 import '../pharmacy/prescription_screen.dart';
 import '../queues/queue_board_screen.dart';
 import '../queues/queue_repository.dart';
+import '../reports/report_repository.dart' show visitKind;
+import '../reports/reports_screen.dart';
 import '../staff/person_screen.dart';
 import '../staff/staff_parts.dart' show shiftIcon;
 import '../staff/staff_repository.dart' show dayInText, hour, sameDay, shiftKindText;
@@ -114,7 +116,7 @@ class _DashboardState extends State<Dashboard> {
               _band(session),
               const SizedBox(height: 16),
               if (!_m.hasAny) Empty(icon: Icons.hourglass_empty, title: tr(context).noScreens),
-              _Figures(_figures()),
+              Figures(_figures()),
               Sides(main: main.isEmpty ? side : main, side: main.isEmpty ? const [] : side),
             ]);
           },
@@ -181,7 +183,7 @@ class _DashboardState extends State<Dashboard> {
         _figure(_m.prescriptions, Icons.local_pharmacy_outlined, SaloraColors.green, 'Prescriptions to check', (list) => ('${list.where((r) => r.status == 'issued').length}${list.length >= 100 ? '+' : ''}', '${list.where((r) => r.status == 'verified').length} ready to dispense', false), () => _go('pharmacy')),
       if (_m.owed.shown)
         _figure(_m.owed, Icons.receipt_long_outlined, SaloraColors.amber, 'Invoices to collect', (o) => ('${o.rows.length}${o.rows.length >= 100 ? '+' : ''}', '${o.rows.length >= 100 ? 'Newest 100: ' : ''}${formatNaira(o.minor)} due', false), () => _go('billing')),
-      if (_m.taken.shown) _figure(_m.taken, Icons.payments_outlined, SaloraColors.green, 'Received today', (t) => (formatNaira(t.fold(0, (s, r) => s + r.$2)), t.isEmpty ? 'No payments yet' : 'All payment methods', false), null),
+      if (_m.taken.shown) _figure(_m.taken, Icons.payments_outlined, SaloraColors.green, 'Received today', (t) => (formatNaira(t.fold(0, (s, r) => s + r.$2)), t.isEmpty ? 'No payments yet' : 'All payment methods', false), () => _show('reports', const ReportsScreen(part: 'money'))),
       if (_m.beds.shown)
         _figure(_m.beds, Icons.bed_outlined, SaloraColors.brand, 'Beds occupied', (w) {
           final taken = w.fold(0, (s, x) => s + x.occupied), all = w.fold(0, (s, x) => s + x.total);
@@ -360,11 +362,11 @@ class _DashboardState extends State<Dashboard> {
         if (items.length > 6) Padding(padding: const EdgeInsets.only(top: 8), child: Text('and ${items.length - 6} more')),
       ]);
 
-  Widget _overview() => _Side('The last 30 days', part: _m.overview, show: (r) {
+  Widget _overview() => _Side('The last 30 days', part: _m.overview, onAll: () => _go('reports'), show: (r) {
         List<(String, num)> rows(String key, String name, String Function(String) say) =>
             [for (final x in (r[key] as List? ?? const [])) (say('${(x as Map)[name]}'), x['count'] as num? ?? 0)]..sort((a, b) => b.$2.compareTo(a.$2));
         final appointments = rows('appointments_by_status', 'status', AppointmentInfo.statusText);
-        final visits = rows('encounters_by_type', 'type', (t) => switch (t) { 'outpatient' => 'Outpatient', 'inpatient' => 'Inpatient', 'emergency' => 'Emergency', 'telemedicine' => 'Telemedicine', _ => t });
+        final visits = rows('encounters_by_type', 'type', visitKind);
         final stays = Map<String, dynamic>.from(r['admissions'] as Map? ?? const {}), er = Map<String, dynamic>.from(r['emergency'] as Map? ?? const {});
         final small = Theme.of(context).textTheme.titleSmall?.copyWith(color: SaloraColors.muted, fontWeight: FontWeight.w600);
         Widget chart(String title, List<(String, num)> data) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Text(title, style: small), const SizedBox(height: 4), if (data.isEmpty) const Text('None in this time.') else Bars(data)]);
@@ -375,7 +377,7 @@ class _DashboardState extends State<Dashboard> {
             gap: 32,
             Column(children: [Amount('Admitted', '${stays['admitted'] ?? 0}'), Amount('Discharged', '${stays['discharged'] ?? 0}')]),
             Column(children: [
-              if (stays['average_length_of_stay_hours'] != null) Amount('Average stay', _hours(stays['average_length_of_stay_hours'] as num)),
+              if (stays['average_length_of_stay_hours'] != null) Amount('Average stay', stayLength(stays['average_length_of_stay_hours'] as num)),
               Amount('Emergency visits', '${er['visits'] ?? 0}'),
               if (er['average_wait_to_treatment_minutes'] != null) Amount('Average wait to treatment', '${(er['average_wait_to_treatment_minutes'] as num).round()} min'),
             ]),
@@ -383,32 +385,6 @@ class _DashboardState extends State<Dashboard> {
         ];
       });
 
-  static String _hours(num h) => h < 48 ? '${h.round()} hours' : '${(h / 24).toStringAsFixed(1)} days';
-}
-
-/// Number cards side by side, as many as fit, all the same height.
-class _Figures extends StatelessWidget {
-  const _Figures(this.cards);
-
-  final List<Widget> cards;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        if (cards.isEmpty) return const SizedBox();
-        final fit = ((box.maxWidth + 14) / ((largeText(context) ? 320 : 196) + 14)).floor().clamp(1, 6);
-        final across = cards.length <= fit ? cards.length : (cards.length / (cards.length / fit).ceil()).ceil();       // 7 cards become 4 and 3, not 6 and 1
-        return Column(children: [
-          for (var i = 0; i < cards.length; i += across)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: IntrinsicHeight(
-                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  for (var j = i; j < i + across; j++) ...[if (j > i) const SizedBox(width: 14), Expanded(child: j < cards.length ? cards[j] : const SizedBox())],
-                ]),
-              ),
-            ),
-        ]);
-      });
 }
 
 /// One number, what it counts, and the part of it that matters most. A number never counts up or flashes: it is either there or not there yet.

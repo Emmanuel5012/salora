@@ -136,6 +136,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get staffHint => 'Who is here, roster, leave and training';
 
   @override
+  String get reports => 'Reports';
+
+  @override
+  String get reportsHint => 'Activity, care, money and the books';
+
+  @override
   String get myWork => 'My work';
 
   @override

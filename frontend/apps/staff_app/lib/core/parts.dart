@@ -102,6 +102,34 @@ class SectionTitle extends StatelessWidget {
       ]);
 }
 
+/// Number cards side by side, as many as fit, all the same height.
+class Figures extends StatelessWidget {
+  const Figures(this.cards, {super.key, this.least = 196});
+
+  final List<Widget> cards;
+
+  /// The narrowest a card may become before the next one goes below.
+  final double least;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        if (cards.isEmpty) return const SizedBox();
+        final fit = ((box.maxWidth + 14) / ((largeText(context) ? 320 : least) + 14)).floor().clamp(1, 6);
+        final across = cards.length <= fit ? cards.length : (cards.length / (cards.length / fit).ceil()).ceil();       // 7 cards become 4 and 3, not 6 and 1
+        return Column(children: [
+          for (var i = 0; i < cards.length; i += across)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: IntrinsicHeight(
+                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  for (var j = i; j < i + across; j++) ...[if (j > i) const SizedBox(width: 14), Expanded(child: j < cards.length ? cards[j] : const SizedBox())],
+                ]),
+              ),
+            ),
+        ]);
+      });
+}
+
 /// Grey lines where a small part of a page will be.
 class LoadingLines extends StatelessWidget {
   const LoadingLines({super.key, this.bare = false});
