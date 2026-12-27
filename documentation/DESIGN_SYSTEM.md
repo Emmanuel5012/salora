@@ -89,6 +89,8 @@ Weights: 400 for text, 600 for labels and navigation, 700 for buttons and small 
 
 On the marketplace: pages fade when the address changes, and a photo on a home page tile grows into the heading of the page it opens; sections of the home page and the first four search results settle in; menus, the filter sheet and the short message slide in and out.
 
+In the patient app (`lib/motion.dart`): a page rises a little and fades in over the one before it (an iPhone keeps its own way, because people swipe back there); the letters of a place travel from its card to its page; the first four listings settle in once; a card gives way a little under a finger; one step of a booking fades into the next while the progress line fills; loading shapes grow lighter and darker; a tick is drawn once when a booking has been sent. The three lists of My records change without sliding.
+
 In the hospital workspace: the menu entry and buttons change colour, a page fades in once, the menu narrows, and a loading outline stands still. Numbers, readings, results, allergies and queues never move, count up or fade when they are refreshed. A worklist that people press on (the laboratory) does not reorder itself either: it says that the work has changed and waits for a press on "Show the new list". In the portal: the phone drawer, the confirmation box and the loading outline.
 
 Rules:
@@ -96,9 +98,9 @@ Rules:
 1. Movement shows where something came from or that a press was noticed. Nothing moves only to be noticed.
 2. **A patient's records never move:** test results, medicines, bills, allergies, names, visit times, and messages about a mistake. The page they are on may fade in once (280 ms); after that they stay where they are. A form's answer on the same page does not fade.
 3. Nothing waits for a script or an animation to become visible.
-4. For people who ask their device for less movement, nothing moves and nothing is missing. All movement is inside `@media (prefers-reduced-motion: no-preference)`; a test checks it.
+4. For people who ask their device for less movement, nothing moves and nothing is missing. All movement on the websites is inside `@media (prefers-reduced-motion: no-preference)`; a test checks it. In the patient app every movement asks `stillness(context)` first; a test checks that too.
 5. No counting-up numbers unless the number is real and useful. The public site has none.
-6. CSS and the browser's own page transitions only. No animation library.
+6. CSS and the browser's own page transitions on the websites, Flutter's own animations in the apps. No animation library.
 
 ## Screen widths
 
@@ -179,6 +181,19 @@ A clinical value outside its range is marked by an icon, a word ("High", "Critic
 A drop-down list in a form that can come back with mistakes needs `key={the value sent back}`, or it silently returns to its first choice.
 
 Use one of these before making a new one. A new component goes in this table.
+
+### Patient app only (`frontend/apps/patient_app/lib/parts.dart` and `motion.dart`)
+
+| Component | Use |
+|---|---|
+| `BottomBar` | The one thing to do next, always within reach of a thumb: book, continue, pay |
+| `StepsLine` | How far a booking has got, and the steps of making one. Each state is also said in words to a screen reader |
+| `DateTile` | Day and month beside a visit, which also says the date in words |
+| `NumberedLine` | One step of an explanation |
+| `HeadingWith` | A heading and the way to everything under it |
+| `Photo` | One of the app's five pictures: a kind of care, never on a listing, a profile or a record |
+| `Reading` | Keeps a page at a comfortable width on a tablet |
+| `CalmPages`, `Arrive`, `Changes`, `Gives`, `Breathing`, `DoneMark` | The only movements there are (see Movement) |
 
 ## Different people, one brand
 

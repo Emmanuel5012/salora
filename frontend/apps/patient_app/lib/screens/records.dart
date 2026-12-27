@@ -10,17 +10,22 @@ import '../words.dart';
 import 'connect.dart';
 
 class RecordsScreen extends StatelessWidget {
-  const RecordsScreen({super.key});
+  const RecordsScreen({super.key, this.first = 0});
+
+  /// Which of the three lists opens.
+  final int first;
 
   @override
   Widget build(BuildContext context) {
     final api = context.read<PatientApi>();
     return DefaultTabController(
       length: 3,
+      initialIndex: first,
+      animationDuration: Duration.zero,            // a person's records never slide past
       child: Scaffold(
         appBar: AppBar(title: const Text('My records'), bottom: const TabBar(tabs: [Tab(text: 'Prescriptions'), Tab(text: 'Bills'), Tab(text: 'Lab results')])),
         body: TabBarView(children: [
-          _RecordList<Prescription>(what: 'prescriptions', load: api.prescriptions, card: _prescription),
+          _RecordList<Prescription>(what: 'prescriptions', load: api.prescriptions, card: _prescription, intro: 'Follow what your doctor or pharmacist told you. If something here looks different, ask them before you take it.'),
           _RecordList<Bill>(what: 'bills', load: api.bills, card: _bill),
           _RecordList<LabResult>(
             what: 'released lab results',
@@ -33,40 +38,44 @@ class RecordsScreen extends StatelessWidget {
     );
   }
 
-  static List<Widget> _prescription(BuildContext context, Prescription p) => [
-        Text(fullDate(p.date), style: Theme.of(context).textTheme.titleMedium),
-        Text([p.hospital, p.by].whereType<String>().join(' · ')),
-        const SizedBox(height: 6),
-        Pill(sentence(p.status), SaloraColors.info),
-        for (final i in p.items) ...[
-          const Divider(height: 24),
-          Text(i.medicine, style: Theme.of(context).textTheme.titleSmall),
-          if (i.how.isNotEmpty) Text(i.how),
-          if (i.instructions != null) Text(i.instructions!),
-          if (i.stopped != null) Padding(padding: const EdgeInsets.only(top: 6), child: Pill('Stopped on ${fullDate(i.stopped!)}: do not take it any more', SaloraColors.red, icon: Icons.block)),
-        ],
-        if (p.validUntil != null) Fact('Use before', fullDate(p.validUntil!)),
-        Fact('Number', p.number),
-      ];
+  static Widget _top(IconData icon, Color tone, String title, List<String?> under) => TitleRow(leading: ToneIcon(icon, tone), title: title, subtitle: under.whereType<String>().join(' · '));
+
+  static List<Widget> _prescription(BuildContext context, Prescription p) {
+    final (label, tone) = prescriptionStatus(p.status);
+    final text = Theme.of(context).textTheme;
+    return [
+      _top(Icons.medication_outlined, SaloraColors.accent, fullDate(p.date), [p.hospital, p.by]),
+      const SizedBox(height: 10),
+      Pill(label, tone),
+      for (final i in p.items) ...[
+        const Divider(height: 28),
+        Text(i.medicine, style: text.titleMedium?.copyWith(color: SaloraColors.ink, fontWeight: FontWeight.w700)),
+        if (i.how.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(i.how, style: text.bodyLarge)),
+        if (i.instructions != null) Text(i.instructions!),
+        if (i.stopped != null) Padding(padding: const EdgeInsets.only(top: 6), child: Pill('Stopped on ${fullDate(i.stopped!)}: do not take it any more', SaloraColors.red, icon: Icons.block)),
+      ],
+      const Divider(height: 28),
+      if (p.validUntil != null) Amount('Use before', fullDate(p.validUntil!)),
+      Amount('Number', p.number),
+    ];
+  }
 
   static List<Widget> _bill(BuildContext context, Bill b) => [
-        Text(fullDate(b.date), style: Theme.of(context).textTheme.titleMedium),
-        Text([b.hospital, b.number].whereType<String>().join(' · ')),
-        const SizedBox(height: 6),
+        _top(Icons.receipt_long_outlined, SaloraColors.info, b.hospital ?? 'Hospital', [fullDate(b.date), b.number]),
+        const SizedBox(height: 10),
         Pill(b.balance > 0 ? '${formatNaira(b.balance)} to pay' : 'Nothing to pay', b.balance > 0 ? SaloraColors.amber : SaloraColors.green),
         const Divider(height: 24),
-        for (final i in b.items) _Line(i.description, formatNaira(i.total)),
+        for (final i in b.items) Amount(i.description, formatNaira(i.total)),
         const Divider(height: 24),
-        _Line('Total', formatNaira(b.total), strong: true),
-        if (b.credited > 0) _Line('Taken off', '-${formatNaira(b.credited)}'),
-        if (b.insurer > 0) _Line('Your insurer pays', '-${formatNaira(b.insurer)}'),
-        if (b.paid > 0) _Line('Paid', '-${formatNaira(b.paid)}'),
+        Amount('Total', formatNaira(b.total), strong: true),
+        if (b.credited > 0) Amount('Taken off', '-${formatNaira(b.credited)}'),
+        if (b.insurer > 0) Amount('Your insurer pays', '-${formatNaira(b.insurer)}'),
+        if (b.paid > 0) Amount('Paid', '-${formatNaira(b.paid)}'),
         if (b.balance > 0) const Padding(padding: EdgeInsets.only(top: 8), child: Text('Pay this at the hospital.')),
       ];
 
   static List<Widget> _lab(BuildContext context, LabResult l) => [
-        Text(l.test, style: Theme.of(context).textTheme.titleMedium),
-        Text([l.hospital, 'released ${fullDate(l.releasedAt)}'].whereType<String>().join(' · ')),
+        _top(Icons.science_outlined, SaloraColors.brand, l.test, [l.hospital, 'released ${fullDate(l.releasedAt)}']),
         if (l.message != null)
           Container(
             width: double.infinity,
@@ -77,28 +86,12 @@ class RecordsScreen extends StatelessWidget {
           ),
         for (final r in l.rows) ...[
           const Divider(height: 24),
-          _Line(r.name, r.value, strong: r.outside),
+          Amount(r.name, r.value, strong: true),
           if (r.usual != null) Text('Usual range ${r.usual}', style: Theme.of(context).textTheme.bodySmall),
           if (r.outside) const Padding(padding: EdgeInsets.only(top: 4), child: Pill('Outside the usual range', SaloraColors.amber)),
         ],
         for (final c in l.culture) Padding(padding: const EdgeInsets.only(top: 8), child: Text(sentence(c))),
       ];
-}
-
-class _Line extends StatelessWidget {
-  const _Line(this.left, this.right, {this.strong = false});
-
-  final String left, right;
-  final bool strong;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = strong ? const TextStyle(fontWeight: FontWeight.w700) : null;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: Text(left, style: style)), const SizedBox(width: 12), Flexible(child: Text(right, style: style, textAlign: TextAlign.end))]),
-    );
-  }
 }
 
 class _RecordList<T> extends StatelessWidget {
@@ -110,8 +103,10 @@ class _RecordList<T> extends StatelessWidget {
   final List<Widget> Function(BuildContext, T) card;
 
   @override
-  Widget build(BuildContext context) => LoadView<Records<T>>(
+  Widget build(BuildContext context) => Reading(
+          child: LoadView<Records<T>>(
         load: load,
+        waiting: waiting,
         builder: (context, r, reload) => [
           if (intro != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(intro!)),
           if (r.items.isEmpty && r.hospitals.isEmpty)
@@ -129,9 +124,9 @@ class _RecordList<T> extends StatelessWidget {
               ),
             ])
           else if (r.items.isEmpty)
-            Text('No $what from ${r.hospitals.join(', ')} yet.'),
+            Empty(icon: Icons.folder_open_outlined, title: 'Nothing here yet', text: 'No $what from ${r.hospitals.join(', ')} yet.'),
           for (final x in r.items) Panel(children: card(context, x)),
           if (r.items.length >= r.limit) Text('Showing the newest ${r.limit}. Ask the hospital for anything older.'),
         ],
-      );
+      ));
 }

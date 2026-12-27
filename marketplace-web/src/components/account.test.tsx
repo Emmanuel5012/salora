@@ -7,7 +7,8 @@ import type { FormState } from '@/lib/account';
 const answer = vi.fn(async (): Promise<FormState> => ({}));
 vi.mock('@/app/account/actions', () => Object.fromEntries(['registerAccount', 'signInAccount', 'signOutAccount', 'bookTime', 'cancelMyBooking', 'checkMyPayment', 'payForBooking', 'newConnectCode', 'saveMyPhone', 'changeMyPassword', 'closeMyAccount'].map((n) => [n, () => answer()])));
 
-import { byDay, latestBirthDate, partOfDay, visitStatus } from '@/lib/account';
+import { readFileSync } from 'node:fs';
+import { byDay, latestBirthDate, partOfDay, prescriptionStatus, visitStatus } from '@/lib/account';
 import type { Bill, LabResult, Prescription, Slot, Visit } from '@/lib/patient-types';
 import { AccountPage, BillCard, LabCard, Nothing, PaymentLine, PrescriptionCard, VisitCard } from './account';
 import { CloseForm, ConnectCode, PasswordForm, PhoneForm, RegisterForm, SignInForm } from './account-forms';
@@ -120,5 +121,10 @@ describe('days and words', () => {
   it('knows the youngest birth date allowed and has words for statuses it has not seen', () => {
     expect(latestBirthDate(new Date('2026-12-31T23:30:00Z'))).toBe('2009-01-01');
     expect(visitStatus('on_hold').label).toBe('On hold');
+    expect(prescriptionStatus('on_hold').label).toBe('On hold');
+  });
+  it('says what became of a prescription as the patient app does', () => {
+    const app = readFileSync('../frontend/apps/patient_app/lib/words.dart', 'utf8');
+    for (const s of ['issued', 'verified', 'completed', 'rejected', 'expired', 'cancelled']) expect(app).toContain(`'${s}' => ('${prescriptionStatus(s).label}'`);
   });
 });

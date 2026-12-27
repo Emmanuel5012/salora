@@ -20,16 +20,15 @@ class _ConnectScreenState extends State<ConnectScreen> with Busy {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Connect a hospital')),
-        body: ListView(padding: const EdgeInsets.all(16), children: [
+        body: Reading(child: ListView(padding: const EdgeInsets.all(16), children: [
           const Text('Your prescriptions, bills and released lab results stay hidden until the hospital has checked that you are you. You do this once at each hospital:'),
           const SizedBox(height: 12),
-          const Text('1. Go to the hospital\'s front desk with your ID.'),
-          const SizedBox(height: 6),
-          const Text('2. Press the button below and show them the code.'),
-          const SizedBox(height: 6),
-          const Text('3. They check your ID and connect you.'),
-          const SizedBox(height: 16),
-          const Card(color: SaloraColors.redSoft, margin: EdgeInsets.zero, child: Padding(padding: EdgeInsets.all(12), child: Text('Never give this code to someone who calls or messages you. It is only for the hospital\'s desk.'))),
+          const Panel(children: [
+            NumberedLine(1, 'Go to the hospital\'s front desk with your ID.'),
+            NumberedLine(2, 'Press the button below and show them the code.'),
+            NumberedLine(3, 'They check your ID and connect you.'),
+          ]),
+          const Notice('Never give this code to someone who calls or messages you. It is only for the hospital\'s desk.', icon: Icons.warning_amber_rounded, tone: SaloraColors.red),
           const SizedBox(height: 16),
           problemBanner(),
           if (_code != null)
@@ -46,6 +45,6 @@ class _ConnectScreenState extends State<ConnectScreen> with Busy {
                     }),
             child: Text(_code == null ? 'Get a code' : 'Get a new code'),
           ),
-        ]),
+        ])),
       );
 }

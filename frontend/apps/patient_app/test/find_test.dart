@@ -14,6 +14,7 @@ void main() {
     final p = Phone(size: const Size(400, 1300));
     p.server.routes['GET public/doctors'] = (_) => json({'data': [{'doctor': _doctor, 'facility': _at}], 'meta': {'total': 1}});
     await p.start(t);
+    await p.search(t);
     await t.tapText('Doctors');
     expect(find.text('1 doctor'), findsOneWidget);
     expect(find.text('Dr Invented'), findsOneWidget);
@@ -27,6 +28,7 @@ void main() {
     final p = Phone(size: const Size(400, 1300));
     p.server.routes['GET public/medicines'] = (_) => json({'data': [{'medicine': 'Paracetamol 500 mg', 'requires_prescription': true, 'availability': 'low', 'as_of': DateTime.now().toUtc().subtract(const Duration(hours: 3)).toIso8601String(), 'facility': _at}], 'meta': {'total': 1}});
     await p.start(t);
+    await p.search(t);
     await t.tapText('Medicines');
     expect(find.text('Which medicine do you need?'), findsOneWidget);
     expect(p.asked('GET public/medicines'), isFalse);
@@ -45,8 +47,9 @@ void main() {
     final p = Phone(size: const Size(400, 1300));
     p.server.routes['GET public/services'] = (_) => json({'data': [{'service': {'id': 's', 'name': 'Blood count', 'category': 'laboratory', 'description': null, 'price_from_minor': 350000, 'prep_instructions': 'No fasting needed.', 'turnaround_hours': 24}, 'facility': {..._at, 'verified': false}}], 'meta': {'total': 1}});
     await p.start(t);
+    await p.search(t);
     await t.tapText('Tests');
-    await t.tapText('Laboratory tests');
+    await t.chip('Laboratory tests');
     expect(p.server.last('GET public/services').url.queryParameters['category'], 'laboratory');
     expect(find.text('Results in about 1 day'), findsOneWidget);
     expect(find.text('Before you come: No fasting needed.'), findsOneWidget);
@@ -61,20 +64,71 @@ void main() {
           {...card, 'slug': 'other', 'display_name': 'Other Clinic', 'verified': false, 'opening_hours': week},
         ], 'meta': {'total': 2}});
     await p.start(t);
+    await p.search(t);
     expect(find.text('Verified listing'), findsOneWidget);
     expect(find.text('Not verified yet'), findsOneWidget);
     expect(find.text('Today: 08:00-17:00'), findsOneWidget);
     expect(find.textContaining('Consultation from ₦5,000'), findsOneWidget);
-    await t.tapText('Pharmacies');
+    await t.chip('Pharmacies');
+    await t.chip('Filters');
     await t.tapText('Verified');
+    await t.tapText('Show places');
+    expect(find.text('Filters: 1 on'), findsOneWidget);
     final q = p.server.last('GET public/facilities').url.queryParameters;
     expect((q['type'], q['verified'], q['bookable']), ('pharmacy', '1', null));
+  });
+
+  testWidgets('typing suggests what the words could mean, and choosing one looks for exactly that', (t) async {
+    final p = Phone(size: const Size(400, 1300));
+    p.server.routes['GET public/suggest'] = (_) => json({'data': {
+          'facilities': [{'slug': 'grace', 'name': 'Grace Hospital', 'facility_type': 'hospital', 'city': 'Ikeja', 'state': 'Lagos', 'verified': true}],
+          'doctors': [], 'specialties': ['Cardiology'], 'services': [], 'medicines': [], 'locations': [{'city': null, 'state': 'Lagos'}],
+        }});
+    p.server.routes['GET public/doctors'] = (_) => json({'data': [{'doctor': _doctor, 'facility': _at}], 'meta': {'total': 1}});
+    await p.start(t);
+    await p.search(t);
+    await t.enterText(find.byType(TextField), 'c');
+    await t.pump(const Duration(milliseconds: 400));
+    expect(p.asked('GET public/suggest'), isFalse, reason: 'One letter says too little.');
+    await t.enterText(find.byType(TextField), 'card');
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pumpAndSettle();
+    expect(find.text('Hospital · Ikeja'), findsOneWidget);
+    await t.tapText('Cardiology');
+    expect(p.server.last('GET public/doctors').url.queryParameters['q'], 'Cardiology');
+    expect(find.text('Dr Invented'), findsOneWidget);
+
+    await t.enterText(find.byType(TextField), 'lag');
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pumpAndSettle();
+    await t.tapText('Lagos');
+    final q = p.server.last('GET public/facilities').url.queryParameters;
+    expect((q['q'], q['state']), (null, 'Lagos'));
+
+    await t.enterText(find.byType(TextField), 'grace');
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pumpAndSettle();
+    await t.tapText('Hospital · Ikeja');
+    expect(find.text('Opening hours'), findsOneWidget);
+  });
+
+  testWidgets('suggestions that fail are left out, and the search still works', (t) async {
+    final p = Phone();
+    p.server.slowRoutes['GET public/suggest'] = (_) async => throw Exception('no network');
+    await p.start(t);
+    await p.search(t);
+    await t.enterText(find.byType(TextField), 'grace');
+    await t.pump(const Duration(milliseconds: 400));
+    await t.testTextInput.receiveAction(TextInputAction.search);
+    await t.pumpAndSettle();
+    expect(find.text('1 place'), findsOneWidget);
   });
 
   testWidgets('an older server without a search says so and leaves the rest working', (t) async {
     final p = Phone(size: const Size(400, 1300));
     p.server.routes['GET public/doctors'] = (_) => json({'error': {'code': 'not_found', 'message': 'Not found.'}}, 404);
     await p.start(t);
+    await p.search(t);
     await t.tapText('Doctors');
     expect(find.text('Try again'), findsOneWidget);
     await t.tapText('Places');

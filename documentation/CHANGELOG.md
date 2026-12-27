@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### The patient app, designed again
+- **Home page:** the app opens with the person's next visit (when and where, not what for), a search box, the way to their prescriptions, bills and results, four kinds of care with the website's pictures, places the Salora team has verified, and how booking works. It no longer opens on a form. Nothing on it needs an account.
+- **Search** has a screen of its own. It suggests places, specialties, doctors, tests, medicines and towns while the person types (the same suggestions as the website). State and filters are one press away, and the results start near the top.
+- **A hospital's page** opens at once with what the list already said. "Book a time" stays within reach at the bottom, and every service has its own "Book this".
+- **Booking in three steps:** time, reason, check. Days show how many times are free, times are grouped into morning, afternoon and evening, and everything is shown once more before it is sent. Back keeps what was filled in. Afterwards the app says what has happened and what has not: "Your booking is sent. It is not final until the hospital confirms it."
+- **Appointments** have the day and month beside them; one that is over offers "Book here again".
+- **My records:** clearer cards. A prescription now says what became of it in a patient's words ("Checked by the pharmacy", "Not accepted by the pharmacy: ask your doctor") instead of the system's word. The website says the same.
+- **Movement** is short, the same everywhere, and stops when the phone asks for less. Records never move.
+- **Tablets:** lines stay at a readable width.
+- No change to the API or the database, and no new packages.
+- **Not there yet:** notifications on the phone, because they need a push service.
+
 ### The operating theatre in the staff app
 - **The menu has "Operating theatre" now,** for the people who work there. It shows one week, one day at a time, with how much is planned on each. Every line says who, which operation and which side, when, in which room, who operates, and where it stands: from "Consent is missing" to "Left recovery". What an earlier day left open stands on top of today.
 - **Planning:** the page shows what is in the room on that day while a time is chosen, and says on the button what is still missing. An operation can get another time, room or team until the patient has been signed in. The operation and its side cannot be changed, because the consent belongs to them: it is cancelled and planned again, and the patient agrees again.

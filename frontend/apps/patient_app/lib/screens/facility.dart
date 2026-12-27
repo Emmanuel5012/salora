@@ -71,75 +71,107 @@ class ServiceDetails extends StatelessWidget {
   }
 }
 
-class FacilityScreen extends StatelessWidget {
-  const FacilityScreen({super.key, required this.slug, required this.name});
+/// A place's own page. What the list already said is there at once; the rest follows.
+class FacilityScreen extends StatefulWidget {
+  const FacilityScreen({super.key, required this.slug, required this.name, this.seen, this.hero});
 
   final String slug, name;
 
-  Future<void> _book(BuildContext context, Facility f) async {
-    final nav = Navigator.of(context);
-    if (!context.read<PatientSession>().signedIn && await nav.push(MaterialPageRoute<bool>(builder: (_) => const SignInScreen(why: 'Sign in or create an account to book.'))) != true) return;
-    await nav.push(MaterialPageRoute<void>(builder: (_) => BookScreen(facility: f)));
+  /// What a list already knew about it.
+  final Facility? seen;
+
+  /// Its letters travel here from the card that was pressed.
+  final String? hero;
+
+  @override
+  State<FacilityScreen> createState() => _FacilityScreenState();
+}
+
+class _FacilityScreenState extends State<FacilityScreen> {
+  Facility? _full;
+  bool _allServices = false;
+
+  static const _few = 5;
+
+  Future<Facility> _load() async {
+    final f = await context.read<PatientApi>().facility(widget.slug);
+    if (mounted) setState(() => _full = f);
+    return f;
+  }
+
+  Future<void> _book(Facility f, [Service? service]) async {
+    if (!context.read<PatientSession>().signedIn && await open<bool>(context, const SignInScreen(why: 'Sign in or create an account to book.')) != true) return;
+    if (mounted) await open<void>(context, BookScreen(facility: f, service: service));
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(name)),
-        body: LoadView<Facility>(
-          load: () => context.read<PatientApi>().facility(slug),
-          builder: (context, f, _) {
-            final today = hoursToday(f.hours);
-            return [
-              Panel(children: [
-                TitleRow(leading: Initials(f.name), title: f.name, subtitle: '${typeLabel(f.type)} · ${f.place}'),
-                const SizedBox(height: 12),
-                FacilityPills(f),
-                if (f.address != null) IconLine(Icons.location_on_outlined, '${f.address}, ${f.place}'),
-                if (today != null) IconLine(Icons.schedule, 'Today: $today'),
-                const SizedBox(height: 16),
-                if (f.onlineBooking)
-                  SizedBox(width: double.infinity, child: FilledButton.icon(icon: const Icon(Icons.event_available), label: const Text('Book a time'), onPressed: () => _book(context, f)))
-                else
-                  const Text('This place does not take online bookings yet. Please call them.'),
-                const SizedBox(height: 8),
-                Wrap(spacing: 8, runSpacing: 8, children: [
-                  if (f.phone != null) OutlinedButton.icon(icon: const Icon(Icons.call_outlined), label: Text('Call ${f.phone}'), onPressed: () => openOutside(Uri(scheme: 'tel', path: f.phone))),
-                  if (f.latitude != null && f.longitude != null)
-                    OutlinedButton.icon(icon: const Icon(Icons.directions_outlined), label: const Text('Directions'), onPressed: () => openOutside(Uri.https('www.openstreetmap.org', '/directions', {'to': '${f.latitude},${f.longitude}'}))),
-                ]),
+  Widget build(BuildContext context) {
+    final f = _full;
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.name)),
+      bottomNavigationBar: f == null || !f.onlineBooking ? null : BottomBar(child: FilledButton.icon(icon: const Icon(Icons.event_available), label: const Text('Book a time'), onPressed: () => _book(f))),
+      body: Reading(child: LoadView<Facility>(load: _load, waiting: waiting, top: _top(f ?? widget.seen), builder: (context, f, _) => _rest(f))),
+    );
+  }
+
+  Widget _top(Facility? f) {
+    final letters = Initials(widget.name);
+    return Panel(children: [
+      TitleRow(leading: widget.hero == null ? letters : Hero(tag: widget.hero!, child: letters), title: widget.name, subtitle: f == null ? null : '${typeLabel(f.type)} · ${f.place}'),
+      if (f != null) Padding(padding: const EdgeInsets.only(top: 12), child: FacilityPills(f)),
+    ]);
+  }
+
+  List<Widget> _rest(Facility f) {
+    final today = hoursToday(f.hours);
+    final many = f.services.length > _few + 1;
+    return [
+      Panel(children: [
+        if (f.address != null) IconLine(Icons.location_on_outlined, '${f.address}, ${f.place}'),
+        if (today != null) IconLine(Icons.schedule, 'Today: $today'),
+        if (!f.onlineBooking) const IconLine(Icons.info_outline, 'This place does not take online bookings yet. Please call them.'),
+        const SizedBox(height: 14),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          if (f.phone != null) OutlinedButton.icon(icon: const Icon(Icons.call_outlined), label: Text('Call ${f.phone}'), onPressed: () => openOutside(Uri(scheme: 'tel', path: f.phone))),
+          if (f.latitude != null && f.longitude != null)
+            OutlinedButton.icon(icon: const Icon(Icons.directions_outlined), label: const Text('Directions'), onPressed: () => openOutside(Uri.https('www.openstreetmap.org', '/directions', {'to': '${f.latitude},${f.longitude}'}))),
+        ]),
+      ]),
+      if (f.description ?? f.summary case final about?) ...[const Heading('About'), Text(about)],
+      if (f.services.isNotEmpty) ...[
+        const Heading('Services and tests'),
+        for (final s in many && !_allServices ? f.services.take(_few) : f.services)
+          Panel(children: [
+            ServiceDetails(s),
+            if (f.onlineBooking) Padding(padding: const EdgeInsets.only(top: 12), child: OutlinedButton(onPressed: () => _book(f, s), child: Text('Book this', semanticsLabel: 'Book ${s.name}'))),
+          ]),
+        if (many && !_allServices) OutlinedButton(onPressed: () => setState(() => _allServices = true), child: Text('Show all ${f.services.length}')),
+      ],
+      if (f.doctors.isNotEmpty) ...[
+        const Heading('Doctors'),
+        const Padding(padding: EdgeInsets.only(bottom: 8), child: Text('Listed by the facility, with their agreement.')),
+        for (final d in f.doctors) Panel(children: [DoctorDetails(d)]),
+      ],
+      if (f.hours.isNotEmpty) ...[
+        const Heading('Opening hours'),
+        Panel(children: [
+          for (final (:day, :hours) in f.hours)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(children: [
+                Expanded(child: Text(day, style: TextStyle(fontWeight: isToday(day) ? FontWeight.w700 : null))),
+                const SizedBox(width: 12),
+                Flexible(child: Text(hours, textAlign: TextAlign.end, style: TextStyle(fontWeight: isToday(day) ? FontWeight.w700 : null))),
               ]),
-              if (f.description ?? f.summary case final about?) ...[const Heading('About'), Text(about)],
-              if (f.services.isNotEmpty) ...[
-                const Heading('Services and tests'),
-                for (final s in f.services) Panel(children: [ServiceDetails(s)]),
-              ],
-              if (f.doctors.isNotEmpty) ...[
-                const Heading('Doctors'),
-                const Padding(padding: EdgeInsets.only(bottom: 8), child: Text('Listed by the facility, with their agreement.')),
-                for (final d in f.doctors) Panel(children: [DoctorDetails(d)]),
-              ],
-              if (f.hours.isNotEmpty) ...[
-                const Heading('Opening hours'),
-                Panel(children: [
-                  for (final (:day, :hours) in f.hours)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Row(children: [
-                        Expanded(child: Text(day, style: TextStyle(fontWeight: isToday(day) ? FontWeight.w700 : null))),
-                        const SizedBox(width: 12),
-                        Flexible(child: Text(hours, textAlign: TextAlign.end, style: TextStyle(fontWeight: isToday(day) ? FontWeight.w700 : null))),
-                      ]),
-                    ),
-                  const SizedBox(height: 4),
-                  Text('Given by the facility. Call to confirm.', style: Theme.of(context).textTheme.bodySmall),
-                ]),
-              ],
-              if (f.insurers.isNotEmpty) ...[
-                const Heading('Insurance accepted'),
-                Panel(children: [for (final i in f.insurers) IconLine(Icons.shield_outlined, i), const SizedBox(height: 8), Text('Ask whether your own plan covers the visit.', style: Theme.of(context).textTheme.bodySmall)]),
-              ],
-            ];
-          },
-        ),
-      );
+            ),
+          const SizedBox(height: 4),
+          Text('Given by the facility. Call to confirm.', style: Theme.of(context).textTheme.bodySmall),
+        ]),
+      ],
+      if (f.insurers.isNotEmpty) ...[
+        const Heading('Insurance accepted'),
+        Panel(children: [for (final i in f.insurers) IconLine(Icons.shield_outlined, i), const SizedBox(height: 8), Text('Ask whether your own plan covers the visit.', style: Theme.of(context).textTheme.bodySmall)]),
+      ],
+    ];
+  }
 }

@@ -13,6 +13,8 @@ DateTime lagos(String iso) => iso.length == 10 ? DateTime.parse('${iso}T00:00:00
 
 String longDay(DateTime d) => '${_days[d.weekday - 1]}, ${d.day} ${_months[d.month - 1]}';
 String shortDay(DateTime d) => '${_days[d.weekday - 1].substring(0, 3)}, ${d.day} ${_months[d.month - 1].substring(0, 3)}';
+String shortMonth(DateTime d) => _months[d.month - 1].substring(0, 3);
+String shortWeekday(DateTime d) => _days[d.weekday - 1].substring(0, 3);
 String fullDate(String iso) => '${lagos(iso).day} ${_months[lagos(iso).month - 1]} ${lagos(iso).year}';
 String clock(String iso) => '${lagos(iso).hour}:${lagos(iso).minute.toString().padLeft(2, '0')}';
 String whenText(String? iso) => iso == null ? 'Time not set' : '${longDay(lagos(iso))} at ${clock(iso)}';
@@ -56,6 +58,28 @@ List<BookingStep> visitSteps(String status, {required bool paysOnline}) {
   final now = switch (status) { 'unpaid' => 1, 'new' || 'requested' => labels.length - 2, 'completed' => labels.length, _ => labels.length - 1 };
   return [for (final (n, l) in labels.indexed) (label: l, state: n < now ? StepIs.done : n == now ? StepIs.now : StepIs.todo)];
 }
+
+/// What became of a prescription, in a patient's words (the website's prescriptionStatus).
+(String, Color) prescriptionStatus(String status) => switch (status) {
+      'issued' => ('Written by your doctor', SaloraColors.info),
+      'verified' => ('Checked by the pharmacy', SaloraColors.info),
+      'completed' => ('Given out by the pharmacy', SaloraColors.green),
+      'rejected' => ('Not accepted by the pharmacy: ask your doctor', SaloraColors.amber),
+      'expired' => ('Out of date: ask your doctor for a new one', SaloraColors.red),
+      'cancelled' => ('Cancelled: do not use it', SaloraColors.red),
+      _ => (sentence(status), SaloraColors.info),
+    };
+
+/// Part of the day, for finding a time quickly.
+String partOfDay(String iso) => switch (lagos(iso).hour) { < 12 => 'Morning', < 17 => 'Afternoon', _ => 'Evening' };
+
+const _over = {'completed', 'declined', 'cancelled', 'expired', 'no_show'};
+
+/// Over, or begun so long ago that the next one matters more. Four hours leaves room for a long wait at the hospital.
+bool isOver(Visit v, [DateTime? now]) => _over.contains(v.status) || (v.startsAt != null && DateTime.parse(v.startsAt!).add(const Duration(hours: 4)).isBefore(now ?? DateTime.now()));
+
+/// What is still to come, the nearest first.
+List<Visit> comingUp(List<Visit> visits) => visits.where((v) => !isOver(v)).toList()..sort((a, b) => (a.startsAt ?? '9').compareTo(b.startsAt ?? '9'));
 
 String typeLabel(String t) => const {'diagnostic': 'Diagnostic centre', 'dental': 'Dental clinic', 'other': 'Health facility'}[t] ?? sentence(t);
 

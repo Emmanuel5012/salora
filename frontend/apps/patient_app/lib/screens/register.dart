@@ -71,21 +71,25 @@ class _RegisterScreenState extends State<RegisterScreen> with Busy {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Create an account')),
-        body: AutofillGroup(
+        body: Reading(child: AutofillGroup(
           child: Form(
             key: _form,
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(16),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 const Padding(padding: EdgeInsets.only(bottom: 16), child: Text('Use your own details, as they are on your ID. A hospital compares them with your ID before it shows you your records.')),
+                const Heading('About you'),
                 _box(_first, 'First name', nameProblem, hint: AutofillHints.givenName),
                 _box(_last, 'Last name', nameProblem, hint: AutofillHints.familyName),
+                const Heading('How to reach you'),
                 _box(_email, 'Email address', emailProblem, hint: AutofillHints.username, keyboard: TextInputType.emailAddress),
                 _box(_phone, 'Mobile number', phoneProblem, hint: AutofillHints.telephoneNumber, keyboard: TextInputType.phone, helper: 'The hospital may call you about a booking.'),
+                const Heading('What hospitals check'),
                 TextFormField(controller: _born, readOnly: true, onTap: _pickDate, validator: (_) => _date == null ? 'Enter your date of birth.' : null, decoration: const InputDecoration(labelText: 'Date of birth', suffixIcon: Icon(Icons.edit_calendar_outlined))),
                 const SizedBox(height: 12),
                 SegmentedButton<String>(segments: const [ButtonSegment(value: 'female', label: Text('Female')), ButtonSegment(value: 'male', label: Text('Male'))], selected: {if (_sex != null) _sex!}, emptySelectionAllowed: true, onSelectionChanged: (s) => setState(() => _sex = s.firstOrNull)),
                 const SizedBox(height: 12),
+                const Heading('Your sign-in'),
                 PasswordField(controller: _password, label: 'Password', helper: 'At least 10 characters, with letters and a number.', validator: passwordProblem, isNew: true),
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
@@ -100,6 +104,6 @@ class _RegisterScreenState extends State<RegisterScreen> with Busy {
               ]),
             ),
           ),
-        ),
+        )),
       );
 }
