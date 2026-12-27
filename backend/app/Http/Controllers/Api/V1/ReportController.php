@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Modules\Audit\Services\AuditLogger;
 use App\Modules\Operations\Services\ReportService;
+use App\Modules\Platform\Models\Organization;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -44,8 +45,11 @@ class ReportController extends Controller
     private function respond(Request $request, string $name, callable $build): JsonResponse|Response
     {
         $f = $request->validate(['from' => ['nullable', 'date'], 'to' => ['nullable', 'date', 'after_or_equal:from'], 'facility_id' => ['nullable', 'string', 'size:26'], 'format' => ['nullable', 'in:json,csv']]);
-        $from = Carbon::parse($f['from'] ?? now()->subDays(29));
-        $to = Carbon::parse($f['to'] ?? now());
+        $zone = Organization::query()->find($this->tenant->requireId())?->timezone ?: config('app.timezone');
+        $day = fn (?string $date, Carbon $otherwise) => $date ? Carbon::parse(Carbon::parse($date)->toDateString(), $zone) : $otherwise->startOfDay();
+        $from = $day($f['from'] ?? null, now($zone)->subDays(29));
+        $to = $day($f['to'] ?? null, now($zone));
+        abort_if($to->lt($from), 422, 'A report ends on the day it begins, or later.');
         abort_if($from->diffInDays($to) > 366, 422, 'A report covers at most a year.');
         $ids = $this->tenant->membership()->accessibleFacilityIds();
         if (! empty($f['facility_id'])) {
@@ -62,24 +66,32 @@ class ReportController extends Controller
         return response()->json(['data' => $data]);
     }
 
-    /** Flatten the nested report into section,value rows (the path to each figure and the figure). Cells that could be read as a spreadsheet formula are neutralized. */
+    /**
+     * One line for every figure: which part of the report, what it is about, what was counted, and the number. Money is written in naira, not in kobo.
+     * Cells that could be read as a spreadsheet formula are neutralized.
+     */
     private function csv(array $data): string
     {
-        $rows = [['section', 'value']];
-        $walk = function ($node, string $path) use (&$walk, &$rows) {
-            if (is_array($node)) {
-                foreach ($node as $k => $v) {
-                    $label = is_int($k) ? (is_array($v) && isset($v[array_key_first($v)]) && is_scalar($v[array_key_first($v)]) ? (string) $v[array_key_first($v)] : (string) $k) : (string) $k;
-                    $walk($v, $path === '' ? $label : "{$path} > {$label}");
+        $rows = [['Section', 'Item', 'Figure', 'Value']];
+        $words = fn (string $key) => ucfirst(str_replace('_', ' ', preg_replace('/_minor$/', '', $key)));
+        $walk = function (array $node, array $section, string $item) use (&$walk, &$rows, $words) {
+            foreach ($node as $key => $value) {
+                if (is_array($value) && is_int($key)) {
+                    // A line of a list is called what its first column says: "confirmed", "I10", a date.
+                    $name = (string) reset($value);
+                    $walk(array_slice($value, 1, null, true), $section, $name);
+                } elseif (is_array($value)) {
+                    $walk($value, [...$section, $words($key)], $item);
+                } else {
+                    $money = str_ends_with((string) $key, '_minor');
+                    $rows[] = [implode(': ', $section) ?: 'Report', $item, $words((string) $key).($money ? ' (NGN)' : ''),
+                        is_bool($value) ? ($value ? 'yes' : 'no') : ($money ? number_format($value / 100, 2, '.', '') : (string) ($value ?? ''))];
                 }
-
-                return;
             }
-            $rows[] = [$path, is_bool($node) ? ($node ? 'true' : 'false') : (string) ($node ?? '')];
         };
-        $walk($data, '');
+        $walk($data, [], '');
         $safe = fn ($c) => preg_match('/^[=+\-@\t\r]/', (string) $c) ? "'".$c : (string) $c;
-        $out = '';
+        $out = "\u{FEFF}";      // tells spreadsheet programs that the file is UTF-8
         foreach ($rows as $row) {
             $out .= implode(',', array_map(fn ($c) => '"'.str_replace('"', '""', $safe($c)).'"', $row))."\n";
         }

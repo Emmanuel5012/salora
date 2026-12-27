@@ -23,10 +23,23 @@ class SyncRecorder
 
     public function __construct(private readonly TenantContext $tenant) {}
 
+    private static bool $quiet = false;
+
+    /** Work that no phone needs to hear about, such as demo records of weeks ago: what is written meanwhile is left out of the feed. */
+    public static function quietly(callable $work): mixed
+    {
+        [$before, self::$quiet] = [self::$quiet, true];
+        try {
+            return $work();
+        } finally {
+            self::$quiet = $before;
+        }
+    }
+
     private function enabled(): bool
     {
         $org = $this->tenant->id();
-        if ($org === null) {
+        if ($org === null || self::$quiet) {
             return false;
         }
         if (isset(self::$enabled[$org])) {

@@ -21,6 +21,7 @@ use App\Modules\Finance\Models\Invoice;
 use App\Modules\Finance\Services\BillingService;
 use App\Modules\Finance\Services\PaymentService;
 use App\Modules\Laboratory\Models\CriticalResultAlert;
+use App\Modules\Laboratory\Models\LabQualityControl;
 use App\Modules\Laboratory\Models\LabReferenceRange;
 use App\Modules\Laboratory\Models\LabRequest;
 use App\Modules\Laboratory\Models\LabRequestItem;
@@ -150,13 +151,20 @@ class DemoActivity
 
     /**
      * @param  array<string, User>  $staff
-     * @param  callable(string, callable): void  $part  runs one named part; if it cannot be loaded the others still are, and it is reported
+     * @return CarbonImmutable the start of the hospital's own day, on its own clock
      */
-    public function load(Facility $facility, array $staff, string $doctorMembership, callable $part): void
+    public function at(Facility $facility, array $staff, string $doctorMembership): CarbonImmutable
     {
         [$this->facility, $this->staff, $this->doctorMembership] = [$facility, $staff, $doctorMembership];
-        $this->today = CarbonImmutable::parse($this->appointments->localDate($facility->id, now()), $facility->timezone ?: Organization::query()->find($facility->organization_id)->timezone)->utc();
+        $today = CarbonImmutable::parse($this->appointments->localDate($facility->id, now()), $facility->timezone ?: Organization::query()->find($facility->organization_id)->timezone);
+        $this->today = $today->utc();
 
+        return $today;
+    }
+
+    /** @param  callable(string, callable): void  $part  runs one named part; if it cannot be loaded the others still are, and it is reported */
+    public function load(callable $part): void
+    {
         $part('Patients', $this->registerPeople(...));
         $part('Earlier days', $this->finishEarlierDays(...));
         $part('Waiting room', $this->fillQueues(...));
@@ -368,6 +376,7 @@ class DemoActivity
     private function fillLaboratory(): void
     {
         $this->laboratoryList();
+        $this->controls();
         $this->finishEarlierLaboratory();
 
         // One request at every step of the bench, two of them with a value that is dangerous, and one the patient can read in the app.
@@ -405,7 +414,8 @@ class DemoActivity
         }
     }
 
-    private function laboratoryList(): void
+    /** The tests the laboratory does, with their normal values. */
+    public function laboratoryList(): void
     {
         foreach (self::TESTS as $code => [$name, $specimen, $container, $instructions, $kind, $hours, $price, $parameters]) {
             if (LabTest::query()->where('code', $code)->exists()) {
@@ -419,12 +429,20 @@ class DemoActivity
                 }
             }
         }
-        // Results may be entered only after a control that passed in the last 24 hours. A test read in words is kept as 1 for "gave the expected answer".
-        $this->as('Laboratory Scientist', function (User $by) {
+    }
+
+    /** Results may be entered only after a control that passed in the last 24 hours, and then still in [$minutes]. A test read in words is kept as 1 for "gave the expected answer". */
+    private function controls(int $minutes = 0): void
+    {
+        $since = now()->subHours((int) config('salora.lab.qc_max_age_hours', 24))->addMinutes($minutes);
+        $fresh = LabQualityControl::query()->where('facility_id', $this->facility->id)->where('performed_at', '>=', $since)->pluck('parameter_id')->flip();
+        $tests = LabTest::query()->whereIn('code', array_keys(self::TESTS))->pluck('id', 'code');
+        $parameters = LabTestParameter::query()->whereIn('test_id', $tests->values())->get()->keyBy(fn (LabTestParameter $p) => $p->test_id.$p->code);
+        $this->as('Laboratory Scientist', function (User $by) use ($fresh, $tests, $parameters) {
             foreach (self::TESTS as $code => $test) {
                 foreach ($test[7] as [$c, , , $options, , , , , $control]) {
-                    $p = LabTestParameter::query()->where('code', $c)->whereIn('test_id', LabTest::query()->where('code', $code)->select('id'))->first();
-                    if ($p && $this->lab->qcProblem($p, $this->facility->id)) {
+                    $p = $parameters[($tests[$code] ?? '').$c] ?? null;
+                    if ($p && (! isset($fresh[$p->id]) || $this->lab->qcProblem($p, $this->facility->id))) {
                         $this->lab->recordQc(['facility_id' => $this->facility->id, 'parameter_id' => $p->id, 'level' => 'normal', 'lot_number' => 'DEMO-LOT', 'measured_value' => $control,
                             'acceptable_low' => $options ? 1 : $control - 0.5, 'acceptable_high' => $options ? 1 : $control + 0.5], $by);
                     }
@@ -458,6 +476,30 @@ class DemoActivity
                 $this->approve($item);
             }
         }
+    }
+
+    /**
+     * Tests from the request to the checked result, with the clock moved on between the steps.
+     *
+     * @param  array<string, array<string, string>>  $tests  what was measured, by test
+     * @param  callable(int): mixed  $clock  sets the time to so many minutes after the request
+     */
+    public function labWork(Patient $p, array $tests, string $why, callable $clock): LabRequest
+    {
+        $clock(0);
+        $r = $this->order($p, array_keys($tests), 'routine', $why);
+        $clock(6);
+        $this->toBench($r);
+        $clock(40);
+        $this->controls(60);
+        foreach ($tests as $code => $values) {
+            $clock(45);
+            $item = $this->enter($r, $code, $values);
+            $clock(55);
+            $this->approve($item);
+        }
+
+        return $r->refresh();
     }
 
     /** @param array<int, string> $codes */

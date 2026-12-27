@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Reports in the staff app
+- **The menu has "Reports" now,** for the people who may see them. It has up to four parts: Activity, Care, Money and Books. Each person sees only the parts they have the right to.
+- **Every number says how it compares** with the same number of days before, in words ("12 more than the 30 days before"). More is not called better or worse: more emergencies is not good news, and more visits may be.
+- **Over time:** choosing a number shows it day by day, by week or by month, depending on how long the period is. The exact number is read by pointing, by touch or with the arrow keys, and the same numbers can be shown as a table.
+- **Below it** is what the number is made of: visits by kind, appointments by how they ended, beds, stays, waiting times in the emergency department, diagnoses, prescriptions, tests, takings by way of paying, claims.
+- **Books:** whether the books agree with the bills, and the balance of every account, for the people who look after the whole hospital's money.
+- **For a spreadsheet:** a report is saved with headings and naira that a person can read. This works in the browser; phones cannot save files yet.
+- **Days are the hospital's own.** A report used to count days in universal time, so the first hour after midnight in Nigeria belonged to the day before. That is corrected.
+- **Home** leads to the reports from "The last 30 days" and "Received today".
+- **The time on a record** (payments, entries in the books, supplies from the pharmacy, signed notes, steps of a sample or an appointment) now always comes from the application's clock. It came from the database server's, which can stand in another time zone. No database change.
+- **Demo data:** the eight weeks before today are filled with invented visits, tests, medicines, stays, emergencies, bills and payments of 24 invented people, so that the reports have something to show. A later load adds only the days since the last one. On a slow server the load stops in good time and says how many days are still to come; loading again adds them.
+- **Not in the app yet:** reports for one doctor or one ward, printing, reports sent by e-mail, and choosing a report's own columns.
+- The menu words in Hausa, Igbo and Yoruba await review by a speaker.
+
 ### Staff and HR in the staff app
 - **The menu has "Staff" now,** for the people who manage staff. It has five parts: Today, Roster, Leave, People and Training.
 - **Today:** who is planned and whether they have come, who is here without a shift, who is on leave, and what waits: requests for leave, licences and certificates that ended or end within 60 days.

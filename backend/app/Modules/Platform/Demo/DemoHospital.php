@@ -234,7 +234,9 @@ class DemoHospital
         $this->part('Website address', fn () => $this->website($organization));
 
         $day = app(DemoActivity::class);
-        $day->load($facility, $staff, $doctor, $this->part(...));
+        $today = $day->at($facility, $staff, $doctor);
+        app(DemoHistory::class)->load($facility, $staff, $doctor, $day, $today, $this->part(...));        // first, so that numbers on bills and records run on from the oldest
+        $day->load($this->part(...));
         app(DemoEmergency::class)->load($facility, $staff, $doctor, $day->patient(...), $day->startOfToday(), $this->part(...));
         app(DemoImaging::class)->load($facility, $staff, $day->patient(...), $day->startOfToday(), $this->part(...));
         app(DemoStaff::class)->load($facility, $staff, $day->startOfToday(), $this->part(...));

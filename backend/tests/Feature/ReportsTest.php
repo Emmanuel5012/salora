@@ -155,8 +155,8 @@ class ReportsTest extends TestCase
         $this->assertStringContainsString('text/csv', $res->headers->get('Content-Type'));
         $this->assertStringContainsString('attachment; filename="clinical-report-', $res->headers->get('Content-Disposition'));
         $body = $res->getContent();
-        $this->assertStringStartsWith("\"section\",\"value\"\n", $body);
-        $this->assertStringContainsString('top_diagnoses > I10', $body);
+        $this->assertStringStartsWith("\u{FEFF}\"Section\",\"Item\",\"Figure\",\"Value\"\n", $body);
+        $this->assertStringContainsString("\"Top diagnoses\",\"I10\",\"Count\",\"1\"\n", $body);
 
         $csv = new \ReflectionMethod(\App\Http\Controllers\Api\V1\ReportController::class, 'csv');
         $csv->setAccessible(true);
@@ -164,5 +164,51 @@ class ReportsTest extends TestCase
         $this->assertStringContainsString("\"'=HYPERLINK(\"\"http://evil\"\")\"", $out);
         $this->assertStringContainsString("\"'+1+1\"", $out);
         $this->assertStringContainsString('"ok"', $out);
+        $money = $csv->invoke(app(\App\Http\Controllers\Api\V1\ReportController::class), ['collected_minor' => 1250050, 'collected_by_method_minor' => [['method' => 'cash', 'total_minor' => 1250050]]]);
+        $this->assertStringContainsString("\"Report\",\"\",\"Collected (NGN)\",\"12500.50\"\n", $money);
+        $this->assertStringContainsString("\"Collected by method\",\"cash\",\"Total (NGN)\",\"12500.50\"\n", $money);
+    }
+
+    public function test_a_report_has_the_days_before_and_how_it_went_day_by_day(): void
+    {
+        // Three visits in the first week of March, one of them half an hour after midnight in Lagos: in UTC that is still the day before. Two in the days before.
+        foreach (['2026-03-01 09:00', '2026-03-02 23:30', '2026-03-07 12:00', '2026-02-23 10:00', '2026-02-28 22:30', '2026-02-28 23:30'] as $n => $at) {
+            $id = $this->as($this->doctor)->postJson('/api/v1/encounters', ['patient_id' => $this->patient->id, 'facility_id' => $this->f1->id, 'type' => 'outpatient'])->assertCreated()->json('data.id');
+            DB::table('encounters')->where('id', $id)->update(['started_at' => $at, 'status' => 'completed']);
+        }
+        $r = $this->as($this->manager)->getJson('/api/v1/reports/operations?from=2026-03-01&to=2026-03-07')->assertOk()->json('data');
+        $this->assertSame([['type' => 'outpatient', 'count' => 4]], $r['encounters_by_type'], 'The one at 23:30 UTC on 28 February was on 1 March for the hospital.');
+        $this->assertSame(['2026-02-22', '2026-02-28', 2], [$r['previous']['from'], $r['previous']['to'], $r['previous']['visits']]);
+        $this->assertSame(['2026-03-01' => 2, '2026-03-02' => 0, '2026-03-03' => 1, '2026-03-04' => 0, '2026-03-05' => 0, '2026-03-06' => 0, '2026-03-07' => 1], array_column($r['over_time'], 'visits', 'from'));
+        $this->assertSame(0, $r['over_time'][0]['appointments']);
+
+        $weeks = $this->as($this->manager)->getJson('/api/v1/reports/operations?from=2026-02-01&to=2026-05-01')->json('data.over_time');
+        $this->assertSame([['2026-02-01', '2026-02-01', 0], ['2026-02-02', '2026-02-08', 0]], array_map(fn ($s) => [$s['from'], $s['to'], $s['visits']], array_slice($weeks, 0, 2)), 'Weeks begin on Monday.');
+        $this->assertSame([6, '2026-05-01'], [array_sum(array_column($weeks, 'visits')), end($weeks)['to']]);
+        $months = $this->as($this->manager)->getJson('/api/v1/reports/operations?from=2025-06-15&to=2026-06-14')->json('data.over_time');
+        $this->assertSame(['2025-06-15', '2025-06-30', 13], [$months[0]['from'], $months[0]['to'], count($months)]);
+        $this->assertSame(['2026-02-01' => 2, '2026-03-01' => 4], array_filter(array_column($months, 'visits', 'from')));
+    }
+
+    public function test_money_and_care_are_compared_too(): void
+    {
+        $enc = $this->encounterWithDiagnosis($this->patient, 'hypertension');
+        $this->as($this->doctor)->postJson("/api/v1/encounters/{$enc}/prescriptions", ['items' => [['medication_name' => 'Amlodipine', 'dose' => '5 mg', 'route' => 'oral', 'frequency' => 'daily']]])->assertCreated();
+        foreach ([[1000000, 400000, 'rep-pay-0002', 0], [600000, 600000, 'rep-pay-0003', 30]] as [$price, $paid, $key, $ago]) {
+            $inv = $this->as($this->accountant)->postJson('/api/v1/invoices', ['facility_id' => $this->f1->id, 'patient_id' => $this->patient->id])->json('data.id');
+            $this->as($this->accountant)->postJson("/api/v1/invoices/{$inv}/items", ['type' => 'manual', 'description' => 'Procedure', 'category' => 'procedure', 'unit_price_minor' => $price])->assertCreated();
+            $this->as($this->accountant)->postJson("/api/v1/invoices/{$inv}/issue")->assertOk();
+            $this->withHeader('Idempotency-Key', $key);
+            $this->as($this->cashier)->postJson("/api/v1/invoices/{$inv}/payments", ['amount_minor' => $paid, 'method' => 'cash'])->assertCreated();
+            DB::table('invoices')->where('id', $inv)->update(['issued_at' => now()->subDays($ago)]);
+        }
+        $r = $this->as($this->accountant)->getJson('/api/v1/reports/finance')->assertOk()->json('data');
+        $this->assertSame([1000000, 600000], [$r['invoices']['invoiced_minor'], $r['previous']['invoiced_minor']]);
+        $this->assertSame([30, 1000000, 1000000], [count($r['over_time']), end($r['over_time'])['invoiced_minor'], end($r['over_time'])['collected_minor']]);
+
+        $this->assertSame([], $this->as($this->managerF2)->getJson('/api/v1/reports/operations')->json('data.encounters_by_type'));
+        $this->assertSame(0, array_sum(array_column($this->as($this->managerF2)->getJson('/api/v1/reports/operations')->json('data.over_time'), 'visits')), 'Nor in the numbers over time.');
+        $care = $this->as($this->manager)->getJson('/api/v1/reports/clinical')->json('data');
+        $this->assertSame([1, 0], [array_sum(array_column($care['over_time'], 'prescriptions')), $care['previous']['prescriptions']]);
     }
 }

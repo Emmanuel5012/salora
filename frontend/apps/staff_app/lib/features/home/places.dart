@@ -20,6 +20,8 @@ import '../patients/patient_search_screen.dart';
 import '../pharmacy/pharmacy_queue_screen.dart';
 import '../queues/queue_list_screen.dart';
 import '../records/records_screens.dart';
+import '../reports/report_repository.dart' show seesReports;
+import '../reports/reports_screen.dart';
 import '../staff/my_work_screen.dart';
 import '../staff/staff_repository.dart' show managesStaff;
 import '../staff/staff_screen.dart';
@@ -70,6 +72,7 @@ List<(String, List<Place>)> _places(Session session, AppLocalizations words) => 
       (words.sectionHospital, [
         if (seesStock(session)) Place('inventory', Icons.inventory_2_outlined, SaloraColors.amber, words.inventory, words.inventoryHint, () => const InventoryScreen()),
         if (managesStaff(session)) Place('staff', Icons.badge_outlined, SaloraColors.brand, words.staff, words.staffHint, () => const StaffScreen()),
+        if (seesReports(session)) Place('reports', Icons.insights_outlined, SaloraColors.info, words.reports, words.reportsHint, () => const ReportsScreen()),
       ]),
       (words.sectionPhones, [
         if (session.can('sync.devices.manage')) Place('phones', Icons.phonelink_lock_outlined, SaloraColors.accent, words.phones, words.phonesHint, () => const DeviceScreen()),

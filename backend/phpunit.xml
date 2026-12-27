@@ -23,6 +23,7 @@
         <env name="CORS_ALLOWED_ORIGINS" value=""/>
         <env name="TRUSTED_PROXIES" value=""/>
         <env name="FINANCE_GATEWAY" value=""/>
+        <env name="DEMO_HISTORY_DAYS" value="0"/>
         <env name="FINANCE_WEBHOOK_SECRET" value=""/>
         <env name="APP_KEY" value="base64:c2Fsb3JhLXRlc3Qtb25seS1rZXktbm90LXNlY3JldCE="/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>

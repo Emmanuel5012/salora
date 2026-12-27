@@ -58,6 +58,7 @@ import 'package:salora_staff/features/nursing/nursing_repository.dart';
 import 'package:salora_staff/features/nursing/rounds.dart';
 import 'package:salora_staff/features/patients/patient_app_screen.dart';
 import 'package:salora_staff/features/staff/appraisal_screen.dart';
+import 'package:salora_staff/features/reports/reports_screen.dart';
 import 'package:salora_staff/features/staff/my_work_screen.dart';
 import 'package:salora_staff/features/staff/person_screen.dart';
 import 'package:salora_staff/features/staff/staff_repository.dart' show Appraisal;
@@ -95,7 +96,7 @@ const permissions = [
   'critical-results.acknowledge', 'lab-results.enter', 'lab-results.verify', 'lab-samples.collect', 'lab-samples.manage', 'lab-requests.create', 'lab-qc.manage', 'emergency.manage', 'admissions.manage', 'finance.reports', 'reports.view', 'facilities.manage',
   'inventory.manage', 'inventory.adjust', 'procurement.manage', 'procurement.approve',
   'radiology.manage', 'radiology.report', 'imaging-services.manage', 'imaging-requests.create', 'imaging-results.view',
-  'hr.manage',
+  'hr.manage', 'reports.view',
 ];
 
 const _worker = {'membership_id': 'm1', 'name': 'Oluwadamilola Adeyemi-Okonkwo', 'job_title': 'Senior nurse, female medical ward', 'facility_id': 'f1', 'facility_name': 'Main hospital, Victoria Island', 'status': 'planned'};
@@ -420,8 +421,68 @@ void dashboardAnswers(FakeServer s) {
   data('inventory/reorder-alerts', [{'name': 'Paracetamol 500mg tablets', 'on_hand': '10.000', 'reorder_level': '50.000', 'unit': 'tablet'}]);
   data('inventory/expiring', [for (final (e, d) in [(true, '2027-02-10'), (false, '2027-03-31')]) {'expired': e, 'expiry_date': d, 'item_id': 'it2', 'name': 'Intravenous cannula, size 20, with injection port', 'unit': 'box', 'batch_number': 'LOT-2027-1181', 'quantity': '40.000', 'location': 'Central medical store', 'location_id': 'pl1', 'batch_id': 'b$e', 'facility_id': 'f1'}]);
   data('finance/collections', [{'method': 'cash', 'payments': 4, 'total_minor': 125000000}, {'method': 'bank_transfer', 'payments': 2, 'total_minor': 60000000}]);
-  data('reports/operations', {'appointments': {'completed': 120, 'no_show': 14}, 'encounters': {'outpatient': 98, 'emergency': 22}, 'admissions': {'admitted': 12, 'discharged': 9}, 'emergency': {'visits': 22, 'average_wait_to_treatment_minutes': 17.6}});
+  data('reports/operations', operationsReport);
+  data('reports/clinical', clinicalReport);
+  data('reports/finance', financeReport);
+  data('finance/receivables-aging', {'invoices': 34, 'total_minor': 1284500000, 'buckets_minor': {'0-30': 640000000, '31-60': 400000000, '61-90': 144500000, '90+': 100000000}});
+  s.routes['GET finance/trial-balance'] = (r) => json({
+        'data': [
+          {'code': '1000', 'name': 'Cash on hand', 'type': 'asset', 'debit_minor': 125000000, 'credit_minor': 5000000},
+          {'code': '1210', 'name': 'Insurer and HMO receivables', 'type': 'asset', 'debit_minor': 1204500000, 'credit_minor': 0},
+          {'code': '4500', 'name': 'Bed and accommodation revenue', 'type': 'revenue', 'debit_minor': 0, 'credit_minor': 1324500000},
+        ],
+        'totals': {'debit_minor': 1329500000, 'credit_minor': 1329500000},
+      });
+  data('finance/reconcile', {
+    'patient_receivables': {'ledger_minor': 1284500000, 'invoices_minor': 1284000000, 'matches': false},
+    'insurer_receivables': {'ledger_minor': 0, 'claims_minor': 0, 'matches': true},
+    'unbalanced_entries': ['e1'],
+    'unresolved_gateway_payments': {'count': 2, 'amount_minor': 1500000},
+    'ok': false,
+  });
 }
+
+/// Thirty days up to 2 March 2027, as the server counts them.
+List<Map<String, dynamic>> _days(Map<String, int> numbers) => [
+      for (var i = 29; i >= 0; i--)
+        {
+          for (final k in ['from', 'to']) k: DateTime(2027, 3, 2 - i).toIso8601String().substring(0, 10),
+          for (final n in numbers.entries) n.key: DateTime(2027, 3, 2 - i).weekday > 5 ? 0 : n.value * (1 + i % 4),
+        },
+    ];
+const _period = {'from': '2027-02-01', 'to': '2027-03-02'};
+const _before = {'from': '2027-01-02', 'to': '2027-01-31'};
+final operationsReport = {
+  'period': _period,
+  'appointments_by_status': [{'status': 'completed', 'count': 120}, {'status': 'no_show', 'count': 14}],
+  'encounters_by_type': [{'type': 'outpatient', 'count': 98}, {'type': 'emergency', 'count': 22}],
+  'beds': {'total': 24, 'by_status': [{'status': 'occupied', 'count': 9}, {'status': 'available', 'count': 14}, {'status': 'out_of_service', 'count': 1}], 'occupancy_percent': 39.1},
+  'admissions': {'admitted': 12, 'discharged': 9, 'discharges_by_type': [{'type': 'discharged', 'count': 7}, {'type': 'lama', 'count': 2}], 'average_length_of_stay_hours': 76.4},
+  'emergency': {'visits': 22, 'by_triage': [{'triage': 'orange', 'count': 9}, {'triage': 'green', 'count': 11}, {'triage': 'unknown', 'count': 2}], 'by_outcome': [{'status': 'discharged', 'count': 17}, {'status': 'waiting', 'count': 3}, {'status': 'in_treatment', 'count': 2}], 'average_wait_to_treatment_minutes': 77.6},
+  'theatre': {'cases': 6, 'by_status': [{'status': 'completed', 'count': 4}, {'status': 'scheduled', 'count': 2}], 'average_operation_minutes': 92.5},
+  'previous': {..._before, 'appointments': 101, 'visits': 131, 'admitted': 12, 'emergency': 0, 'operations': 0},
+  'over_time': _days({'appointments': 2, 'visits': 3, 'admitted': 0, 'emergency': 1, 'operations': 0}),
+};
+final clinicalReport = {
+  'period': _period,
+  'top_diagnoses': [{'code': 'B54', 'description': 'Malaria, unspecified', 'count': 31}, {'code': 'I10', 'description': 'Essential (primary) hypertension', 'count': 18}],
+  'referrals': [{'status': 'issued', 'urgency': 'urgent', 'count': 1}, {'status': 'issued', 'urgency': 'routine', 'count': 2}, {'status': 'completed', 'urgency': 'routine', 'count': 1}],
+  'prescriptions_by_status': [{'status': 'completed', 'count': 44}, {'status': 'issued', 'count': 6}],
+  'laboratory': {'tests_ordered': 61, 'tests_verified': 52, 'verified_after_due_time': 5, 'top_tests': [{'test': 'Full blood count with differential', 'count': 22}, {'test': 'Malaria parasite', 'count': 19}]},
+  'previous': {..._before, 'prescriptions': 40, 'referrals': 4, 'tests_ordered': 70},
+  'over_time': _days({'prescriptions': 1, 'referrals': 0, 'tests_ordered': 2}),
+};
+final financeReport = {
+  'period': _period, 'currency': 'NGN',
+  'invoices': {'issued': 48, 'invoiced_minor': 1324500000},
+  'revenue_by_category_minor': [{'category': 'bed', 'total_minor': 824500000}, {'category': 'lab', 'total_minor': 500000000}],
+  'collected_by_method_minor': [{'method': 'cash', 'total_minor': 125000000}, {'method': 'bank_transfer', 'total_minor': 60000000}],
+  'collected_minor': 185000000, 'refunded_minor': 5000000, 'net_collected_minor': 180000000,
+  'claims_by_status': [{'status': 'submitted', 'count': 3, 'claimed_minor': 45000000, 'approved_minor': 0, 'settled_minor': 0}, {'status': 'settled', 'count': 2, 'claimed_minor': 30000000, 'approved_minor': 28000000, 'settled_minor': 28000000}],
+  'pharmacy_counter_sales': {'count': 17, 'taken_minor': 3450000, 'voided_refunded_minor': 120000},
+  'previous': {..._before, 'invoiced_minor': 1200000000, 'collected_minor': 185000000, 'refunded_minor': 0},
+  'over_time': _days({'invoiced_minor': 12000000, 'collected_minor': 4000000, 'refunded_minor': 0}),
+};
 
 /// A signed-in person with every permission, and a phone unlocked for offline work with something waiting on it.
 class Screens {
@@ -553,6 +614,7 @@ class Screens {
         for (final a in _appraisals) 'appraisal ${a['status']}': () => AppraisalScreen(appraisal: Appraisal(a), name: 'Oluwadamilola Adeyemi-Okonkwo', now: () => _now),
         'read my appraisal': () => AppraisalScreen(appraisal: Appraisal(_appraisals[1]), name: 'Oluwadamilola Adeyemi-Okonkwo', mine: true, now: () => _now),
         'my work': () => MyWorkScreen(now: () => _now),
+        for (final part in ['activity', 'care', 'money', 'books']) 'reports: $part': () => ReportsScreen(part: part, now: () => _now, save: (_, __, ___) {}),
         'emergency': () => EmergencyScreen(lookEvery: null, now: () => _now),
         for (final e in _emergencies) 'emergency visit ${e['id']}': () => EmergencyVisitScreen(visitId: '${e['id']}', now: () => _now),
         'emergency visits of a patient': () => PatientEmergencyScreen(patient: patient, now: () => _now),

@@ -2,13 +2,14 @@
 
 namespace App\Modules\Scheduling\Models;
 
+use App\Support\Database\StampsCreation;
 use App\Support\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 
 /** Append-only status history of an appointment. */
 class AppointmentHistory extends Model
 {
-    use BelongsToTenant;
+    use BelongsToTenant, StampsCreation;
 
     protected $table = 'appointment_history';
 

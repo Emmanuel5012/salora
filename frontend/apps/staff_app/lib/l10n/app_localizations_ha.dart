@@ -136,6 +136,12 @@ class AppLocalizationsHa extends AppLocalizations {
   String get staffHint => 'Waɗanda suke nan, jadawalin aiki, hutu da horo';
 
   @override
+  String get reports => 'Rahotanni';
+
+  @override
+  String get reportsHint => 'Ayyuka, jinya, kuɗi da littattafan lissafi';
+
+  @override
   String get myWork => 'Aikina';
 
   @override
