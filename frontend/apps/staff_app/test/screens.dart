@@ -5,6 +5,8 @@ import 'package:salora_staff/core/parts.dart';
 import 'package:salora_staff/core/theme.dart';
 import 'package:salora_staff/features/appointments/appointment_list_screen.dart';
 import 'package:salora_staff/features/appointments/book_appointment_screen.dart';
+import 'package:salora_staff/features/appointments/online_booking_repository.dart';
+import 'package:salora_staff/features/appointments/online_bookings_screen.dart';
 import 'package:salora_staff/features/auth/login_screen.dart';
 import 'package:salora_staff/features/auth/mfa_screen.dart';
 import 'package:salora_staff/features/auth/organization_screen.dart';
@@ -168,6 +170,11 @@ final _handover = {
   'patients_without_item': [{..._who, 'admission_id': 'st3', 'bed': 'F3'}],
 };
 
+Map<String, dynamic> _booking(String id, String status) => {
+      'id': id, 'reference': 'BK-7F3K9Q2M', 'status': status, 'starts_at': _now.add(const Duration(hours: 3)).toUtc().toIso8601String(), 'name': 'Oluwaseun Adeyemi-Bakare Olanrewaju',
+      'service': 'General consultation with a senior physician', 'note': _long, 'phone': '+2348030000000', 'date_of_birth': '1990-05-05', 'sex': 'female', 'price_minor': 1250000, 'paid': true, 'created_at': '2027-03-01T10:00:00Z',
+    };
+
 void _answers(FakeServer s) {
   void list(String path, List<Map<String, dynamic>> rows) => s.routes['GET $path'] = (r) => json({'data': rows, 'next_cursor': null});
   void one(String path, Map<String, dynamic> row) => s.routes['GET $path'] = (r) => json({'data': row});
@@ -242,6 +249,8 @@ void _answers(FakeServer s) {
 /// What the dashboard asks for besides the lists.
 void dashboardAnswers(FakeServer s) {
   void data(String path, Object value) => s.routes['GET $path'] = (r) => json({'data': value});
+  data('appointments/online', [for (final (id, status) in [('b1', 'new'), ('b2', 'confirmed'), ('b3', 'unpaid')]) _booking(id, status)]);
+  s.routes['GET marketplace/booking-requests/b2/patient-matches'] = (r) => json({'data': [{'patient_id': 'p1', 'mrn': 'MRN-0000001', 'name': 'Oluwaseun Adeyemi-Bakare Olanrewaju', 'date_of_birth': '1990-05-05', 'reasons': ['same_phone', 'same_name_and_date_of_birth']}]});
   data('patients/p1/appointments', [_appt('a1', 'confirmed', 9)]);
   data('critical-results', [
     {'id': 'c1', 'patient_id': 'p1', 'summary': 'Critical Potassium: 6.9 mmol/L (critical_high)', 'pending_verification': false, 'created_at': '2027-03-02T07:00:00Z', 'patient': _who},
@@ -316,6 +325,9 @@ class Screens {
         'patient app': () => PatientAppScreen(patient: patient),
         'vitals': () => VitalsScreen(patient: patient, facilityId: 'f1'),
         'appointments': () => AppointmentListScreen(now: () => _now),
+        'online bookings': () => const OnlineBookingsScreen(),
+        'online booking to confirm': () => OnlineBookingScreen(booking: OnlineBooking.fromJson(_booking('b1', 'new')), now: () => _now),
+        'online booking to match': () => OnlineBookingScreen(booking: OnlineBooking.fromJson(_booking('b2', 'confirmed')), now: () => _now),
         'book': () => BookAppointmentScreen(now: () => _now, patient: patient),
         'queues': () => const QueueListScreen(),
         'queue': () => QueueBoardScreen(queue: QueueInfo(id: 'q1', name: 'Outpatient department', facilityId: 'f1', status: 'open'), autoRefresh: null),

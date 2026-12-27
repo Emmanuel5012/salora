@@ -31,6 +31,7 @@ export default async function Page() {
       {loaded.ok && (
         <Card title="Demo hospital">
           <p>Fill the demo hospital before you show it to a client: people waiting, visits, laboratory work, bills, beds, emergencies and bookings, all invented. On a new day it finishes the old work and starts a new day. It can take a minute.</p>
+          <p>As a platform administrator you do not see what patients book: that belongs to the hospital. To see it in the demo, sign in here as the demo receptionist and open Bookings, or open Appointments in the staff app.</p>
           <ActionForm action={loadDemoAction} submit="Load demo data" confirm="Load the demo data? The demo hospital is created if there is none, gets today's work and a fresh 72 hours. No other organization is touched.">
             <label className="checks"><input type="checkbox" name="new_password" value="1" /> Give the demo accounts a new password, and sign everyone out of the demo</label>
           </ActionForm>

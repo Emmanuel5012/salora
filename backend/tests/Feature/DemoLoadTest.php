@@ -251,6 +251,29 @@ class DemoLoadTest extends TestCase
         $this->assertSame(1, DB::table('medications')->where('generic_name', 'DEMO Amlodipine')->count());
     }
 
+    public function test_the_appointments_show_what_patients_booked_online_and_a_new_person_can_be_registered_from_it(): void
+    {
+        $this->load()->assertOk();
+        $org = app(DemoHospital::class)->find();
+        $as = fn (string $who) => $this->actingAsMember(User::query()->where('email', "demo.{$who}@salora-demo.example.test")->firstOrFail(), $org);
+        $online = fn () => $as('doctor')->getJson('/api/v1/appointments/online')->assertOk()->json('data');
+        $this->assertSame([['Kelechi Demonewcomer', 'new'], ['Adaeze Demopatient', 'new']], array_map(fn ($b) => [$b['name'], $b['status']], $online()));
+
+        // A demo of an earlier version has only the booking of the patient who is known already.
+        DB::table('schedule_slots')->whereIn('id', DB::table('booking_requests')->where('id', $online()[0]['id'])->pluck('slot_id'))->update(['status' => 'open']);
+        DB::table('booking_requests')->where('id', $online()[0]['id'])->delete();
+        DB::table('patient_accounts')->where('email', 'demo.newcomer@salora-demo.example.test')->delete();
+        $this->assertSame([[], []], [($d = $this->load()->assertOk()->json('data'))['not_loaded'], $d['added']]);
+        $this->assertCount(2, $online());
+
+        $id = $online()[0]['id'];
+        $as('receptionist')->postJson("/api/v1/marketplace/booking-requests/{$id}/decision", ['decision' => 'confirm'])->assertOk();
+        $as('receptionist')->getJson("/api/v1/marketplace/booking-requests/{$id}/patient-matches")->assertOk()->assertJsonPath('data', []);
+        $as('receptionist')->postJson("/api/v1/marketplace/booking-requests/{$id}/patient", ['register_new' => true])->assertOk();
+        $this->assertSame(['Adaeze Demopatient'], array_column($online(), 'name'));
+        $this->assertSame(1, DB::table('appointments as a')->join('patients as p', 'p.id', '=', 'a.patient_id')->where('p.last_name', 'Demonewcomer')->where('a.status', 'confirmed')->count());
+    }
+
     public function test_a_demo_made_before_a_ward_existed_gets_it_in_the_same_hospital(): void
     {
         $this->load()->assertOk();

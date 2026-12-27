@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../core/api_client.dart';
 import '../../core/session.dart';
 import '../appointments/appointment_repository.dart';
+import '../appointments/online_booking_repository.dart';
 import '../billing/billing_repository.dart';
 import '../lab/lab_repository.dart';
 import '../pharmacy/pharmacy_repository.dart';
@@ -60,6 +61,8 @@ class DashboardModel extends ChangeNotifier {
   bool _can(String p) => session.can(p);
 
   late final appointments = Part(_can('appointments.view'), () => AppointmentRepository(_api).forDay(_now()));
+  /// Only for the people who answer them; a doctor finds them among the appointments.
+  late final online = Part(_can('appointments.view') && answersBookings(session), () => OnlineBookingRepository(_api).open());
   late final queues = Part<List<QueueState>>(_can('appointments.view'), _queues);
   late final critical = Part(_can('critical-results.acknowledge'), () => LabRepository(_api).criticalResults());
   late final prescriptions = Part(_can('prescriptions.dispense'), () => PharmacyRepository(_api).queue());
@@ -81,7 +84,7 @@ class DashboardModel extends ChangeNotifier {
   });
   late final overview = Part<Map<String, dynamic>>(_can('reports.view'), () async => Map<String, dynamic>.from((await _api.get('reports/operations'))['data'] as Map), once: true);
 
-  late final List<Part<Object?>> _all = [appointments, queues, critical, prescriptions, owed, lab, beds, emergency, lowStock, expiring, taken, overview];
+  late final List<Part<Object?>> _all = [appointments, online, queues, critical, prescriptions, owed, lab, beds, emergency, lowStock, expiring, taken, overview];
 
   bool get hasAny => _all.any((p) => p.shown);
 

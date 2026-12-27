@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Audit\Services\AuditLogger;
+use App\Modules\PatientPortal\Services\SlotBookingService;
 use App\Modules\Patients\Models\Patient;
 use App\Modules\Scheduling\Models\Appointment;
 use App\Modules\Scheduling\Models\AppointmentHistory;
@@ -53,6 +54,18 @@ class AppointmentController extends Controller
         $page->through(fn ($a) => $a->toArray() + ['patient' => $people[$a->patient_id] ?? null]);
 
         return response()->json($page);
+    }
+
+    /**
+     * Times that patients booked online and that are not appointments yet, so that whoever looks at the appointments finds them too. Answering them is done in the
+     * booking inbox (MarketplaceController), by reception or whoever runs the listing: only they get the contact details.
+     */
+    public function online(SlotBookingService $bookings): JsonResponse
+    {
+        Gate::authorize('appointments.view');
+
+        return response()->json(['data' => $bookings->waiting($this->tenant->membership()->accessibleFacilityIds(),
+            Gate::any(['patients.view', 'marketplace.manage']), Gate::any(['appointments.manage', 'marketplace.manage']))]);
     }
 
     public function show(string $id): JsonResponse
