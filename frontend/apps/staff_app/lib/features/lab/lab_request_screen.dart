@@ -12,7 +12,7 @@ import 'lab_repository.dart';
 import 'lab_screens.dart';
 
 /// Whether this person does a part of the laboratory's work: takes samples, receives them, or enters or verifies results.
-bool worksInLab(Session s) => s.can('lab-results.view') && const ['lab-samples.collect', 'lab-samples.manage', 'lab-results.enter', 'lab-results.verify'].any(s.can);
+bool worksInLab(Session s) => s.has('laboratory') && s.can('lab-results.view') && const ['lab-samples.collect', 'lab-samples.manage', 'lab-results.enter', 'lab-results.verify'].any(s.can);
 
 /// Where a patient's request opens: at the bench while there is work left on it that this person may do, otherwise as the report.
 Widget labRequestPage(Session s, LabRequestSummary r, {LabRepository? repository}) =>

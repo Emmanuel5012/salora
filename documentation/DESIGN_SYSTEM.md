@@ -171,6 +171,7 @@ Only in the hospital workspace (staff app on a computer):
 | An amount of something | `counted` | "1,680 tablets", never a bare number, because a box and a piece are not the same |
 | A small form over the page | `FormDialog` | Title, fields, "Back" and one button named after what it does. It stays shut until everything needed is there |
 | Choosing a bed | `BedPicker` | Only free beds, by ward, with the price per day. The button names the bed it will use |
+| A department's work | `WorkList` (staff app) | Choices with how much waits at each step, 50 rows at a time, and a look every minute that announces a change instead of moving the rows |
 | Unsaved words | `KeepTyping` | Around every form. Going back or choosing in the menu asks first when something was typed |
 
 A clinical value outside its range is marked by an icon, a word ("High", "Critically low") and weight, as well as by colour. A result with no reference range is not marked: it says "No reference range". Every page with results, medicines or money names the patient (`PatientHeader`).

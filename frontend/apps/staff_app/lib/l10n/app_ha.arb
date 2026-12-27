@@ -33,6 +33,8 @@
   "criticalResultsHint": "Sakamakon da ke buƙatar mataki yanzu",
   "laboratory": "Dakin gwaje-gwaje",
   "laboratoryHint": "Samfura, sakamako da tantancewa",
+  "radiology": "Sashen hoto (radiology)",
+  "radiologyHint": "X-ray, hotunan jiki da rahotanni",
   "wards": "Dakunan kwanciya (wards)",
   "wardsHint": "Gadaje, magunguna, zagaye da miƙa aiki",
   "inventory": "Kayan ajiya (inventory)",

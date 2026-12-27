@@ -106,6 +106,12 @@ class AppLocalizationsIg extends AppLocalizations {
   String get laboratoryHint => 'Ihe nlele, nsonaazụ na nnyocha';
 
   @override
+  String get radiology => 'Ngalaba onyonyo (radiology)';
+
+  @override
+  String get radiologyHint => 'X-ray, onyonyo ahụ na akụkọ';
+
+  @override
   String get wards => 'Ụlọ ndị ọrịa (wards)';
 
   @override

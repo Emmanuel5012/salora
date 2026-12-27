@@ -37,7 +37,7 @@ Base path `/api/v1`. The machine-readable OpenAPI document is generated from cod
 
 `POST /auth/login` body `{ email, password, device_name }`. Responses: `200 { data: { token, expires_at, requires_mfa } }`; if the user has MFA, the token is limited to the `mfa` ability until `POST /auth/mfa/verify` succeeds. `423` when locked out, `429` when rate limited. Failed attempts are logged in `login_logs` and increment the lockout counter.
 
-`GET /auth/me` returns the user, memberships, and the effective permissions for the active organization.
+`GET /auth/me` returns the user, memberships, and for each membership the effective `permissions` and the `modules` the organization can use today. A client shows only what is in both; the server checks both on every call.
 
 `POST /auth/password/forgot` body `{ email }` answers `202` with the same message for every address and emails a one-time code (30 minutes) to a real account; `429` when asked too often. `POST /auth/password/reset` body `{ email, code, password, password_confirmation }` sets the password (also how an invited person sets their first one): `200`, or `422 invalid_code` for any wrong, used, expired or exhausted code, or `422 validation_failed` for a weak password (which does not use up the code). It ends every signed-in session of that person. `POST /users/{membershipId}/invite` (`users.manage`) sends a new invitation code (72 hours) to someone who has not set a password yet; `422` for someone who has. Adding a person with `POST /users` and no password sends the invitation automatically.
 
@@ -127,10 +127,13 @@ Modules: `patients` + `laboratory` / `radiology`. Orders can be placed from an e
 
 | Endpoint | Notes |
 |---|---|
-| `GET/POST /imaging-services`, `PATCH /imaging-services/{id}` | |
-| `GET/POST /imaging-requests`, `GET /imaging-requests/{id}`, `POST .../schedule | cancel | start-study` | `clinical_indication` required; `422 pregnancy_check_required` for ionising imaging of women aged 12-55 unless `pregnancy_checked=true`. |
-| `POST /imaging-studies/{id}/complete`, `POST /imaging-studies/{id}/files`, `GET /imaging-files/{id}` | JPEG/PNG/PDF/DICOM up to 50 MB, content-sniffed, private disk. Ordering clinicians get images only after a final report. |
-| `POST /imaging-studies/{id}/report`, `POST /imaging-reports/{id}/versions | finalise | amend` | Same discipline as clinical notes: `stale_version`, `report_final`, `not_final`, author-only finalisation, amendments with a reason. |
+| `GET/POST /imaging-services`, `PATCH /imaging-services/{id}` | Read by whoever asks for or does examinations; changed with `imaging-services.manage`. Services that are not offered are listed only for the latter. |
+| `GET /imaging-requests` | `needs`: `open`, `examine`, `finish`, `report`, `sign` or `reported`; `mine=1`; `patient_id`; `encounter_id`; `counts=1` adds how much waits at each step. Most urgent first, then the longest waiting; what is looked up (`mine`, a patient, `reported`) newest first. 50 at a time with `cursor`. Rows name the patient, who asked and who writes the report. |
+| `POST /admissions/{id}/imaging-requests` | For somebody in a bed: written on the visit of the stay (ADR-094). |
+| `POST /imaging-requests`, `GET /imaging-requests/{id}`, `POST .../schedule | cancel | start-study` | The answer has the examination, files, report and `allowed` (`book`, `start`, `cancel`, `attach`, `finish`, `report`, `change`, `amend`) for the person who asks. A `stat` request is announced to `radiology.manage`. `clinical_indication` required; `422 pregnancy_check_required` for ionising imaging of women aged 12-55 unless `pregnancy_checked=true`. |
+| `POST /imaging-studies/{id}/complete`, `POST /imaging-studies/{id}/files`, `GET /imaging-files/{id}` | JPEG/PNG/PDF/DICOM up to 50 MB, content-sniffed, private disk. Ordering clinicians get images only after a final report. `410` when the file is no longer on the server's disk. |
+| `DELETE /imaging-files/{id}` | Takes back a file that was attached by mistake, with a `reason`; `409 report_exists` once a report was written from it. Audited. |
+| `POST /imaging-studies/{id}/report`, `POST /imaging-reports/{id}/versions | finalise | amend` | Same discipline as clinical notes: `stale_version`, `report_final`, `not_final`, author-only finalisation, amendments with a reason. Whoever asked is told when a report is signed and when it is amended. Radiologists also get all `versions`. |
 
 ## Domains and deployment endpoints (implemented, delivery phase 1)
 

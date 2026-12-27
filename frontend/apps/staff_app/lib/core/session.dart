@@ -7,19 +7,23 @@ import 'token_store.dart';
 enum SessionStatus { restoring, loggedOut, mfaRequired, chooseOrganization, ready }
 
 class Membership {
-  Membership({required this.organizationId, required this.organizationName, required this.roles, required this.permissions});
+  Membership({required this.organizationId, required this.organizationName, required this.roles, required this.permissions, this.modules});
 
   factory Membership.fromJson(Map<String, dynamic> j) => Membership(
         organizationId: j['organization_id'] as String,
         organizationName: (j['organization_name'] ?? 'Organization') as String,
         roles: List<String>.from(j['roles'] as List? ?? const []),
         permissions: Set<String>.from(j['permissions'] as List? ?? const []),
+        modules: j['modules'] is List ? Set<String>.from(j['modules'] as List) : null,
       );
 
   final String organizationId;
   final String organizationName;
   final List<String> roles;
   final Set<String> permissions;
+
+  /// The departments of this hospital's plan, or null when the server did not say.
+  final Set<String>? modules;
 }
 
 /// Who is signed in, in which organization, and what they may do. Screens listen to this and show only what the person can use;
@@ -48,6 +52,9 @@ class Session extends ChangeNotifier {
   final List<Future<void> Function()> onSignedOut = [];
 
   bool can(String permission) => current?.permissions.contains(permission) ?? false;
+
+  /// Whether the hospital has a department at all, such as "radiology". A page for one it does not have would only show a refusal.
+  bool has(String module) => current?.modules?.contains(module) ?? true;
 
   Future<void> restore() async {
     final token = await store.readToken();

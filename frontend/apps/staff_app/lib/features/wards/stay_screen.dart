@@ -12,6 +12,10 @@ import '../nursing/rounds.dart';
 import '../patients/allergy_box.dart';
 import '../patients/patient_detail_screen.dart';
 import '../patients/patient_repository.dart';
+import '../imaging/ask_imaging_screen.dart';
+import '../imaging/imaging_repository.dart';
+import '../imaging/imaging_screens.dart' show imagingRows;
+import '../nursing/ward_part.dart' show WardPart;
 import '../prescribing/prescribe_screen.dart';
 import '../prescribing/prescribing_repository.dart';
 import '../vitals/vitals_screen.dart';
@@ -113,6 +117,17 @@ class _StayScreenState extends State<StayScreen> {
                 IconLine(Icons.logout, [dischargeText(s.dischargeType), if (s.dischargedAt != null) stamp(s.dischargedAt!), if (s.dischargedBy.isNotEmpty) 'recorded by ${s.dischargedBy}'].join(' · ')),
               ]),
             if (seesRounds(session)) StayRounds(key: ValueKey(_looks), stayId: s.id, now: widget.now),
+            if (readsImaging(session) && s.patientId.isNotEmpty)
+              WardPart<ImagingPage>(
+                turn: _looks,
+                load: () => ImagingRepository(session.api).requests(patientId: s.patientId),
+                builder: (context, page, reload) => [
+                  if (page.rows.isNotEmpty) ...[
+                    const Heading('X-ray and scans'),
+                    imagingRows(context, page.rows.take(5).toList(), patient: false, now: now, onBack: (_) => reload()),
+                  ],
+                ],
+              ),
             if (s.beds.isNotEmpty)
               Panel(children: [
                 const PanelTitle('Beds'),
@@ -128,6 +143,8 @@ class _StayScreenState extends State<StayScreen> {
                 Padding(padding: const EdgeInsets.only(bottom: 8), child: OutlinedButton.icon(icon: const Icon(Icons.logout), label: const Text('Discharge'), onPressed: () => _go(DischargeScreen(stay: s, repository: _repo, now: widget.now)))),
               if (s.open && s.patientName != null && prescribes(session))
                 Padding(padding: const EdgeInsets.only(bottom: 8), child: OutlinedButton.icon(icon: const Icon(Icons.edit_note), label: const Text('Prescribe a medicine'), onPressed: () => _go(PrescribeScreen(patient: _patient(s), place: ForStay(s.id), now: widget.now)))),
+              if (s.open && s.patientName != null && asksForImaging(session))
+                Padding(padding: const EdgeInsets.only(bottom: 8), child: OutlinedButton.icon(icon: const Icon(Icons.sensor_occupied_outlined), label: const Text('Ask for an X-ray or scan'), onPressed: () => _go(AskImagingScreen(patient: _patient(s), place: ImagingForStay(s.id), now: widget.now)))),
               if (seesMedicines(session))
                 Padding(padding: const EdgeInsets.only(bottom: 8), child: OutlinedButton.icon(icon: const Icon(Icons.medication_outlined), label: Text(s.open ? 'Medicines' : 'Medicines given'), onPressed: () => _go(MedicineChartScreen(stayId: s.id, now: widget.now)))),
               if (s.open && s.patientName != null && session.can('vitals.record'))

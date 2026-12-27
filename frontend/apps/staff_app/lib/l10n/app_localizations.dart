@@ -295,6 +295,18 @@ abstract class AppLocalizations {
   /// **'Samples, results and checks'**
   String get laboratoryHint;
 
+  /// No description provided for @radiology.
+  ///
+  /// In en, this message translates to:
+  /// **'Radiology'**
+  String get radiology;
+
+  /// No description provided for @radiologyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'X-rays, scans and reports'**
+  String get radiologyHint;
+
   /// No description provided for @wards.
   ///
   /// In en, this message translates to:

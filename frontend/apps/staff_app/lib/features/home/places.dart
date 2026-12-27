@@ -6,6 +6,9 @@ import '../../l10n/app_localizations.dart';
 import '../appointments/appointment_list_screen.dart';
 import '../billing/invoice_list_screen.dart';
 import '../devices/device_screen.dart';
+import '../imaging/imaging_offers_screen.dart';
+import '../imaging/imaging_repository.dart' show asksForImaging, readsImaging, worksInImaging;
+import '../imaging/imaging_screens.dart';
 import '../inventory/inventory_repository.dart' show seesStock;
 import '../inventory/inventory_screen.dart';
 import '../lab/critical_results_screen.dart';
@@ -29,14 +32,26 @@ class Place {
   final Widget Function() open;
 }
 
-/// Only what this person may use, in groups. The server enforces the same rules; this just avoids showing dead ends.
-List<(String, List<Place>)> placesFor(Session session, AppLocalizations words) => [
+/// The department of the hospital's plan a place belongs to.
+const _module = {
+  'patients': 'patients', 'appointments': 'scheduling', 'queues': 'scheduling', 'wards': 'admissions', 'laboratory': 'laboratory', 'radiology': 'radiology', 'critical': 'laboratory', 'pharmacy': 'pharmacy', //
+  'referrals': 'clinical', 'billing': 'finance', 'sales': 'pharmacy', 'insurance': 'insurance', 'inventory': 'inventory', 'phones': 'sync',
+};
+
+/// Only what this person may use and this hospital has, in groups. The server enforces the same rules; this just avoids showing dead ends.
+List<(String, List<Place>)> placesFor(Session session, AppLocalizations words) => [for (final (title, places) in _places(session, words)) (title, [for (final p in places) if (_module[p.id] == null || session.has(_module[p.id]!)) p])];
+
+List<(String, List<Place>)> _places(Session session, AppLocalizations words) => [
       (words.sectionCare, [
         if (session.can('patients.view')) Place('patients', Icons.people_alt_outlined, SaloraColors.brand, words.patients, words.patientsHint, () => const PatientSearchScreen()),
         if (session.can('appointments.view')) Place('appointments', Icons.event_available_outlined, SaloraColors.info, words.appointments, words.appointmentsHint, () => const AppointmentListScreen()),
         if (session.can('appointments.view')) Place('queues', Icons.format_list_numbered, SaloraColors.accent, words.queues, words.queuesHint, () => const QueueListScreen()),
         if (seesWards(session)) Place('wards', Icons.bed_outlined, SaloraColors.brand, words.wards, words.wardsHint, () => const WardBoardScreen()),
         if (worksInLab(session)) Place('laboratory', Icons.science_outlined, SaloraColors.info, words.laboratory, words.laboratoryHint, () => const LabWorklistScreen()),
+        if (worksInImaging(session) || (asksForImaging(session) && readsImaging(session)))
+          Place('radiology', Icons.sensor_occupied_outlined, SaloraColors.accent, words.radiology, words.radiologyHint, () => const ImagingScreen())
+        else if (session.can('imaging-services.manage'))
+          Place('radiology', Icons.sensor_occupied_outlined, SaloraColors.accent, words.radiology, words.radiologyHint, () => const ImagingOffersScreen()),
         if (session.can('critical-results.acknowledge')) Place('critical', Icons.warning_amber_rounded, SaloraColors.red, words.criticalResults, words.criticalResultsHint, () => const CriticalResultsScreen()),
         if (session.can('prescriptions.dispense')) Place('pharmacy', Icons.local_pharmacy_outlined, SaloraColors.green, words.pharmacy, words.pharmacyHint, () => const PharmacyQueueScreen()),
         if (session.can('referrals.manage')) Place('referrals', Icons.forward_to_inbox_outlined, SaloraColors.info, words.referrals, words.referralsHint, () => const ReferralListScreen()),

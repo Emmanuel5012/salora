@@ -7,6 +7,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Storage;
 use Tests\Support\MakesTenants;
 use Tests\TestCase;
 
@@ -18,6 +19,7 @@ class DemoExpiryTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Storage::fake('local');       // the demo keeps pictures with its examinations
         $this->withoutMiddleware(ThrottleRequests::class);
         $this->seedReferenceData();
     }

@@ -10,6 +10,8 @@ import '../appointments/appointment_repository.dart';
 import '../encounters/encounter_list_screen.dart';
 import '../encounters/encounter_repository.dart';
 import '../encounters/encounter_screen.dart';
+import '../imaging/imaging_repository.dart';
+import '../imaging/imaging_screens.dart';
 import '../lab/lab_repository.dart';
 import '../lab/lab_request_screen.dart' show labRequestPage;
 import '../lab/lab_screens.dart';
@@ -120,6 +122,15 @@ List<Widget> recordBlocks(BuildContext context, PatientSummary p, {String? facil
                     onTap: r.status == 'cancelled' ? null : () => go(labRequestPage(session, r)),
                   ),
               ]),
+      ),
+    if (readsImaging(session))
+      _Block<ImagingPage>(
+        title: 'X-ray and scans',
+        load: (s) => ImagingRepository(s.api).requests(patientId: p.id),
+        onAll: () => go(PatientImagingScreen(patient: p)),
+        show: (page, reload) => page.rows.isEmpty
+            ? const Panel(children: [Text('No X-rays or scans for this patient.')])
+            : imagingRows(context, page.rows.take(5).toList(), patient: false, now: DateTime.now(), onBack: (_) => reload()),
       ),
     if (session.can('appointments.view'))
       _Block<List<AppointmentInfo>>(

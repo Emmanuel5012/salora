@@ -106,6 +106,12 @@ class AppLocalizationsHa extends AppLocalizations {
   String get laboratoryHint => 'Samfura, sakamako da tantancewa';
 
   @override
+  String get radiology => 'Sashen hoto (radiology)';
+
+  @override
+  String get radiologyHint => 'X-ray, hotunan jiki da rahotanni';
+
+  @override
   String get wards => 'Dakunan kwanciya (wards)';
 
   @override

@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Radiology in the staff app
+- **The menu has "Radiology" now.** The imaging department sees every request with what it waits for: to be examined, under way, the report, the signature. The most urgent stands first, then the one that waited longest. Doctors see what they asked for and which reports are ready.
+- **Doctors ask for an X-ray or a scan** from an open visit or from the page of a hospital stay: which examination, how soon, and why. Allergies and what was asked for already stand beside the form, and it says how the patient prepares. For examinations with radiation the question about pregnancy has to be answered.
+- **The examination:** book a time, compare the patient's name and date of birth before it begins, attach pictures or documents, finish. A file of the wrong patient can be taken back with a reason, until a report was written from it.
+- **The report** is written beside the pictures. What it means stands above what was seen, because the doctor reads that first. A draft can be kept; only the department sees it. A signed report is corrected with a reason, which stands above it, and the earlier versions stay readable.
+- **People are told:** the department when an examination is needed immediately, the doctor when a report is signed or was corrected. The notice leads to Radiology and never contains anything about the patient.
+- **Examinations and prices:** a list everybody who works with them can read. The administrator adds, changes and withdraws examinations; a new price counts from the next request.
+- **Home:** the department sees its open requests. **A patient's record, visit and stay** show the X-rays and scans.
+- **The menu shows only departments that are part of the hospital's plan.** Before, a doctor in a hospital without a department could open its page and got an error.
+- **Fixed:** the second page of a long imaging list could leave out older routine requests.
+- **API:** filters and counts on `GET /imaging-requests`, `POST /admissions/{id}/imaging-requests`, `DELETE /imaging-files/{id}`, names and `allowed` on a request, `modules` in `GET /auth/me`. See API_DOCUMENTATION.md. No database change.
+- **Demo data:** five invented examinations and a request at every step, one report with a picture and one that was corrected. The picture says "DEMO PICTURE, not a real examination". New account "Radiologist". A demo loaded before this gets it all the next time the button is pressed, and the picture is put back when a restarted test server lost it.
+- **Not in the app yet:** taking over the draft of somebody who is away, looking at DICOM files (they are saved for another program), requests for patients of other hospitals. On a phone, pictures cannot be attached.
+- The menu words in Hausa, Igbo and Yoruba await review by a speaker.
+
 ### Inventory in the staff app
 - **The menu has "Inventory" now,** under a new heading "Running the hospital", for everybody who may see stock. It has up to four parts: Stock, Needs attention, Ordering and Suppliers. People who only look see the first two.
 - **Stock:** every item with how much can be used, where it is, and how it stands in words: enough, running low, out of stock, expires soon, on order. Expired stock is counted apart, because it must not be used. Search by name or code, or look at one place.

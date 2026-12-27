@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -55,23 +56,40 @@ class ApiClient {
 
   Future<Map<String, dynamic>> put(String path, {Object? body}) => _send('PUT', path, body: body);
 
-  Future<Map<String, dynamic>> delete(String path) => _send('DELETE', path);
+  Future<Map<String, dynamic>> delete(String path, {Object? body}) => _send('DELETE', path, body: body);
+
+  /// A file as it is kept on the server, such as a picture. Files are larger than answers, so it may take longer.
+  Future<Uint8List> file(String path) async {
+    final response = await _exchange(http.Request('GET', Uri.parse('$baseUrl/$path')), limit: _fileTime);
+    _read(response, file: true);
+    return response.bodyBytes;
+  }
+
+  /// Sends one file, as a form does.
+  Future<Map<String, dynamic>> upload(String path, {required String name, required Uint8List bytes}) async =>
+      _read(await _exchange(http.MultipartRequest('POST', Uri.parse('$baseUrl/$path'))..files.add(http.MultipartFile.fromBytes('file', bytes, filename: name)), limit: _fileTime));
+
+  Duration get _fileTime => timeout * 9;
 
   Future<Map<String, dynamic>> _send(String method, String path, {Object? body, Map<String, String>? query, Map<String, String>? extraHeaders}) async {
-    final uri = Uri.parse('$baseUrl/$path').replace(queryParameters: (query == null || query.isEmpty) ? null : query);
-    final headers = <String, String>{
+    final request = http.Request(method, Uri.parse('$baseUrl/$path').replace(queryParameters: (query == null || query.isEmpty) ? null : query));
+    if (body != null) {
+      request.headers['Content-Type'] = 'application/json';
+      request.body = jsonEncode(body);
+    }
+    return _read(await _exchange(request, extraHeaders: extraHeaders));
+  }
+
+  Future<http.Response> _exchange(http.BaseRequest request, {Map<String, String>? extraHeaders, Duration? limit}) async {
+    request.headers.addAll({
       'Accept': 'application/json',
-      if (body != null) 'Content-Type': 'application/json',
       if (token != null) 'Authorization': 'Bearer $token',
       if (organizationId != null) 'X-Organization': organizationId!,
       ...?extraHeaders,
-    };
-
-    http.Response response;
+    });
     try {
-      final request = http.Request(method, uri)..headers.addAll(headers);
-      if (body != null) request.body = jsonEncode(body);
-      response = await http.Response.fromStream(await _http.send(request).timeout(timeout));
+      final time = limit ?? timeout;
+      return await http.Response.fromStream(await _http.send(request).timeout(time)).timeout(time);
     } on TimeoutException {
       throw ApiException(status: 0, code: 'network', message: 'The server took too long to answer. Check your connection and try again.');
     } on http.ClientException {
@@ -79,9 +97,13 @@ class ApiClient {
     } catch (_) {
       throw ApiException(status: 0, code: 'network', message: 'Cannot reach the server. Check your connection.');
     }
+  }
 
+  /// The answer, or the error the server described. A [file] that arrived is left as it is.
+  Map<String, dynamic> _read(http.Response response, {bool file = false}) {
+    if (file && response.statusCode == 200) return const {};
     Map<String, dynamic> decoded = const {};
-    if (response.body.isNotEmpty) {
+    if (response.bodyBytes.isNotEmpty) {
       try {
         final raw = jsonDecode(utf8.decode(response.bodyBytes));
         if (raw is Map<String, dynamic>) decoded = raw;
