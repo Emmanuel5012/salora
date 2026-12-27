@@ -444,6 +444,7 @@ Route::prefix('v1')->group(function () {
                     Route::post('imaging-studies/{id}/complete', [ImagingController::class, 'completeStudy']);
                     Route::post('imaging-studies/{id}/files', [ImagingController::class, 'uploadFile']);
                     Route::get('imaging-files/{id}', [ImagingController::class, 'downloadFile']);
+                    Route::delete('imaging-files/{id}', [ImagingController::class, 'removeFile']);
                     Route::post('imaging-studies/{id}/report', [ImagingController::class, 'startReport']);
                     Route::post('imaging-reports/{id}/versions', [ImagingController::class, 'reviseReport']);
                     Route::post('imaging-reports/{id}/finalise', [ImagingController::class, 'finaliseReport']);
@@ -607,6 +608,7 @@ Route::prefix('v1')->group(function () {
                     Route::post('admissions/{id}/transfer', [AdmissionController::class, 'transfer']);
                     Route::post('admissions/{id}/discharge', [AdmissionController::class, 'discharge']);
                     Route::post('admissions/{id}/prescriptions', [PrescriptionController::class, 'storeForStay'])->middleware('module:clinical');
+                    Route::post('admissions/{id}/imaging-requests', [ImagingController::class, 'storeForStay'])->middleware(['module:clinical', 'module:radiology']);
                     Route::get('admissions/{id}/bed-days', [AdmissionController::class, 'bedDays']);
                     Route::post('admissions/{id}/bed-days/accrue', [AdmissionController::class, 'accrueBedDays']);
                     Route::post('admissions/{id}/bed-days/bill', [AdmissionController::class, 'billBedDays']);

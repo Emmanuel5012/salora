@@ -3,7 +3,7 @@ import '../../core/session.dart';
 import '../appointments/appointment_repository.dart';
 
 /// Whether this person may look at the wards. The server has the same rule.
-bool seesWards(Session s) => const ['admissions.manage', 'encounters.manage', 'nursing.manage', 'facilities.manage'].any(s.can);
+bool seesWards(Session s) => s.has('admissions') && const ['admissions.manage', 'encounters.manage', 'nursing.manage', 'facilities.manage'].any(s.can);
 
 const wardTypes = <(String, String)>[('general', 'General'), ('maternity', 'Maternity'), ('paediatric', 'Children'), ('surgical', 'Surgical'), ('icu', 'Intensive care'), ('isolation', 'Isolation'), ('other', 'Other')];
 

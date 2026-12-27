@@ -15,6 +15,7 @@ import '../billing/invoice_list_screen.dart' show invoicePill;
 import '../billing/invoice_screen.dart';
 import '../billing/money.dart';
 import '../inventory/inventory_screen.dart';
+import '../imaging/imaging_screens.dart' show imagingRows;
 import '../lab/lab_repository.dart';
 import '../lab/lab_request_screen.dart';
 import '../lab/lab_screens.dart' show labPriorityPill, labStatusPill;
@@ -81,6 +82,7 @@ class _DashboardState extends State<Dashboard> {
             final desk = session.can('appointments.manage') && !session.can('encounters.manage');
             final work = [
               if (_m.lab.shown && !runs) _lab(),
+              if (_m.imaging.shown && !runs) _imaging(),
               if (_m.prescriptions.shown && !runs) _prescriptions(),
               if (desk && _m.appointments.shown) _appointments(),
               if (_m.queues.shown) _waiting(),
@@ -162,6 +164,11 @@ class _DashboardState extends State<Dashboard> {
         }, () => _show('appointments', const OnlineBookingsScreen())),
       if (_m.lab.shown)
         _figure(_m.lab, Icons.science_outlined, SaloraColors.info, 'Lab requests open', (l) => ('${l.open}', l.overdue > 0 ? '${l.overdue} overdue' : 'None overdue', l.overdue > 0), () => _go('laboratory')),
+      if (_m.imaging.shown)
+        _figure(_m.imaging, Icons.sensor_occupied_outlined, SaloraColors.accent, 'Imaging requests open', (p) {
+          final examine = p.counts['examine'] ?? 0, write = (p.counts['report'] ?? 0) + (p.counts['sign'] ?? 0);
+          return ('${p.counts['open'] ?? p.rows.length}', '$examine to examine, $write to report', false);
+        }, () => _go('radiology')),
       if (_m.prescriptions.shown)
         _figure(_m.prescriptions, Icons.local_pharmacy_outlined, SaloraColors.green, 'Prescriptions to check', (list) => ('${list.where((r) => r.status == 'issued').length}${list.length >= 100 ? '+' : ''}', '${list.where((r) => r.status == 'verified').length} ready to dispense', false), () => _go('pharmacy')),
       if (_m.owed.shown)
@@ -250,6 +257,10 @@ class _DashboardState extends State<Dashboard> {
             ),
         ]);
       });
+
+  Widget _imaging() => _Section('X-ray and scans', onAll: () => _go('radiology'), part: _m.imaging, show: (p) => p.rows.isEmpty
+      ? const Empty(icon: Icons.sensor_occupied_outlined, title: 'No imaging requests are open.')
+      : imagingRows(context, p.rows.take(10).toList(), now: (widget.now ?? DateTime.now)(), place: 'radiology', onBack: (_) async => _again()));
 
   // ------------------------------------------------------------------ beside the lists
 

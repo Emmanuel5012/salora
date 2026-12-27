@@ -53,11 +53,14 @@ class Organization extends Model
         return $this->belongsToMany(Module::class, 'organization_modules')->withPivot(['source', 'enabled_at', 'expires_at']);
     }
 
+    /** The modules the organization can use today. */
+    public function activeModules(): BelongsToMany
+    {
+        return $this->modules()->where(fn ($q) => $q->whereNull('organization_modules.expires_at')->orWhere('organization_modules.expires_at', '>', now()));
+    }
+
     public function hasModule(string $code): bool
     {
-        return $this->modules()
-            ->where('modules.code', $code)
-            ->where(fn ($q) => $q->whereNull('organization_modules.expires_at')->orWhere('organization_modules.expires_at', '>', now()))
-            ->exists();
+        return $this->activeModules()->where('modules.code', $code)->exists();
     }
 }

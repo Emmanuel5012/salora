@@ -2,7 +2,7 @@ import '../../core/api_client.dart';
 import '../../core/session.dart';
 
 /// Who may look at the stock.
-bool seesStock(Session s) => s.can('inventory.view');
+bool seesStock(Session s) => s.has('inventory') && s.can('inventory.view');
 
 /// Who takes part in buying: asking, ordering, deciding or receiving.
 bool seesOrders(Session s) => s.can('inventory.manage') || s.can('procurement.manage') || s.can('procurement.approve');

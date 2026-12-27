@@ -42,6 +42,7 @@ use App\Modules\Platform\Domains\DomainRegistry;
 use App\Modules\Platform\Models\Organization;
 use App\Modules\Platform\Models\TenantDomain;
 use App\Modules\Platform\Services\OrganizationProvisioner;
+use App\Modules\Radiology\Models\ImagingRequest;
 use App\Modules\Scheduling\Models\Appointment;
 use App\Modules\Scheduling\Models\DoctorSchedule;
 use App\Modules\Scheduling\Models\ScheduleSlot;
@@ -65,7 +66,7 @@ use Throwable;
  */
 class DemoHospital
 {
-    public const ROLES = ['Organization Owner', 'Hospital Administrator', 'Doctor', 'Nurse', 'Pharmacist', 'Cashier', 'Accountant', 'Human Resources Officer', 'Receptionist', 'Laboratory Scientist', 'Inventory Manager'];
+    public const ROLES = ['Organization Owner', 'Hospital Administrator', 'Doctor', 'Nurse', 'Pharmacist', 'Cashier', 'Accountant', 'Human Resources Officer', 'Receptionist', 'Laboratory Scientist', 'Inventory Manager', 'Radiologist'];
 
     /** A second person in a role, so that one can take over a shift from the other or watch a controlled medicine being given: name => role. */
     public const SECOND = ['Night Nurse' => 'Nurse'];
@@ -80,7 +81,7 @@ class DemoHospital
     private const WEBSITE = 'appointments.demo-hospital.example.com';       // example.com is reserved for examples: nobody can own it
 
     /** What the person who pressed the button is told was added. */
-    private const COUNTED = ['patients' => Patient::class, 'visits' => Encounter::class, 'laboratory requests' => LabRequest::class, 'hospital stays' => Admission::class, 'prescriptions' => Prescription::class, 'medicine records' => MedicationAdministration::class, 'handovers' => WardHandover::class, 'appointments' => Appointment::class, 'bills' => Invoice::class, 'requests for supplies' => PurchaseRequest::class, 'orders to suppliers' => PurchaseOrder::class];
+    private const COUNTED = ['patients' => Patient::class, 'visits' => Encounter::class, 'laboratory requests' => LabRequest::class, 'imaging requests' => ImagingRequest::class, 'hospital stays' => Admission::class, 'prescriptions' => Prescription::class, 'medicine records' => MedicationAdministration::class, 'handovers' => WardHandover::class, 'appointments' => Appointment::class, 'bills' => Invoice::class, 'requests for supplies' => PurchaseRequest::class, 'orders to suppliers' => PurchaseOrder::class];
 
     /** @var array<int, array{part: string, reason: string}> */
     private array $problems = [];
@@ -231,6 +232,7 @@ class DemoHospital
 
         $day = app(DemoActivity::class);
         $day->load($facility, $staff, $doctor, $this->part(...));
+        app(DemoImaging::class)->load($facility, $staff, $day->patient(...), $day->startOfToday(), $this->part(...));
         $this->part('Patient app account', fn () => $this->patientApp($facility, $day->patient('Demopatient'), $staff['Receptionist'], $hash, $newPassword));
         $this->part('Booking requests', fn () => $this->bookingRequests($facility));
     }

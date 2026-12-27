@@ -122,8 +122,8 @@ class Said extends StatelessWidget {
         );
 }
 
-/// Opens a page, and gives back what it says was done.
-Future<String?> openPage(BuildContext context, Widget page) async {
-  final said = await Navigator.of(context).push(MaterialPageRoute<Object?>(builder: (_) => page));
+/// Opens a page, and gives back what it says was done. [place] is the part of the menu it belongs to, when that is another one than where it is opened.
+Future<String?> openPage(BuildContext context, Widget page, {String? place}) async {
+  final said = await Navigator.of(context).push(MaterialPageRoute<Object?>(settings: place == null ? null : RouteSettings(name: place), builder: (_) => page));
   return said is String ? said : null;
 }

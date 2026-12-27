@@ -92,6 +92,7 @@ class AuthenticationTest extends TestCase
         $permissions = $me->json('data.memberships.0.permissions');
         $this->assertContains('patients.view', $permissions);
         $this->assertNotContains('billing.manage', $permissions, 'Only what this role holds in that organization.');
+        $this->assertContains('patients', $me->json('data.memberships.0.modules'), 'The departments of the plan, so that an app offers no other.');
         $this->assertStringNotContainsString('password', $me->getContent());
     }
 

@@ -29,11 +29,11 @@ void _quiet(FakeServer s) {
   s.routes['GET patients/p1/medical-history'] = (r) => json({'data': {'allergies': []}});
 }
 
-Future<Rig> _open(WidgetTester t, List<String> permissions, {double width = 1440, void Function(FakeServer s)? answers}) async {
+Future<Rig> _open(WidgetTester t, List<String> permissions, {double width = 1440, List<String>? modules, void Function(FakeServer s)? answers}) async {
   t.view.physicalSize = Size(width, 1400);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
-  final rig = await readyRig(permissions);
+  final rig = await readyRig(permissions, modules: modules);
   _quiet(rig.server);
   answers?.call(rig.server);
   await t.pumpWidget(ChangeNotifierProviderHost(session: rig.session, child: MaterialApp(theme: saloraTheme(), home: const Workspace(alertsEvery: null))));
@@ -275,6 +275,25 @@ void main() {
       expect(find.text('2 requests, 1 order'), findsOneWidget);
       expect(find.text('Running the hospital'), findsOneWidget);
       expect(find.text('Patients and care'), findsNothing);
+    });
+
+    testWidgets('gives the imaging department its work', (t) async {
+      final rig = await _open(t, const ['patients.view', 'radiology.manage', 'radiology.report'], answers: (s) => s.routes['GET imaging-requests'] = (r) => json({
+            'data': [{'id': 'r1', 'service_name': 'Chest X-ray', 'priority': 'stat', 'status': 'ordered', 'needs': 'examine', 'patient': {'name': 'Ada Invented', 'mrn': 'MRN-1'}}],
+            'counts': {'open': 4, 'examine': 1, 'finish': 0, 'report': 2, 'sign': 1},
+          }));
+      expect(find.text('1 to examine, 3 to report'), findsOneWidget);
+      expect(find.text('Ada Invented'), findsOneWidget);
+      expect(rig.server.last('GET imaging-requests').url.queryParameters, {'needs': 'open', 'counts': '1'});
+      await _press(t, _menu('Radiology'));
+      expect(find.text('All open (4)'), findsOneWidget);
+    });
+
+    testWidgets('offers no department that is not in the plan', (t) async {
+      const may = ['patients.view', 'imaging-requests.create', 'imaging-results.view', 'inventory.view', 'encounters.manage'];
+      final rig = await _open(t, may, modules: const ['patients', 'inventory']);
+      expect([for (final x in ['Patients', 'Inventory', 'Radiology', 'Wards']) find.widgetWithText(InkWell, x).evaluate().length], [1, 1, 0, 0]);
+      expect(rig.server.requests.where((r) => r.url.path.endsWith('/wards')), isEmpty, reason: 'A department that is not there is not asked either.');
     });
 
     testWidgets('leaves out what the hospital does not use', (t) async {

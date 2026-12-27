@@ -177,6 +177,11 @@ class DemoActivity
         return $this->people[$lastName] ?? null;
     }
 
+    public function startOfToday(): CarbonImmutable
+    {
+        return $this->today;
+    }
+
     /** Runs a step as the member of staff who would do it, so the demo hospital's audit trail names them. Who loaded the demo is on the platform's own trail. */
     private function as(string $role, callable $step): mixed
     {

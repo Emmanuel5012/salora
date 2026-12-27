@@ -26,7 +26,7 @@ class StayVisit
         return DB::transaction(function () use ($admissionId, $by, $membershipId) {
             $stay = Admission::query()->whereKey($admissionId)->lockForUpdate()->firstOrFail();        // two doctors ordering at once share one visit
             if ($stay->status !== 'admitted') {
-                throw new OperationsException('not_admitted', 'This stay has ended. Start a visit to prescribe.', 409);
+                throw new OperationsException('not_admitted', 'This stay has ended. Start a visit to order something.', 409);
             }
             $open = Encounter::query()->whereIn('id', array_filter([$stay->encounter_id, $stay->ward_encounter_id]))->where('status', 'open')->first();
             if ($open) {

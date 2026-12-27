@@ -6,6 +6,7 @@ import '../appointments/appointment_repository.dart';
 import '../appointments/online_booking_repository.dart';
 import '../billing/billing_repository.dart';
 import '../inventory/inventory_repository.dart';
+import '../imaging/imaging_repository.dart';
 import '../lab/lab_repository.dart';
 import '../pharmacy/pharmacy_repository.dart';
 import '../queues/queue_repository.dart';
@@ -72,6 +73,7 @@ class DashboardModel extends ChangeNotifier {
     return (rows: rows, minor: rows.fold(0, (s, r) => s + r.balanceMinor));
   });
   late final lab = Part<LabWork>(_can('lab-results.enter'), _lab);
+  late final imaging = Part<ImagingPage>(worksInImaging(session), () => ImagingRepository(_api).requests(needs: 'open', counts: true));
   late final beds = Part<List<Ward>>(seesWards(session), () async => [for (final w in await WardRepository(_api).wards()) if (w.isActive && w.total > 0) w]);
   late final emergency = Part<EmergencyState>(_can('emergency.manage'), _emergency);
   late final lowStock = Part<List<StockItem>>(_can('inventory.view'), _lowStock);
@@ -91,7 +93,7 @@ class DashboardModel extends ChangeNotifier {
   });
   late final overview = Part<Map<String, dynamic>>(_can('reports.view'), () async => Map<String, dynamic>.from((await _api.get('reports/operations'))['data'] as Map), once: true);
 
-  late final List<Part<Object?>> _all = [appointments, online, queues, critical, prescriptions, owed, lab, beds, emergency, toApprove, lowStock, expiring, taken, overview];
+  late final List<Part<Object?>> _all = [appointments, online, queues, critical, prescriptions, owed, lab, imaging, beds, emergency, toApprove, lowStock, expiring, taken, overview];
 
   bool get hasAny => _all.any((p) => p.shown);
 

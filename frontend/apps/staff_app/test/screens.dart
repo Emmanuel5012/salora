@@ -1,5 +1,8 @@
+import 'dart:convert' as convert;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:salora_staff/app.dart';
 import 'package:salora_staff/core/parts.dart';
 import 'package:salora_staff/core/theme.dart';
@@ -19,6 +22,13 @@ import 'package:salora_staff/features/encounters/encounter_screen.dart';
 import 'package:salora_staff/features/encounters/note_screen.dart';
 import 'package:salora_staff/features/home/dashboard.dart';
 import 'package:salora_staff/features/home/home_screen.dart';
+import 'package:salora_staff/features/imaging/ask_imaging_screen.dart';
+import 'package:salora_staff/features/imaging/imaging_offers_screen.dart';
+import 'package:salora_staff/features/imaging/imaging_pictures.dart';
+import 'package:salora_staff/features/imaging/imaging_report_screen.dart';
+import 'package:salora_staff/features/imaging/imaging_repository.dart';
+import 'package:salora_staff/features/imaging/imaging_request_screen.dart';
+import 'package:salora_staff/features/imaging/imaging_screens.dart';
 import 'package:salora_staff/features/inventory/buying.dart';
 import 'package:salora_staff/features/inventory/inventory_repository.dart';
 import 'package:salora_staff/features/inventory/inventory_screen.dart';
@@ -72,6 +82,7 @@ const permissions = [
   'nursing.manage', 'encounters.manage', 'lab-results.view', 'lab-results.release', 'prescriptions.view', 'prescriptions.write', 'prescriptions.dispense', 'inventory.view', 'billing.view', 'billing.manage', 'payments.take', 'pharmacy.manage', 'insurance.manage', 'referrals.manage', 'sync.devices.manage',
   'critical-results.acknowledge', 'lab-results.enter', 'lab-results.verify', 'lab-samples.collect', 'lab-samples.manage', 'lab-requests.create', 'lab-qc.manage', 'emergency.manage', 'admissions.manage', 'finance.reports', 'reports.view', 'facilities.manage',
   'inventory.manage', 'inventory.adjust', 'procurement.manage', 'procurement.approve',
+  'radiology.manage', 'radiology.report', 'imaging-services.manage', 'imaging-requests.create', 'imaging-results.view',
 ];
 
 final patient = PatientSummary(id: 'p1', mrn: 'MRN-0000001', name: 'Oluwadamilola Adeyemi-Okonkwo', dateOfBirth: '1990-05-17', sex: 'female', status: 'active', registeredFacilityId: 'f1');
@@ -92,6 +103,27 @@ Map<String, dynamic> _rx(String status) => {
       'item_state': [for (final (id, mapped, controlled) in [('i1', true, false), ('i2', true, true), ('i3', status != 'issued', false)]) {'id': id, 'mapped': mapped, 'is_controlled': controlled, 'dispensed': 0, 'remaining': 10, 'medication': mapped ? {'id': 'm$id', 'generic_name': 'Medicine', 'brand_name': null, 'form': 'tablet', 'strength': '500 mg'} : null}],
       'warnings': [for (final (type, words) in [('allergy', 'Recorded allergy matches penicillin'), ('interaction', 'Increases drowsiness'), ('unmapped_medication', 'Cough syrup is not linked')]) {'type': type, 'severity': 'major', 'detail': words, 'needs_override': type == 'allergy', 'needs_acknowledgement': true}],
     };
+/// A request for an X-ray or a scan at one step of the way.
+Map<String, dynamic> _scan(String id, String? needs, {String priority = 'routine', String status = 'performed', Map<String, dynamic>? report, List<String> may = const []}) => {
+      'id': id, 'patient_id': 'p1', 'facility_id': 'f1', 'service_name': 'Ultrasound of the abdomen and pelvis', 'priority': priority, 'status': status, 'needs': needs, 'created_at': '2027-03-01T08:00:00Z',
+      'scheduled_at': needs == 'examine' ? '2027-03-03T09:00:00Z' : null, 'patient': _who, 'asked_by': 'Chukwuemeka Nwachukwu-Eze', 'reporter': needs == 'sign' ? 'Oluwadamilola Adeyemi-Okonkwo' : null, 'my_report': false,
+      'modality': 'ct', 'body_part': 'abdomen', 'clinical_indication': 'Pain under the right ribs after meals for two weeks. Are there gallstones, and is the bile duct wider than usual?',
+      'preparation': 'Nothing to eat for six hours before. Water is allowed.', 'pregnancy_matters': true, 'pregnancy_checked': id != 'im1', 'cancel_reason': null,
+      'study': needs == 'examine' ? null : {'id': 'sy1', 'performed_by_name': 'Oluwadamilola Adeyemi-Okonkwo', 'started_at': '2027-03-02T06:00:00Z', 'completed_at': '2027-03-02T06:30:00Z', 'technique_notes': 'Lying on the left side, with contrast.'},
+      'files': [if (needs != 'examine') for (final (f, n, m) in [('x1', 'Upper abdomen, seen from the front, first series.png', 'image/png'), ('x2', 'Whole series.dcm', 'application/dicom')]) {'id': f, 'original_name': n, 'mime': m, 'size_bytes': 18874368, 'uploaded_by_name': 'Oluwadamilola Adeyemi-Okonkwo', 'created_at': '2027-03-02T06:20:00Z'}],
+      'report': report, 'allowed': {for (final m in may) m: true},
+    };
+const _finding = {'findings': 'Several stones up to 8 mm in the gallbladder, whose wall is not thickened. The bile duct measures 4 mm. Liver, pancreas, spleen and both kidneys look normal.', 'impression': 'Gallstones without a sign of inflammation.'};
+final _scans = [
+  _scan('im1', 'examine', priority: 'stat', status: 'ordered', may: ['book', 'start', 'cancel']),
+  _scan('im2', 'report', priority: 'urgent', may: ['attach', 'report']),
+  _scan('im3', 'sign', may: ['change'], report: {'id': 'rp1', 'version_no': 1, ..._finding, 'final': false, 'kind': 'draft', 'radiologist_name': 'Oluwadamilola Adeyemi-Okonkwo'}),
+  _scan('im4', null, status: 'reported', may: ['amend'], report: {
+    'id': 'rp2', 'version_no': 2, ..._finding, 'final': true, 'kind': 'amendment', 'amendment_reason': 'The size of the largest stone was written wrongly.', 'radiologist_name': 'Chukwuemeka Nwachukwu-Eze', 'signed_by_name': 'Oluwadamilola Adeyemi-Okonkwo', 'signed_at': '2027-03-02T07:00:00Z',
+    'versions': [for (final n in [1, 2]) {'version_no': n, 'kind': n == 1 ? 'draft' : 'amendment', ..._finding, 'signed': true, 'author_name': 'Oluwadamilola Adeyemi-Okonkwo', 'amendment_reason': n == 1 ? null : 'The size was wrong.', 'created_at': '2027-03-02T06:40:00Z'}],
+  }),
+];
+
 /// The stock, with an item in every state and two places.
 Map<String, dynamic> _stocked(String id, String name, Map<String, dynamic> more) => {
       'id': id, 'code': 'CON-$id', 'name': name, 'type': 'consumable', 'unit': 'box', 'reorder_level': '20.000', 'track_expiry': true, 'is_active': true, 'on_hand': '1680.000', 'expired': '0.000', 'on_order': '0.000', 'low': false, 'next_expiry': '2028-08-31', 'expires_soon': false,
@@ -213,6 +245,12 @@ void _answers(FakeServer s) {
   for (final o in orders) {
     one('prescriptions/${o['id']}', o);
   }
+  s.routes['GET imaging-requests'] = (r) => json({'data': _scans, 'next_cursor': 'more', 'counts': {'open': 3, 'examine': 1, 'finish': 0, 'report': 1, 'sign': 1}});
+  for (final i in _scans) {
+    one('imaging-requests/${i['id']}', i);
+  }
+  s.routes['GET imaging-files/x1'] = (r) => http.Response.bytes(convert.base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), 200);
+  list('imaging-services', [for (final (i, n) in ['Chest X-ray, seen from the front and from the side', 'Ultrasound of the abdomen and pelvis'].indexed) {'id': 'sv$i', 'code': 'IMG-$i', 'name': n, 'modality': i == 0 ? 'xray' : 'ultrasound', 'body_part': 'chest', 'preparation_instructions': 'Nothing to eat for six hours before. Water is allowed.', 'price_minor': i == 0 ? 125000000 : null, 'is_active': i == 0}]);
   s.routes['GET patients/p1/death'] = (r) => json({'error': {'code': 'not_found', 'message': 'None.'}}, 404);
   list('appointments', [_appt('a1', 'requested', 9), _appt('a2', 'confirmed', 10), _appt('a3', 'checked_in', 11), _appt('a4', 'no_show', 12)]);
   list('facilities', [{'id': 'f1', 'name': 'Main Hospital, Victoria Island'}, {'id': 'f2', 'name': 'Annex'}]);
@@ -435,6 +473,14 @@ class Screens {
         'prescribe again': () => PrescribeScreen(patient: patient, place: const ForVisit('v1'), again: Order.fromJson(_order('rx3', 'rejected')), repository: PrescribingRepository(_offline.rig.session.api), now: () => _now),
         'prescription for clinicians': () => OrderScreen(orderId: 'rx2', patient: patient, now: () => _now),
         'refused prescription': () => OrderScreen(orderId: 'rx3', patient: patient, now: () => _now),
+        'radiology': () => ImagingScreen(lookEvery: null, now: () => _now),
+        for (final i in _scans) 'imaging request ${i['id']}': () => ImagingRequestScreen(requestId: '${i['id']}', now: () => _now),
+        'write an imaging report': () => ImagingReportScreen(request: Imaging(_scans[1]), repository: ImagingRepository(_offline.rig.session.api), now: () => _now),
+        'correct an imaging report': () => ImagingReportScreen(request: Imaging(_scans[3]), repository: ImagingRepository(_offline.rig.session.api), now: () => _now),
+        'picture': () => PictureScreen(Imaging(_scans[1]).files.first, request: Imaging(_scans[1])),
+        'patient imaging': () => PatientImagingScreen(patient: patient, now: () => _now),
+        'ask for imaging': () => AskImagingScreen(patient: patient, place: const ImagingForVisit('v1'), now: () => _now),
+        'examinations and prices': () => const ImagingOffersScreen(),
         'sales': () => const SalesListScreen(),
         'insurance': () => const InsuranceScreen(),
         'death': () => DeathRecordScreen(patient: patient, facilityId: 'f1'),

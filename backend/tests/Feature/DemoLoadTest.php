@@ -14,6 +14,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Tests\Support\MakesTenants;
 use Tests\TestCase;
 
@@ -25,6 +26,7 @@ class DemoLoadTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Storage::fake('local');       // the demo keeps pictures with its examinations
         $this->withoutMiddleware(ThrottleRequests::class);
         $this->seedReferenceData();
         Carbon::setTestNow(Carbon::parse('2026-12-26 10:00:00'));       // a morning, so that "today" does not end while the test runs
@@ -65,11 +67,11 @@ class DemoLoadTest extends TestCase
         $d = $this->load()->assertOk()->json('data');
         $this->assertTrue($d['created']);
         $this->assertSame([], $d['not_loaded']);
-        $this->assertSame(['patients' => 13, 'visits' => 9, 'laboratory requests' => 7, 'hospital stays' => 4, 'prescriptions' => 10, 'medicine records' => 11, 'handovers' => 3, 'appointments' => 13, 'bills' => 6,
+        $this->assertSame(['patients' => 13, 'visits' => 9, 'laboratory requests' => 7, 'imaging requests' => 7, 'hospital stays' => 4, 'prescriptions' => 10, 'medicine records' => 11, 'handovers' => 3, 'appointments' => 13, 'bills' => 6,
             'requests for supplies' => 3, 'orders to suppliers' => 3], $d['added']);
         $this->assertSame('DEMO Salora Teaching Hospital', $d['organization']['name']);
         $this->assertSame('0', ini_get('max_execution_time'), 'A process without a time limit is not given one.');
-        $this->assertCount(13, $d['accounts']);
+        $this->assertCount(14, $d['accounts']);
         $this->assertGreaterThanOrEqual(20, strlen($d['password']));
 
         $this->assertEquals(['waiting' => 5, 'visits' => 8, 'in a bed' => 4, 'free beds' => 8, 'beds being cleaned' => 1, 'beds out of use' => 1, 'emergency' => 3, 'dangerous results' => 2, 'asked for a time' => 6, 'booked' => 2,
@@ -132,7 +134,7 @@ class DemoLoadTest extends TestCase
         $d = $this->load()->assertOk()->json('data');
         $this->assertFalse($d['created']);
         $this->assertSame([], $d['not_loaded']);
-        $this->assertSame(['visits' => 8, 'laboratory requests' => 6, 'hospital stays' => 4, 'prescriptions' => 9, 'medicine records' => 11, 'handovers' => 3, 'appointments' => 13, 'bills' => 2], $d['added']);
+        $this->assertSame(['visits' => 8, 'laboratory requests' => 6, 'imaging requests' => 5, 'hospital stays' => 4, 'prescriptions' => 9, 'medicine records' => 11, 'handovers' => 3, 'appointments' => 13, 'bills' => 2], $d['added']);
         $this->assertEquals($day, $this->open(), 'Every department looks as full as on the first day, and nothing of the old day is left open.');
         $this->assertSame(13, DB::table('patients')->count(), 'The same people come back.');
         $this->assertSame('verified', $org->fresh()->status);
@@ -309,6 +311,35 @@ class DemoLoadTest extends TestCase
         $as('Inventory Manager')->postJson('/api/v1/stock/write-off-expired', ['location_id' => $store])->assertOk()->assertJsonPath('data.batches_written_off', 1);
         $this->load()->assertOk();
         $this->assertSame(['0.000', true], [$look()['DEMO-MASK']['expired'], $look()['DEMO-MASK']['expires_soon']]);
+    }
+
+    public function test_the_imaging_department_has_work_at_every_step_and_the_doctor_can_read_a_report(): void
+    {
+        $this->load()->assertOk();
+        $org = app(DemoHospital::class)->find();
+        $as = fn (string $role) => $this->actingAsMember(User::query()->where('email', DemoHospital::email($role))->firstOrFail(), $org);
+        $counts = fn () => $as('Radiologist')->getJson('/api/v1/imaging-requests?needs=open&counts=1')->assertOk()->json('counts');
+        $steps = ['open' => 5, 'examine' => 2, 'finish' => 1, 'report' => 1, 'sign' => 1];
+
+        $this->assertSame($steps, $counts());
+        $as('Radiologist')->getJson('/api/v1/imaging-requests?needs=open')->assertJsonPath('data.0.patient.name', 'Grace Mockpatient')->assertJsonPath('data.0.priority', 'stat');
+        $ready = collect($as('Doctor')->getJson('/api/v1/imaging-requests?mine=1')->assertOk()->json('data'))->where('status', 'reported')->pluck('id', 'patient.name');
+        $this->assertCount(2, $ready);
+        $as('Doctor')->getJson("/api/v1/imaging-requests/{$ready['Kemi Exampleton']}")->assertOk()->assertJsonPath('data.report.kind', 'amendment')->assertJsonPath('data.report.signed_by_name', 'Demo Radiologist');
+        $file = $as('Doctor')->getJson("/api/v1/imaging-requests/{$ready['Adaeze Demopatient']}")->assertOk()->json('data.files.0.id');
+        $as('Doctor')->get("/api/v1/imaging-files/{$file}")->assertOk()->assertHeader('Content-Type', 'image/png');
+
+        // A test server that was started again has lost its files: loading the demo brings the picture back.
+        Storage::disk('local')->deleteDirectory('imaging');
+        $as('Doctor')->getJson("/api/v1/imaging-files/{$file}")->assertStatus(410);
+        $this->assertSame([], $this->load()->assertOk()->json('data.added'));
+        $as('Doctor')->get("/api/v1/imaging-files/{$file}")->assertOk();
+
+        Carbon::setTestNow(now()->addDays(3));
+        $d = $this->load()->assertOk()->json('data');
+        $this->assertSame([[], 5], [$d['not_loaded'], $d['added']['imaging requests']]);
+        $this->assertSame($steps, $counts(), 'What was open has been reported, and a new day has begun.');
+        $this->assertSame(7, DB::table('imaging_requests')->where('organization_id', $org->id)->where('status', 'reported')->count());
     }
 
     public function test_a_demo_made_before_the_stock_pages_gets_its_stores_and_its_inventory_manager(): void

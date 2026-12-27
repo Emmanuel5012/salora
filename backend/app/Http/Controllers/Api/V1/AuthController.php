@@ -92,6 +92,8 @@ class AuthController extends Controller
                 'roles' => $user->getRoleNames()->values(),
                 // What this person may do in that organization, so a client can show only the screens they can use. Hiding is a convenience: the server checks every call.
                 'permissions' => $user->getAllPermissions()->pluck('name')->sort()->values(),
+                // A department that is not part of the hospital's plan answers nobody, whatever they may do.
+                'modules' => $m->organization?->activeModules()->pluck('modules.code')->sort()->values() ?? [],
             ];
         });
 

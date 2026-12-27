@@ -49,12 +49,12 @@ class ChangeNotifierProviderHost extends StatelessWidget {
   Widget build(BuildContext context) => ChangeNotifierProvider<Session>.value(value: session, child: child);
 }
 
-/// A rig whose session is already signed in with [permissions] in "Grace Hospital".
-Future<Rig> readyRig(List<String> permissions) async {
+/// A rig whose session is already signed in with [permissions] in "Grace Hospital", whose plan has [modules] (null: the server does not say).
+Future<Rig> readyRig(List<String> permissions, {List<String>? modules}) async {
   final rig = Rig();
   rig.server.routes['POST auth/login'] = (r) => json({'data': {'token': 't', 'token_type': 'Bearer', 'requires_mfa': false}});
   rig.server.routes['GET auth/me'] = (r) => json(me(memberships: [
-        {'organization_id': 'org1', 'organization_name': 'Grace Hospital', 'status': 'active', 'roles': ['Nurse'], 'permissions': permissions},
+        {'organization_id': 'org1', 'organization_name': 'Grace Hospital', 'status': 'active', 'roles': ['Nurse'], 'permissions': permissions, if (modules != null) 'modules': modules},
       ]));
   await rig.session.login('ada@example.test', 'pw');
   return rig;

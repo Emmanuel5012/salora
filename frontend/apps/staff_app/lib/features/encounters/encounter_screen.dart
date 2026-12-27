@@ -7,11 +7,14 @@ import '../../core/session.dart';
 import '../../core/ui.dart';
 import '../patients/patient_repository.dart';
 import '../vitals/vitals_screen.dart' show VitalsScreen, stamp;
-import '../nursing/ward_part.dart' show openPage;
+import '../nursing/ward_part.dart' show WardPart, openPage;
 import '../wards/stay_forms.dart';
 import 'encounter_list_screen.dart' show encounterTypeLabel;
 import '../patients/allergy_box.dart';
 import '../patients/record_blocks.dart' show VitalsTable;
+import '../imaging/ask_imaging_screen.dart';
+import '../imaging/imaging_repository.dart';
+import '../imaging/imaging_screens.dart' show imagingRows;
 import '../prescribing/order_screen.dart';
 import '../prescribing/prescribe_screen.dart';
 import '../prescribing/prescribing_repository.dart';
@@ -154,6 +157,15 @@ class _EncounterScreenState extends State<EncounterScreen> {
             if (open) ...nextSteps(context, [
               if (mayNote) Padding(padding: const EdgeInsets.only(bottom: 8), child: FilledButton.icon(onPressed: _addNote, icon: const Icon(Icons.note_add_outlined), label: const Text('Add a note'))),
               if (prescribes(session)) Padding(padding: const EdgeInsets.only(bottom: 8), child: OutlinedButton.icon(onPressed: _prescribe, icon: const Icon(Icons.medication_outlined), label: const Text('Prescribe a medicine'))),
+              if (asksForImaging(session))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: OutlinedButton.icon(
+                    onPressed: () async => _after(await openPage(context, AskImagingScreen(patient: widget.patient, place: ImagingForVisit(widget.encounterId)))),
+                    icon: const Icon(Icons.sensor_occupied_outlined),
+                    label: const Text('Ask for an X-ray or scan'),
+                  ),
+                ),
               Wrap(spacing: 8, runSpacing: 8, children: [
                 if (session.can('vitals.record'))
                   OutlinedButton.icon(
@@ -195,6 +207,17 @@ class _EncounterScreenState extends State<EncounterScreen> {
               Heading('Prescriptions (${d.prescriptions.length})'),
               if (session.can('prescriptions.view')) orderRows(context, d.prescriptions.reversed.toList(), patient: widget.patient, onBack: _after) else Panel(children: [for (final o in d.prescriptions) Text(o.title)]),
             ],
+            if (readsImaging(session))
+              WardPart<ImagingPage>(
+                turn: _loadId,
+                load: () => ImagingRepository(session.api).requests(encounterId: widget.encounterId),
+                builder: (context, page, reload) => [
+                  if (page.rows.isNotEmpty) ...[
+                    Heading('X-ray and scans (${page.rows.length}${page.next == null ? '' : '+'})'),
+                    imagingRows(context, page.rows, patient: false, now: DateTime.now(), onBack: (_) => reload()),
+                  ],
+                ],
+              ),
             if (d.referralCount > 0) Notice.info('Written on this visit: ${_count(d.referralCount, 'referral')}.'),
           ]),
         ],

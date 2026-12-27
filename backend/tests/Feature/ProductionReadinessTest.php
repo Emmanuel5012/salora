@@ -6,6 +6,7 @@ use App\Modules\Platform\Models\Organization;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Tests\Support\MakesTenants;
 use Tests\TestCase;
 
@@ -85,6 +86,7 @@ class ProductionReadinessTest extends TestCase
 
     public function test_demo_data_is_clearly_labelled_unique_per_run_and_refused_in_production(): void
     {
+        Storage::fake('local');       // the demo keeps pictures with its examinations
         $this->assertSame(0, Artisan::call('salora:seed-demo'));
         $out = Artisan::output();
         $this->assertStringContainsString('DEMO DATA', $out);
@@ -94,7 +96,7 @@ class ProductionReadinessTest extends TestCase
 
         $org = Organization::query()->where('name', 'like', 'DEMO %')->firstOrFail();
         $this->assertSame('DEMO Salora Teaching Hospital', $org->name);
-        $this->assertSame(12, DB::table('users')->where('email', 'like', '%@salora-demo.example.test')->count(), 'Reserved example domain only.');
+        $this->assertSame(13, DB::table('users')->where('email', 'like', '%@salora-demo.example.test')->count(), 'Reserved example domain only.');
             $this->assertGreaterThan(100, DB::table('schedule_slots')->where('organization_id', $org->id)->where('status', 'open')->count(), 'Times a patient can pick online.');
         $this->assertSame(13, DB::table('patients')->where('organization_id', $org->id)->count());
         $this->assertSame(['DEMO Children\'s Ward' => 4, 'DEMO General Ward' => 6, 'DEMO Maternity Ward' => 4],

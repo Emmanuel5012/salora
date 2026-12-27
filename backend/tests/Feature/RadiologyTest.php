@@ -3,6 +3,11 @@
 namespace Tests\Feature;
 
 use App\Modules\Audit\Models\AuditLog;
+use App\Modules\Operations\Models\Bed;
+use App\Modules\Operations\Models\Ward;
+use App\Modules\Operations\Services\AdmissionService;
+use App\Modules\Radiology\Models\ImagingRequest;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -329,6 +334,123 @@ class RadiologyTest extends TestCase
         $this->as($this->radiologist)->postJson("/api/v1/imaging-studies/{$study}/report", ['findings' => 'F', 'impression' => 'I'])->assertCreated();
         $this->as($this->radiologist)->postJson("/api/v1/imaging-studies/{$study}/files", ['file' => $this->upload('b.pdf', $pdf)])
             ->assertStatus(409)->assertJsonPath('error.code', 'report_exists');
+    }
+
+    // ------------------------------------------------------------ what the screens read
+
+    public function test_the_worklist_says_who_it_is_what_waits_and_how_much(): void
+    {
+        $asked = $this->order($this->man)->assertCreated()->json('data.id');
+        $this->order($this->woman, $this->ultrasound, ['priority' => 'urgent'])->assertCreated();
+        [$examined, $study] = $this->performed();
+        [$drafted, $second] = $this->performed();
+        $this->as($this->radiologist)->postJson("/api/v1/imaging-studies/{$second}/report", ['findings' => 'Clear.', 'impression' => 'Normal.'])->assertCreated();
+        $report = $this->as($this->radiologist)->postJson("/api/v1/imaging-studies/{$study}/report", ['findings' => 'Clear.', 'impression' => 'Normal.'])->json('data.id');
+        $this->as($this->radiologist)->postJson("/api/v1/imaging-reports/{$report}/finalise")->assertOk();
+
+        $list = fn ($who, string $query) => $this->as($who)->getJson("/api/v1/imaging-requests?{$query}")->assertOk();
+        $list($this->radiologistB, 'needs=open&counts=1')->assertJsonPath('counts', ['open' => 3, 'examine' => 2, 'finish' => 0, 'report' => 0, 'sign' => 1])
+            ->assertJsonPath('data.0.service_name', 'Pelvic ultrasound')->assertJsonPath('data.0.patient.name', $this->woman->fullName())->assertJsonPath('data.0.needs', 'examine');
+        $list($this->radiologistB, 'needs=sign')->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $drafted)->assertJsonPath('data.0.reporter', $this->radiologist->name)->assertJsonPath('data.0.my_report', false);
+        $list($this->radiologist, 'needs=sign')->assertJsonPath('data.0.my_report', true);
+        $list($this->radiologist, 'needs=reported')->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $examined)->assertJsonPath('data.0.needs', null);
+        $list($this->doctor, 'mine=1')->assertJsonCount(4, 'data')->assertJsonPath('data.0.asked_by', $this->doctor->name);
+        $list($this->member($this->org, 'Doctor', [$this->f1->id]), 'mine=1')->assertJsonCount(0, 'data');
+        $this->assertContains($asked, array_column($list($this->doctor, "patient_id={$this->man->id}")->json('data'), 'id'));
+        $this->as($this->doctor)->getJson('/api/v1/imaging-requests?needs=nonsense')->assertStatus(422);
+    }
+
+    public function test_the_worklist_loses_nobody_from_one_page_to_the_next(): void
+    {
+        $row = fn (int $n) => ['facility_id' => $this->f1->id, 'patient_id' => $this->man->id, 'service_id' => $this->xray, 'service_name' => 'Chest X-ray (PA)', 'ordered_by' => $this->doctor->id,
+            'priority' => ['routine', 'urgent', 'stat'][$n % 3], 'status' => 'ordered', 'clinical_indication' => 'A reason'];
+        app(TenantContext::class)->runAs($this->org->id, fn () => collect(range(1, 56))->each(fn ($n) => ImagingRequest::query()->create($row($n))));
+
+        $first = $this->as($this->radiologist)->getJson('/api/v1/imaging-requests?needs=open')->assertOk()->assertJsonCount(50, 'data')->json();
+        $rest = $this->as($this->radiologist)->getJson('/api/v1/imaging-requests?needs=open&cursor='.$first['next_cursor'])->assertOk()->json('data');
+        $this->assertCount(56, array_unique([...array_column($first['data'], 'id'), ...array_column($rest, 'id')]));
+        $this->assertSame('stat', $first['data'][0]['priority']);
+    }
+
+    public function test_a_request_says_what_each_person_may_do_next(): void
+    {
+        $id = $this->order($this->woman, null, ['pregnancy_checked' => true])->assertCreated()->json('data.id');
+        $may = fn ($who) => array_keys(array_filter($this->as($who)->getJson("/api/v1/imaging-requests/{$id}")->assertOk()->json('data.allowed')));
+
+        $this->as($this->radiologist)->getJson("/api/v1/imaging-requests/{$id}")->assertJsonPath('data.pregnancy_matters', true)->assertJsonPath('data.asked_by', $this->doctor->name)
+            ->assertJsonPath('data.patient.date_of_birth', $this->woman->date_of_birth->toDateString())->assertJsonPath('data.modality', 'xray');
+        $this->assertSame([['book', 'start', 'cancel'], ['cancel']], [$may($this->radiologist), $may($this->doctor)]);
+
+        $study = $this->as($this->radiologist)->postJson("/api/v1/imaging-requests/{$id}/start-study")->json('data.id');
+        $this->assertSame([['attach', 'finish'], []], [$may($this->radiologist), $may($this->doctor)]);
+        $this->as($this->radiologist)->postJson("/api/v1/imaging-studies/{$study}/files", ['file' => $this->upload('film.pdf', "%PDF-1.4\n%%EOF\n")])->assertCreated();
+        $this->as($this->radiologist)->postJson("/api/v1/imaging-studies/{$study}/complete")->assertOk();
+        $this->assertSame(['attach', 'report'], $may($this->radiologist));
+        $this->as($this->doctor)->getJson("/api/v1/imaging-requests/{$id}")->assertJsonPath('data.files', []);
+
+        $report = $this->as($this->radiologist)->postJson("/api/v1/imaging-studies/{$study}/report", ['findings' => 'Clear.', 'impression' => 'Normal.'])->json('data.id');
+        $this->assertSame([['change'], []], [$may($this->radiologist), $may($this->radiologistB)], 'A draft belongs to the person who writes it.');
+        $this->as($this->radiologist)->postJson("/api/v1/imaging-reports/{$report}/finalise")->assertOk();
+        $this->assertSame([['amend'], []], [$may($this->radiologistB), $may($this->doctor)]);
+        $this->as($this->radiologistB)->postJson("/api/v1/imaging-reports/{$report}/amend", ['findings' => 'Clear.', 'impression' => 'Normal chest.', 'reason' => 'The part of the body was missing.'])->assertOk();
+        $this->as($this->doctor)->getJson("/api/v1/imaging-requests/{$id}")->assertJsonCount(1, 'data.files')->assertJsonPath('data.report.impression', 'Normal chest.')->assertJsonPath('data.report.signed_by_name', $this->radiologistB->name)
+            ->assertJsonPath('data.report.amendment_reason', 'The part of the body was missing.')->assertJsonMissingPath('data.report.versions');
+    }
+
+    public function test_somebody_in_a_bed_gets_the_request_on_the_visit_of_the_stay(): void
+    {
+        $stay = app(TenantContext::class)->runAs($this->org->id, function () {
+            $ward = Ward::query()->create(['facility_id' => $this->f1->id, 'name' => 'Ward 1', 'type' => 'general']);
+            $bed = Bed::query()->create(['facility_id' => $this->f1->id, 'ward_id' => $ward->id, 'label' => 'B1']);
+
+            return app(AdmissionService::class)->admit($this->f1->id, $this->woman->id, $bed->id, 'direct', 'Fever', null, null, null, $this->doctor);
+        });
+        $ask = fn (array $extra = []) => $this->as($this->doctor)->postJson("/api/v1/admissions/{$stay->id}/imaging-requests", ['service_id' => $this->xray, 'clinical_indication' => 'Cough and fever'] + $extra);
+
+        $ask()->assertStatus(422)->assertJsonPath('error.code', 'pregnancy_check_required');
+        $this->assertSame(0, DB::table('encounters')->count(), 'A question that was not answered leaves no empty visit behind.');
+        $visit = $ask(['pregnancy_checked' => true, 'priority' => 'urgent'])->assertCreated()->assertJsonPath('data.priority', 'urgent')->json('data.encounter_id');
+        $this->assertSame($visit, $ask(['pregnancy_checked' => true])->assertCreated()->json('data.encounter_id'));
+        $this->as($this->radiologist)->postJson("/api/v1/admissions/{$stay->id}/imaging-requests", ['service_id' => $this->xray, 'clinical_indication' => 'Cough and fever'])->assertForbidden();
+        $this->as($this->doctor)->postJson("/api/v1/admissions/{$stay->id}/discharge", ['type' => 'discharged', 'summary' => 'Better, goes home today.'])->assertOk();
+        $ask(['pregnancy_checked' => true])->assertStatus(409)->assertJsonPath('error.code', 'not_admitted');
+    }
+
+    public function test_a_file_of_the_wrong_patient_can_be_taken_back_until_a_report_was_written_from_it(): void
+    {
+        [, $study] = $this->performed();
+        $put = fn () => $this->as($this->radiologist)->postJson("/api/v1/imaging-studies/{$study}/files", ['file' => $this->upload('Ada Obi.pdf', "%PDF-1.4\n%%EOF\n")])->assertCreated()->json('data.id');
+        $file = $put();
+        $path = DB::table('imaging_files')->where('id', $file)->value('storage_path');
+        $this->as($this->radiologist)->deleteJson("/api/v1/imaging-files/{$file}")->assertStatus(422);
+        $this->as($this->doctor)->deleteJson("/api/v1/imaging-files/{$file}", ['reason' => 'Wrong patient'])->assertForbidden();
+        $this->as($this->radiologist)->deleteJson("/api/v1/imaging-files/{$file}", ['reason' => 'Wrong patient'])->assertNoContent();
+        Storage::disk('local')->assertMissing($path);
+        $entry = AuditLog::query()->where('action', 'imaging_file.removed')->where('entity_id', $file)->firstOrFail();
+        $this->assertStringNotContainsString('Ada Obi', json_encode($entry->toArray()));
+
+        $kept = $put();
+        $this->as($this->radiologist)->postJson("/api/v1/imaging-studies/{$study}/report", ['findings' => 'Clear.', 'impression' => 'Normal.'])->assertCreated();
+        $this->as($this->radiologist)->deleteJson("/api/v1/imaging-files/{$kept}", ['reason' => 'Wrong patient'])->assertStatus(409)->assertJsonPath('error.code', 'report_exists');
+        Storage::disk('local')->delete(DB::table('imaging_files')->where('id', $kept)->value('storage_path'));
+        $this->as($this->radiologist)->getJson("/api/v1/imaging-files/{$kept}")->assertStatus(410);
+    }
+
+    public function test_the_department_hears_of_an_immediate_request_and_the_doctor_of_the_report(): void
+    {
+        $told = fn ($who) => DB::table('user_notifications')->where('user_id', $who->id)->orderBy('id')->pluck('title')->all();
+        $this->order($this->man, null, ['priority' => 'urgent'])->assertCreated();
+        $this->assertSame([], $told($this->radiologist));
+        $this->order($this->man, null, ['priority' => 'stat'])->assertCreated();
+        $this->assertSame(['An immediate imaging request'], $told($this->radiologist));
+
+        [, $study] = $this->performed();
+        $report = $this->as($this->radiologist)->postJson("/api/v1/imaging-studies/{$study}/report", ['findings' => 'Clear.', 'impression' => 'Normal.'])->json('data.id');
+        $this->assertSame([], $told($this->doctor), 'A draft is nobody else\'s news.');
+        $this->as($this->radiologist)->postJson("/api/v1/imaging-reports/{$report}/finalise")->assertOk();
+        $this->as($this->radiologist)->postJson("/api/v1/imaging-reports/{$report}/amend", ['findings' => 'A shadow on the left.', 'impression' => 'Needs a scan.', 'reason' => 'Seen on a second look.'])->assertOk();
+        $this->assertSame(['An imaging report is ready', 'An imaging report was changed'], $told($this->doctor));
+        $this->assertStringNotContainsString('shadow', json_encode(DB::table('user_notifications')->get()));
     }
 
     public function test_imaging_audit_entries_do_not_carry_clinical_free_text(): void

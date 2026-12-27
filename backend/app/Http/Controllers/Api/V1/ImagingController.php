@@ -2,38 +2,42 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Api\V1\Concerns\ScopesToFacilities;
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Modules\Audit\Services\AuditLogger;
 use App\Modules\Clinical\Services\ClinicalAccess;
+use App\Modules\Operations\Models\Admission;
+use App\Modules\Operations\Services\StayVisit;
 use App\Modules\Patients\Models\Patient;
 use App\Modules\Radiology\Exceptions\ImagingException;
 use App\Modules\Radiology\Models\ImagingFile;
 use App\Modules\Radiology\Models\ImagingReport;
-use App\Modules\Radiology\Models\ImagingReportSignature;
-use App\Modules\Radiology\Models\ImagingReportVersion;
 use App\Modules\Radiology\Models\ImagingRequest;
 use App\Modules\Radiology\Models\ImagingService;
 use App\Modules\Radiology\Models\ImagingStudy;
+use App\Modules\Radiology\Services\ImagingBook;
 use App\Modules\Radiology\Services\ImagingWorkflow;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ImagingController extends Controller
 {
-    private const MODALITIES = ['xray', 'ultrasound', 'ct', 'mri', 'ecg', 'mammography', 'fluoroscopy', 'other'];
+    use ScopesToFacilities;
 
-    private const MIME_TO_EXT = ['application/pdf' => 'pdf', 'image/jpeg' => 'jpg', 'image/png' => 'png', 'application/dicom' => 'dcm'];
+    private const MODALITIES = ['xray', 'ultrasound', 'ct', 'mri', 'ecg', 'mammography', 'fluoroscopy', 'other'];
 
     public function __construct(
         private readonly TenantContext $tenant,
         private readonly ClinicalAccess $access,
         private readonly ImagingWorkflow $imaging,
+        private readonly ImagingBook $book,
         private readonly AuditLogger $audit,
     ) {}
 
@@ -77,30 +81,42 @@ class ImagingController extends Controller
     public function index(Request $request): JsonResponse
     {
         abort_unless(Gate::any(['radiology.manage', 'radiology.report', 'imaging-results.view']), 403);
-        $query = ImagingRequest::query()->orderByRaw("case priority when 'stat' then 0 when 'urgent' then 1 else 2 end")->orderBy('created_at');
-        if (($ids = $this->tenant->membership()->accessibleFacilityIds()) !== null) {
-            $query->whereIn('facility_id', $ids);
-        }
-        foreach (['status', 'patient_id'] as $f) {
-            if ($request->filled($f)) {
-                $query->where($f, $request->string($f));
+        $data = $request->validate(['status' => ['nullable', 'string', 'max:15'], 'patient_id' => ['nullable', 'string'], 'encounter_id' => ['nullable', 'string'],
+            'needs' => ['nullable', Rule::in(['open', 'reported', ...ImagingRequest::STEPS])], 'mine' => ['nullable', 'boolean'], 'counts' => ['nullable', 'boolean']]);
+        $query = ImagingRequest::query()->select('imaging_requests.*');
+        $this->limitFacilities($query);
+        $all = clone $query;
+        foreach (['status', 'patient_id', 'encounter_id'] as $f) {
+            if (! empty($data[$f])) {
+                $query->where($f, $data[$f]);
             }
         }
+        if ($request->boolean('mine')) {
+            $query->where('ordered_by', $request->user()->id);
+        }
+        if (! empty($data['needs'])) {
+            $query->needing($data['needs']);
+        }
+        if ($request->boolean('mine') || ! empty($data['patient_id']) || ($data['needs'] ?? null) === 'reported') {      // looking something up: the newest first
+            $query->orderByDesc('created_at')->orderByDesc('id');
+        } else {
+            // The rank is a selected column, not a raw ORDER BY: a cursor leaves raw orders out of its condition, and the next page would then miss older routine requests.
+            $query->selectRaw("(case priority when 'stat' then 0 when 'urgent' then 1 else 2 end) as urgency")->orderBy('urgency')->orderBy('created_at')->orderBy('id');
+        }
         $page = $query->cursorPaginate(50);
-        $page->through(fn (ImagingRequest $r) => $r->only(['id', 'patient_id', 'facility_id', 'service_name', 'priority', 'status', 'scheduled_at', 'created_at']));
+        $page->setCollection($this->book->rows($page->getCollection(), $request->user()));
 
-        return response()->json($page);
+        // How much waits at each step, for the whole department rather than this page.
+        return response()->json($page->toArray() + ($request->boolean('counts') ? ['counts' => collect(['open', ...ImagingRequest::STEPS])->mapWithKeys(fn ($step) => [$step => (clone $all)->needing($step)->count()])] : []));
     }
 
     public function store(Request $request): JsonResponse
     {
         Gate::authorize('imaging-requests.create');
-        $data = $request->validate([
-            'patient_id' => ['required', 'string'], 'service_id' => ['required', 'string'], 'encounter_id' => ['nullable', 'string'],
+        $data = $request->validate($this->askRules() + [
+            'patient_id' => ['required', 'string'], 'encounter_id' => ['nullable', 'string'],
             'facility_id' => ['required_without:encounter_id', Rule::exists('facilities', 'id')->where('organization_id', $this->tenant->id())],
             'external_requester' => ['required_without:encounter_id', 'nullable', 'string', 'max:255'],
-            'priority' => ['sometimes', Rule::in(['routine', 'urgent', 'stat'])],
-            'clinical_indication' => ['required', 'string', 'min:5', 'max:2000'], 'pregnancy_checked' => ['sometimes', 'boolean'],
         ]);
         $patient = Patient::query()->findOrFail($data['patient_id']);
         abort_unless($patient->status === 'active', 422, 'The patient record is not active.');
@@ -116,13 +132,40 @@ class ImagingController extends Controller
             abort_unless($this->tenant->membership()->canAccessFacility($facilityId), 404);
         }
 
-        $imagingRequest = $this->imaging->createRequest([
-            'facility_id' => $facilityId, 'patient_id' => $patient->id, 'encounter_id' => $data['encounter_id'] ?? null,
-            'external_requester' => $data['external_requester'] ?? null, 'priority' => $data['priority'] ?? 'routine',
-            'clinical_indication' => $data['clinical_indication'], 'pregnancy_checked' => (bool) ($data['pregnancy_checked'] ?? false),
-        ], $service, $patient, $request->user());
+        return response()->json(['data' => $this->present($this->ask(['facility_id' => $facilityId, 'encounter_id' => $data['encounter_id'] ?? null,
+            'external_requester' => $data['external_requester'] ?? null], $data, $service, $patient, $request->user()), $request)], 201);
+    }
 
-        return response()->json(['data' => $this->present($imagingRequest, $request)], 201);
+    /** For somebody in a bed: written on the visit of the stay, as prescriptions are. */
+    public function storeForStay(Request $request, string $admissionId, StayVisit $visits): JsonResponse
+    {
+        Gate::authorize('imaging-requests.create');
+        $stay = Admission::query()->findOrFail($admissionId);
+        $this->facilityOr404($stay->facility_id);
+        $data = $request->validate($this->askRules());
+        $service = ImagingService::query()->where('is_active', true)->findOrFail($data['service_id']);
+        $patient = Patient::query()->findOrFail($stay->patient_id);
+
+        // In one step: when the pregnancy question stops the request, no empty visit is left behind.
+        $made = DB::transaction(function () use ($visits, $stay, $data, $service, $patient, $request) {
+            $visit = $visits->open($stay->id, $request->user(), $this->tenant->membership()->id);
+
+            return $this->ask(['facility_id' => $visit->facility_id, 'encounter_id' => $visit->id], $data, $service, $patient, $request->user());
+        });
+
+        return response()->json(['data' => $this->present($made, $request)], 201);
+    }
+
+    private function askRules(): array
+    {
+        return ['service_id' => ['required', 'string'], 'priority' => ['sometimes', Rule::in(['routine', 'urgent', 'stat'])],
+            'clinical_indication' => ['required', 'string', 'min:5', 'max:2000'], 'pregnancy_checked' => ['sometimes', 'boolean']];
+    }
+
+    private function ask(array $where, array $data, ImagingService $service, Patient $patient, User $by): ImagingRequest
+    {
+        return $this->imaging->createRequest($where + ['patient_id' => $patient->id, 'priority' => $data['priority'] ?? 'routine',
+            'clinical_indication' => $data['clinical_indication'], 'pregnancy_checked' => (bool) ($data['pregnancy_checked'] ?? false)], $service, $patient, $by);
     }
 
     public function show(Request $request, string $id): JsonResponse
@@ -176,20 +219,9 @@ class ImagingController extends Controller
     {
         Gate::authorize('radiology.manage');
         $study = $this->findStudy($studyId);
-        // Images must not appear after the signed report that is meant to cover them.
-        if (ImagingReport::query()->where('study_id', $study->id)->exists()) {
-            throw new ImagingException('report_exists', 'A report already exists for this study. Files can no longer be added; request an amendment instead.', 409);
-        }
-        $request->validate(['file' => ['required', 'file', 'max:51200', 'mimetypes:application/pdf,image/jpeg,image/png,application/dicom']]);
+        $request->validate(['file' => ['required', 'file', 'max:51200', 'mimetypes:'.implode(',', array_keys(ImagingWorkflow::FILES))]]);
         $file = $request->file('file');
-        $ext = self::MIME_TO_EXT[$file->getMimeType()] ?? abort(422, 'Unsupported file type.');
-        $path = Storage::disk('local')->putFileAs("imaging/{$study->organization_id}/{$study->id}", $file, (string) Str::ulid().'.'.$ext);
-
-        $record = ImagingFile::query()->create(['study_id' => $study->id, 'original_name' => mb_substr(basename($file->getClientOriginalName()), 0, 200),
-            'mime' => $file->getMimeType(), 'size_bytes' => $file->getSize(), 'sha256' => hash_file('sha256', $file->getRealPath()),
-            'storage_path' => $path, 'uploaded_by' => $request->user()->id]);
-
-        $this->audit->record('imaging_file.uploaded', ['entity_type' => 'imaging_file', 'entity_id' => $record->id, 'changes' => ['study_id' => $study->id, 'sha256' => $record->sha256]]);
+        $record = $this->imaging->attach($study, $file->getRealPath(), $file->getClientOriginalName(), $file->getMimeType(), $request->user());
 
         return response()->json(['data' => $record->only(['id', 'study_id', 'original_name', 'mime', 'size_bytes', 'sha256'])], 201);
     }
@@ -204,9 +236,21 @@ class ImagingController extends Controller
             $report = ImagingReport::query()->where('study_id', $study->id)->first();
             abort_unless($report && $this->imaging->latestFinal($report), 404);
         }
+        // A server whose disk was replaced has the entry but not the file any more.
+        abort_unless(Storage::disk('local')->exists($file->storage_path), 410, 'This file is no longer on the server.');
         $this->audit->record('imaging_file.downloaded', ['entity_type' => 'imaging_file', 'entity_id' => $file->id]);
 
         return Storage::disk('local')->download($file->storage_path, preg_replace('/[^A-Za-z0-9._ -]/', '_', $file->original_name), ['Content-Type' => $file->mime, 'X-Content-Type-Options' => 'nosniff']);
+    }
+
+    public function removeFile(Request $request, string $fileId): JsonResponse
+    {
+        Gate::authorize('radiology.manage');
+        $file = ImagingFile::query()->findOrFail($fileId);
+        $this->findStudy($file->study_id);
+        $this->imaging->removeFile($file, $request->validate(['reason' => ['required', 'string', 'min:5', 'max:500']])['reason']);
+
+        return response()->json(null, 204);
     }
 
     // ---------------------------------------------------------------- reports
@@ -217,7 +261,7 @@ class ImagingController extends Controller
         $data = $request->validate(['findings' => ['required', 'string', 'max:20000'], 'impression' => ['required', 'string', 'max:5000']]);
         $report = $this->imaging->startReport($this->findStudy($studyId), $data['findings'], $data['impression'], $request->user());
 
-        return response()->json(['data' => $this->presentReport($report, true)], 201);
+        return response()->json(['data' => $this->book->report($report, $request->user())], 201);
     }
 
     public function reviseReport(Request $request, string $id): JsonResponse
@@ -227,7 +271,7 @@ class ImagingController extends Controller
         $report = $this->findReport($id);
         $this->imaging->revise($report, $data['findings'], $data['impression'], (int) $data['base_version_no'], $request->user());
 
-        return response()->json(['data' => $this->presentReport($report, true)]);
+        return response()->json(['data' => $this->book->report($report, $request->user())]);
     }
 
     public function finaliseReport(Request $request, string $id): JsonResponse
@@ -236,7 +280,7 @@ class ImagingController extends Controller
         $report = $this->findReport($id);
         $this->imaging->finalise($report, $request->user());
 
-        return response()->json(['data' => $this->presentReport($report, true)]);
+        return response()->json(['data' => $this->book->report($report, $request->user())]);
     }
 
     public function amendReport(Request $request, string $id): JsonResponse
@@ -246,7 +290,7 @@ class ImagingController extends Controller
         $report = $this->findReport($id);
         $this->imaging->amend($report, $data['findings'], $data['impression'], $data['reason'], $request->user());
 
-        return response()->json(['data' => $this->presentReport($report, true)]);
+        return response()->json(['data' => $this->book->report($report, $request->user())]);
     }
 
     // ---------------------------------------------------------------- internals
@@ -277,31 +321,6 @@ class ImagingController extends Controller
 
     private function present(ImagingRequest $r, Request $request): array
     {
-        $study = ImagingStudy::query()->where('request_id', $r->id)->first();
-        $report = $study ? ImagingReport::query()->where('study_id', $study->id)->first() : null;
-        $reporter = $request->user()->can('radiology.report');
-
-        return $r->only(['id', 'patient_id', 'facility_id', 'encounter_id', 'service_id', 'service_name', 'priority', 'status', 'clinical_indication',
-            'pregnancy_checked', 'scheduled_at', 'cancel_reason', 'created_at'])
-            + ['study' => $study, 'files' => $study ? ImagingFile::query()->where('study_id', $study->id)->get(['id', 'original_name', 'mime', 'size_bytes']) : [],
-                'report' => $report ? $this->presentReport($report, $reporter) : null];
-    }
-
-    /** Radiologists see drafts; everyone else sees only the newest SIGNED version. */
-    private function presentReport(ImagingReport $report, bool $includeDrafts): ?array
-    {
-        $version = $includeDrafts ? $this->imaging->latest($report) : $this->imaging->latestFinal($report);
-        if (! $version) {
-            return ['id' => $report->id, 'status' => 'pending'];
-        }
-        $out = ['id' => $report->id, 'version_no' => $version->version_no, 'findings' => $version->findings, 'impression' => $version->impression,
-            'final' => $this->imaging->isSigned($version), 'kind' => $version->kind, 'radiologist_user_id' => $report->radiologist_user_id];
-        if ($includeDrafts) {
-            $out['versions'] = ImagingReportVersion::query()->where('report_id', $report->id)->orderBy('version_no')->get()->map(fn ($v) => [
-                'version_no' => $v->version_no, 'kind' => $v->kind, 'amendment_reason' => $v->amendment_reason, 'findings' => $v->findings,
-                'impression' => $v->impression, 'signed' => ImagingReportSignature::query()->where('version_id', $v->id)->exists()]);
-        }
-
-        return $out;
+        return $this->book->one($r, $request->user());
     }
 }
