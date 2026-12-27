@@ -12,6 +12,8 @@ import '../nursing/rounds.dart';
 import '../patients/allergy_box.dart';
 import '../patients/patient_detail_screen.dart';
 import '../patients/patient_repository.dart';
+import '../prescribing/prescribe_screen.dart';
+import '../prescribing/prescribing_repository.dart';
 import '../vitals/vitals_screen.dart';
 import 'stay_forms.dart';
 import 'ward_repository.dart';
@@ -124,6 +126,8 @@ class _StayScreenState extends State<StayScreen> {
                 Padding(padding: const EdgeInsets.only(bottom: 8), child: FilledButton.icon(icon: const Icon(Icons.swap_horiz), label: const Text('Move to another bed'), onPressed: () => _go(MoveScreen(stay: s, repository: _repo, now: widget.now)))),
               if (s.open && session.can('admissions.manage'))
                 Padding(padding: const EdgeInsets.only(bottom: 8), child: OutlinedButton.icon(icon: const Icon(Icons.logout), label: const Text('Discharge'), onPressed: () => _go(DischargeScreen(stay: s, repository: _repo, now: widget.now)))),
+              if (s.open && s.patientName != null && prescribes(session))
+                Padding(padding: const EdgeInsets.only(bottom: 8), child: OutlinedButton.icon(icon: const Icon(Icons.edit_note), label: const Text('Prescribe a medicine'), onPressed: () => _go(PrescribeScreen(patient: _patient(s), place: ForStay(s.id), now: widget.now)))),
               if (seesMedicines(session))
                 Padding(padding: const EdgeInsets.only(bottom: 8), child: OutlinedButton.icon(icon: const Icon(Icons.medication_outlined), label: Text(s.open ? 'Medicines' : 'Medicines given'), onPressed: () => _go(MedicineChartScreen(stayId: s.id, now: widget.now)))),
               if (s.open && s.patientName != null && session.can('vitals.record'))

@@ -155,11 +155,14 @@ class Prescription {
               medicine: i['medicine'] as String,
               how: [i['dose'], i['route'], i['frequency'], if (i['duration_days'] != null) 'for ${i['duration_days']} ${i['duration_days'] == 1 ? 'day' : 'days'}'].where((x) => x != null && '$x'.isNotEmpty).join(', '),
               instructions: i['instructions'] as String?,
+              stopped: i['stopped_at'] as String?,
             ));
 
   final String number, status, date;
   final String? hospital, by, validUntil;
-  final List<({String medicine, String how, String? instructions})> items;
+
+  /// [stopped] is the day a doctor ended that one medicine, or null.
+  final List<({String medicine, String how, String? instructions, String? stopped})> items;
 }
 
 class Bill {

@@ -36,7 +36,7 @@ class ClinicalDocuments
             'patient' => $this->patient($rx->patient_id, withBirth: true),
             'send_to' => $dispensing ? ['facility' => $dispensing->name] : null,
             'items' => $rx->items->map(fn ($i) => ['medication' => $i->medication_name, 'dose' => $i->dose, 'route' => $i->route, 'frequency' => $i->frequency,
-                'duration_days' => $i->duration_days, 'quantity' => $i->quantity, 'instructions' => $i->instructions])->all(),
+                'duration_days' => $i->duration_days, 'quantity' => $i->quantity, 'instructions' => $i->instructions] + ($i->stopped_at ? ['stopped_on' => $i->stopped_at->toDateString()] : []))->all(),
             'cancel_reason' => $rx->status === 'cancelled' ? $rx->cancel_reason : null,
         ];
     }

@@ -7,10 +7,14 @@ import '../../core/session.dart';
 import '../../core/ui.dart';
 import '../patients/patient_repository.dart';
 import '../vitals/vitals_screen.dart' show VitalsScreen, stamp;
+import '../nursing/ward_part.dart' show openPage;
 import '../wards/stay_forms.dart';
 import 'encounter_list_screen.dart' show encounterTypeLabel;
 import '../patients/allergy_box.dart';
 import '../patients/record_blocks.dart' show VitalsTable;
+import '../prescribing/order_screen.dart';
+import '../prescribing/prescribe_screen.dart';
+import '../prescribing/prescribing_repository.dart';
 import 'encounter_repository.dart';
 import 'note_screen.dart';
 
@@ -87,6 +91,15 @@ class _EncounterScreenState extends State<EncounterScreen> {
     if (mounted) await _load(keepMessages: true);
   }
 
+  Future<void> _prescribe() async => _after(await openPage(context, PrescribeScreen(patient: widget.patient, place: ForVisit(widget.encounterId))));
+
+  /// Back from a page that says what was done there.
+  Future<void> _after(String? said) async {
+    if (!mounted) return;
+    setState(() => _notice = said);
+    await _load(keepMessages: true);
+  }
+
   Future<void> _addNote() async {
     final session = context.read<Session>();
     final types = [for (final t in noteTypes) if (t.$1 == 'nursing' ? session.can('nursing.manage') : session.can('clinical-notes.write')) t];
@@ -140,6 +153,7 @@ class _EncounterScreenState extends State<EncounterScreen> {
               ]),
             if (open) ...nextSteps(context, [
               if (mayNote) Padding(padding: const EdgeInsets.only(bottom: 8), child: FilledButton.icon(onPressed: _addNote, icon: const Icon(Icons.note_add_outlined), label: const Text('Add a note'))),
+              if (prescribes(session)) Padding(padding: const EdgeInsets.only(bottom: 8), child: OutlinedButton.icon(onPressed: _prescribe, icon: const Icon(Icons.medication_outlined), label: const Text('Prescribe a medicine'))),
               Wrap(spacing: 8, runSpacing: 8, children: [
                 if (session.can('vitals.record'))
                   OutlinedButton.icon(
@@ -177,7 +191,11 @@ class _EncounterScreenState extends State<EncounterScreen> {
               const Heading('Diagnoses'),
               Panel(children: [for (final x in d.diagnoses) Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text('• $x'))]),
             ],
-            if (d.prescriptionCount > 0 || d.referralCount > 0) Notice.info('Written on this visit: ${_count(d.prescriptionCount, 'prescription')}, ${_count(d.referralCount, 'referral')}.'),
+            if (d.prescriptions.isNotEmpty) ...[
+              Heading('Prescriptions (${d.prescriptions.length})'),
+              if (session.can('prescriptions.view')) orderRows(context, d.prescriptions.reversed.toList(), patient: widget.patient, onBack: _after) else Panel(children: [for (final o in d.prescriptions) Text(o.title)]),
+            ],
+            if (d.referralCount > 0) Notice.info('Written on this visit: ${_count(d.referralCount, 'referral')}.'),
           ]),
         ],
       ),
@@ -185,7 +203,7 @@ class _EncounterScreenState extends State<EncounterScreen> {
   }
 }
 
-String _count(int n, String what) => n == 0 ? 'no ${what}s' : n == 1 ? '1 $what' : '$n ${what}s';
+String _count(int n, String what) => n == 1 ? '1 $what' : '$n ${what}s';
 
 class _CompleteDialog extends StatefulWidget {
   const _CompleteDialog();

@@ -43,6 +43,17 @@ class PatientRecordsTest extends TestCase
         $this->staff($this->doctor)->postJson('/api/v1/encounters/'.$this->encounter($patient).'/prescriptions', ['items' => [['medication_name' => $medicine, 'dose' => '500 mg', 'route' => 'oral', 'frequency' => 'three times a day', 'duration_days' => 5]]])->assertCreated();
     }
 
+    public function test_a_patient_sees_that_a_medicine_was_stopped_but_not_the_doctors_reason(): void
+    {
+        $this->prescribe();
+        $this->connect($this->token, $this->person->id)->assertCreated();
+        $this->mine('prescriptions')->assertJsonPath('data.0.items.0.stopped_at', null);
+        $this->staff($this->doctor)->postJson('/api/v1/prescription-items/'.DB::table('prescription_items')->value('id').'/stop', ['reason' => 'Suspected misuse'])->assertOk();
+        $shown = $this->mine('prescriptions')->assertOk();
+        $this->assertNotNull($shown->json('data.0.items.0.stopped_at'));
+        $this->assertStringNotContainsString('misuse', $shown->getContent());
+    }
+
     /** A verified haemoglobin result. @return array{0: string, 1: string} item id, scientist-entered result id */
     private function labResult(bool $withRange = true): array
     {

@@ -340,6 +340,7 @@ Route::prefix('v1')->group(function () {
                     Route::get('prescriptions/{id}', [PrescriptionController::class, 'show']);
                     Route::post('prescriptions/{id}/cancel', [PrescriptionController::class, 'cancel']);
                     Route::get('patients/{id}/prescriptions', [PrescriptionController::class, 'forPatient']);
+                    Route::post('prescription-items/{id}/stop', [PrescriptionController::class, 'stop']);
 
                     Route::get('prescriptions/{id}/document', [PrescriptionController::class, 'document'])->middleware('printable:prescription');
                     Route::post('prescriptions/{id}/revise', [PrescriptionController::class, 'revise']);
@@ -600,6 +601,7 @@ Route::prefix('v1')->group(function () {
                     Route::get('admissions/{id}', [AdmissionController::class, 'show']);
                     Route::post('admissions/{id}/transfer', [AdmissionController::class, 'transfer']);
                     Route::post('admissions/{id}/discharge', [AdmissionController::class, 'discharge']);
+                    Route::post('admissions/{id}/prescriptions', [PrescriptionController::class, 'storeForStay'])->middleware('module:clinical');
                     Route::get('admissions/{id}/bed-days', [AdmissionController::class, 'bedDays']);
                     Route::post('admissions/{id}/bed-days/accrue', [AdmissionController::class, 'accrueBedDays']);
                     Route::post('admissions/{id}/bed-days/bill', [AdmissionController::class, 'billBedDays']);

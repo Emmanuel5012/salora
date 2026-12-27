@@ -18,6 +18,6 @@ class Admission extends TenantRecord
 
     protected function auditClear(): ?array
     {
-        return array_values(array_diff(array_merge($this->getFillable(), ['status','number','bed_id','ward_id','discharge_type','triage_category','phase']), ['reason','complaint','notes','licence_number','discharge_summary','temp_label','procedure_name','laterality','type']));
+        return array_values(array_diff(array_merge($this->getFillable(), ['ward_encounter_id','status','number','bed_id','ward_id','discharge_type','triage_category','phase']), ['reason','complaint','notes','licence_number','discharge_summary','temp_label','procedure_name','laterality','type']));
     }
 }

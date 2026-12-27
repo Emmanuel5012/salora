@@ -110,6 +110,7 @@ class AdmissionService
             $admission->active_key = null;
             $admission->save();
             app(BedDayService::class)->accrue($admission);
+            app(StayVisit::class)->close($admission);
 
             return $admission->refresh();
         });

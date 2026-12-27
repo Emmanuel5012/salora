@@ -21,7 +21,7 @@ async function violations(container: HTMLElement) {
 const visit: Visit = { kind: 'booking', reference: 'BK-AB12CD34', status: 'new', starts_at: '2027-03-02T08:00:00+00:00', ends_at: '2027-03-02T08:30:00+00:00', hospital: { name: 'DEMO Main Hospital', slug: 'demo', phone: '08030000001', address: 'Ikeja' }, service: 'Consultation', doctor: 'Dr Demo', message: null, can_cancel: true, payment: { amount_minor: 500000, currency: 'NGN', pay_before: null, status: 'refund_due' }, created_at: '2027-03-01T08:00:00+00:00' };
 const bill: Bill = { number: 'INV-1', hospital: 'DEMO', date: '2027-01-01T10:00:00+00:00', currency: 'NGN', total_minor: 300000, credited_minor: 0, insurer_minor: 100000, paid_minor: 50000, balance_minor: 150000, items: [{ description: 'Dressing', quantity: 2, total_minor: 300000 }], payments: [{ receipt: 'RC-1', method: 'cash', amount_minor: 50000, date: null }] };
 const lab: LabResult = { number: 'LR-1', test: 'Haemoglobin', hospital: 'DEMO', requested_at: '2027-01-01T10:00:00+00:00', released_at: '2027-01-02T10:00:00+00:00', message: 'Please come and see me.', results: [{ name: 'Haemoglobin', value: '11.2', unit: 'g/dL', usual_range: '13 - 17', outside_range: true }, { name: 'Other', value: '5', unit: null, usual_range: null, outside_range: false }], culture: null };
-const rx: Prescription = { number: 'RX-1', status: 'cancelled', hospital: 'DEMO', prescribed_by: 'Dr Demo', date: '2027-01-01T10:00:00+00:00', valid_until: null, items: [{ medicine: 'Amoxicillin', dose: '500 mg', route: 'oral', frequency: 'three times a day', duration_days: 5, quantity: null, instructions: null }] };
+const rx: Prescription = { number: 'RX-1', status: 'cancelled', hospital: 'DEMO', prescribed_by: 'Dr Demo', date: '2027-01-01T10:00:00+00:00', valid_until: null, items: [{ medicine: 'Amoxicillin', dose: '500 mg', route: 'oral', frequency: 'three times a day', duration_days: 5, quantity: null, instructions: null }, { medicine: 'Aspirin', dose: '75 mg', route: 'oral', frequency: 'once a day', duration_days: 30, quantity: null, instructions: null, stopped_at: '2027-01-03T10:00:00+00:00' }] };
 const slots: Slot[] = ['2027-03-01T23:30:00+00:00', '2027-03-02T08:00:00+00:00', '2027-03-03T08:00:00+00:00'].map((s, i) => ({ id: `slot${i}`, starts_at: s, ends_at: s, doctor: i ? null : 'Dr Demo', specialty: null }));
 
 describe('patient account screens', () => {
@@ -108,6 +108,7 @@ describe('patient account screens', () => {
     expect(screen.getByText('₦1,500 left to pay')).toBeInTheDocument();
     expect(screen.getAllByText('Outside the usual range')).toHaveLength(1);
     expect(screen.getByText(/do not use/)).toBeInTheDocument();
+    expect(screen.getAllByText(/^Stopped on .*3.*2027: do not take it any more$/)).toHaveLength(1);
     expect(screen.getByText(/owes you this money back/)).toBeInTheDocument();
   });
 });

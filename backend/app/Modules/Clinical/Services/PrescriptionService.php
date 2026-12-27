@@ -7,11 +7,13 @@ use App\Modules\Audit\Services\AuditLogger;
 use App\Modules\Clinical\Exceptions\ClinicalException;
 use App\Modules\Clinical\Models\Encounter;
 use App\Modules\Clinical\Models\Prescription;
+use App\Modules\Clinical\Models\PrescriptionItem;
 use App\Modules\Patients\Models\Patient;
 use App\Modules\Patients\Services\NumberSequence;
 use App\Modules\Pharmacy\Models\Medication;
 use App\Modules\Pharmacy\Models\MedicationCategory;
 use App\Modules\Pharmacy\Services\InteractionChecker;
+use App\Modules\Pharmacy\Services\PharmacyService;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +24,8 @@ class PrescriptionService
 
     /** Course length assumed for an item with no duration when deciding whether the patient is still on it (same assumption the pharmacy uses). */
     private const DEFAULT_COURSE_DAYS = 30;
+
+    private const CURRENT = ['issued', 'verified', 'completed'];
 
     public function __construct(
         private readonly AllergyChecker $allergies,
@@ -130,7 +134,10 @@ class PrescriptionService
                 if ($due->isFuture()) {
                     throw new ClinicalException('too_soon', "The next repeat is not due until {$due->toDateString()}.", 409, ['due' => $due->toDateString()]);
                 }
-                $items = $previous->items->map(fn ($i) => $i->only(['medication_id', 'medication_name', 'dose', 'route', 'frequency', 'duration_days', 'quantity', 'instructions']))->all();
+                $items = $previous->items->whereNull('stopped_at')->values()->map(fn ($i) => $i->only(['medication_id', 'medication_name', 'dose', 'route', 'frequency', 'duration_days', 'quantity', 'instructions']))->all();
+                if ($items === []) {
+                    throw new ClinicalException('all_stopped', 'Every medicine on this prescription was stopped.', 409);
+                }
                 if ($this->containsControlled($items)) {
                     throw new ClinicalException('controlled_no_repeat', 'A controlled medicine cannot be repeated: it needs a new prescription.', 422);
                 }
@@ -175,6 +182,37 @@ class PrescriptionService
 
             return $this->cancelLocked($prescription, $reason);
         });
+    }
+
+    /**
+     * End one medicine, whether or not it was already given out. Any prescriber who may treat the patient can do it: on a ward that is rarely the person who
+     * ordered it. The pharmacy gives out no more of it, the ward's chart shows it as stopped, and it no longer counts as something the patient takes.
+     */
+    public function stop(PrescriptionItem $item, string $reason, User $by): Prescription
+    {
+        return DB::transaction(function () use ($item, $reason, $by) {
+            // The lock that dispensing and recording a dose take as well.
+            $rx = Prescription::query()->whereKey($item->prescription_id)->lockForUpdate()->firstOrFail();
+            $item = PrescriptionItem::query()->whereKey($item->id)->firstOrFail();
+            if ($item->stopped_at !== null) {
+                throw new ClinicalException('already_stopped', 'This medicine has already been stopped.', 409);
+            }
+            if (in_array($rx->status, ['cancelled', 'rejected'], true)) {
+                throw new ClinicalException('invalid_transition', "This prescription was {$rx->status}, so nothing on it is being taken.", 409);
+            }
+            $item->forceFill(['stopped_at' => now(), 'stopped_by' => $by->id, 'stop_reason' => trim($reason)])->save();
+            $this->audit->record('prescription.medicine_stopped', ['entity_type' => 'prescription', 'entity_id' => $rx->id, 'facility_id' => Encounter::query()->whereKey($rx->encounter_id)->value('facility_id'),
+                'justification' => trim($reason), 'changes' => ['prescription_item_id' => $item->id]]);
+            app(PharmacyService::class)->closeWhenDone($rx);
+
+            return $rx->refresh()->load('items');
+        });
+    }
+
+    /** Whether the patient is on this medicine now, as far as the prescription says. */
+    public function isCurrent(Prescription $rx, PrescriptionItem $item): bool
+    {
+        return in_array($rx->status, self::CURRENT, true) && ! $this->courseEnded($rx, $item);
     }
 
     private function cancelLocked(Prescription $prescription, string $reason): Prescription
@@ -294,12 +332,12 @@ class PrescriptionService
     /** @return \Illuminate\Support\Collection<int, Prescription> */
     private function currentPrescriptions(string $patientId, ?string $exceptId = null)
     {
-        return Prescription::query()->where('patient_id', $patientId)->whereIn('status', ['issued', 'verified', 'completed'])->when($exceptId, fn ($q) => $q->where('id', '!=', $exceptId))->with('items')->get();
+        return Prescription::query()->where('patient_id', $patientId)->whereIn('status', self::CURRENT)->when($exceptId, fn ($q) => $q->where('id', '!=', $exceptId))->with('items')->get();
     }
 
     private function courseEnded(Prescription $rx, $item): bool
     {
-        return $rx->created_at->copy()->addDays($item->duration_days ?: self::DEFAULT_COURSE_DAYS)->isPast();
+        return $item->stopped_at !== null || $rx->created_at->copy()->addDays($item->duration_days ?: self::DEFAULT_COURSE_DAYS)->isPast();
     }
 
     /**

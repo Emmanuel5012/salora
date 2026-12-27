@@ -50,7 +50,7 @@ class PharmacyService
     /** @return array<int, array{type: string, severity: string, detail: string, needs_override: bool, needs_acknowledgement: bool}> */
     public function screen(Prescription $rx): array
     {
-        $items = PrescriptionItem::query()->where('prescription_id', $rx->id)->get();
+        $items = PrescriptionItem::query()->goingOn()->where('prescription_id', $rx->id)->get();
         $meds = Medication::query()->with('ingredients')->whereIn('id', $items->pluck('medication_id')->filter())->get()->keyBy('id');
         $warnings = [];
 
@@ -116,7 +116,7 @@ class PharmacyService
                 if ($rx->isExpired()) {
                     throw new PharmacyException('prescription_expired', 'This prescription has expired. Ask the prescriber to issue a new one.', 409);
                 }
-                if (PrescriptionItem::query()->where('prescription_id', $rx->id)->whereNull('medication_id')->exists()) {
+                if (PrescriptionItem::query()->goingOn()->where('prescription_id', $rx->id)->whereNull('medication_id')->exists()) {
                     throw new PharmacyException('unmapped_items', 'Link every item to a formulary medication before approving.', 422);
                 }
                 $needsOverride = collect($warnings)->contains('needs_override', true);
@@ -178,6 +178,9 @@ class PharmacyService
             $screen = [];
             foreach ($lines as $line) {
                 $item = $itemRows[$line['prescription_item_id']] ?? throw new PharmacyException('unknown_item', 'That item is not on this prescription.', 422);
+                if ($item->stopped_at !== null) {
+                    throw new PharmacyException('medicine_stopped', "The doctor has stopped '{$item->medication_name}'. Do not give it out.", 409);
+                }
                 $med = $meds[$item->medication_id] ?? throw new PharmacyException('unmapped_items', 'The item is not linked to a formulary medication.', 422);
                 if (! $med->is_active) {
                     throw new PharmacyException('medication_inactive', "{$med->generic_name} has been withdrawn from the formulary and cannot be dispensed.", 422);
@@ -210,7 +213,7 @@ class PharmacyService
                 $this->supply($dispensation, $med, $location, $qty, $item->id, $witness, 'dispense', $pharmacist);
             }
 
-            $this->completeIfFullyDispensed($rx);
+            $this->closeWhenDone($rx);
             if ($conflicts) {
                 $this->audit->record('dispensation.allergy_override', ['entity_type' => 'dispensation', 'entity_id' => $dispensation->id, 'justification' => $overrideReason,
                     'changes' => ['conflict_count' => count($conflicts)]]);
@@ -350,9 +353,19 @@ class PharmacyService
         };
     }
 
-    private function completeIfFullyDispensed(Prescription $rx): void
+    /** A prescription is finished when there is nothing left to give out: everything was given, or what was not has been stopped. The caller holds its lock. */
+    public function closeWhenDone(Prescription $rx): void
     {
-        $open = PrescriptionItem::query()->where('prescription_id', $rx->id)->get()->contains(function ($item) {
+        if (! in_array($rx->status, ['issued', 'verified'], true)) {
+            return;
+        }
+        $left = PrescriptionItem::query()->goingOn()->where('prescription_id', $rx->id)->get();
+        if ($left->isEmpty() && ! DispensationItem::query()->whereIn('prescription_item_id', $rx->items()->select('id'))->exists()) {
+            $rx->forceFill(['status' => 'cancelled', 'cancel_reason' => 'Every medicine on it was stopped.'])->save();
+
+            return;
+        }
+        $open = $left->contains(function ($item) {
             $given = (string) DispensationItem::query()->where('prescription_item_id', $item->id)->sum('quantity');
 
             return $item->quantity === null || bccomp($this->inventory->fmt($given), $this->inventory->fmt($item->quantity), 3) < 0;
@@ -368,7 +381,7 @@ class PharmacyService
         $out = [];
         $others = Prescription::query()->where('patient_id', $rx->patient_id)->where('id', '!=', $rx->id)->whereIn('status', ['issued', 'verified', 'completed'])->get();
         foreach ($others as $other) {
-            foreach (PrescriptionItem::query()->where('prescription_id', $other->id)->whereNotNull('medication_id')->get() as $item) {
+            foreach (PrescriptionItem::query()->goingOn()->where('prescription_id', $other->id)->whereNotNull('medication_id')->get() as $item) {
                 $days = $item->duration_days ?: self::DEFAULT_COURSE_DAYS;
                 if ($other->created_at->addDays($days)->isPast()) {
                     continue;

@@ -8,11 +8,11 @@ bool seesMedicines(Session s) => s.can('clinical-notes.view') && s.can('prescrip
 bool seesRounds(Session s) => s.can('encounters.manage');
 bool recordsNursing(Session s) => s.can('nursing.manage');
 
-const _routes = {
+const medicineRoutes = {
   'oral': 'by mouth', 'iv': 'into a vein (IV)', 'im': 'into a muscle (IM)', 'sc': 'under the skin (SC)', 'topical': 'on the skin', 'inhaled': 'breathed in', 'rectal': 'into the rectum',
   'sublingual': 'under the tongue', 'ophthalmic': 'into the eye', 'otic': 'into the ear', 'nasal': 'into the nose', 'other': 'see the instructions',
 };
-String routeText(String r) => _routes[r] ?? r;
+String routeText(String r) => medicineRoutes[r] ?? r;
 
 /// What can have happened to a dose. Everything except "given" needs a reason.
 const doseStates = <(String, String)>[('given', 'Given'), ('refused', 'Refused'), ('held', 'Held back'), ('missed', 'Missed')];
@@ -80,15 +80,18 @@ class Dose {
 /// A medicine as it was ordered, and what was last recorded about it. How often it is given is the prescriber's own words, so the app never works out
 /// when a dose is due.
 class OrderedMedicine {
-  OrderedMedicine({required this.id, required this.name, required this.dose, required this.route, required this.frequency, this.product = '', this.instructions = '', this.days, this.orderedAt, this.orderedBy = '', this.stopped = false, this.stoppedBecause = '', this.status = '', this.controlled = false, this.entries = 0, this.last, this.lastGiven});
+  OrderedMedicine({required this.id, required this.name, required this.dose, required this.route, required this.frequency, this.product = '', this.instructions = '', this.days, this.orderedAt, this.orderedBy = '', this.stopped = false, this.stoppedBecause = '', this.stoppedAt, this.stoppedBy = '', this.status = '', this.controlled = false, this.entries = 0, this.last, this.lastGiven});
 
   factory OrderedMedicine.fromJson(Map<String, dynamic> j) => OrderedMedicine(
         id: _text(j['id']), name: _text(j['name']), product: _text(j['product']), dose: _text(j['dose']), route: _text(j['route']), frequency: _text(j['frequency']), instructions: _text(j['instructions']), days: j['duration_days'] == null ? null : _int(j['duration_days']),
-        orderedAt: _time(j['prescribed_at']), orderedBy: _text(j['prescribed_by']), stopped: j['state'] == 'stopped', stoppedBecause: _text(j['stopped_because']), status: _text(j['prescription_status']), controlled: j['is_controlled'] == true, entries: _int(j['entries_count']),
+        orderedAt: _time(j['prescribed_at']), orderedBy: _text(j['prescribed_by']), stopped: j['state'] == 'stopped', stoppedBecause: _text(j['stopped_because']), stoppedAt: _time(j['stopped_at']), stoppedBy: _text(j['stopped_by']), status: _text(j['prescription_status']), controlled: j['is_controlled'] == true, entries: _int(j['entries_count']),
         last: j['last'] is Map ? Dose.fromJson(_map(j['last'])) : null, lastGiven: j['last_given'] is Map ? Dose.fromJson(_map(j['last_given'])) : null,
       );
 
-  final String id, name, product, dose, route, frequency, instructions, orderedBy, stoppedBecause, status;
+  final String id, name, product, dose, route, frequency, instructions, orderedBy, stoppedBecause, stoppedBy, status;
+
+  /// When a doctor ended this one medicine. A prescription that was cancelled or refused as a whole has no such time.
+  final DateTime? stoppedAt;
   final int? days;
   final int entries;
   final DateTime? orderedAt;

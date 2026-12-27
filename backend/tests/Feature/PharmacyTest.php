@@ -440,6 +440,68 @@ class PharmacyTest extends TestCase
         $this->as($this->doctor)->postJson("/api/v1/prescriptions/{$rx2}/cancel", ['reason' => 'Too late now'])->assertStatus(422);
     }
 
+    public function test_any_doctor_here_can_stop_a_medicine_after_it_was_given_out(): void
+    {
+        $this->stock($this->paracetamol, 50);
+        $this->stock($this->amoxicillin, 50);
+        $enc = $this->encounter();
+        [$rx, $items] = $this->prescribe($enc, [['medication_name' => 'Paracetamol', 'medication_id' => $this->paracetamol, 'quantity' => 10], ['medication_name' => 'Amoxicillin', 'medication_id' => $this->amoxicillin, 'quantity' => 10]]);
+        $this->verify($rx)->assertOk();
+        $this->dispense($rx, [['prescription_item_id' => $items[0], 'quantity' => 10], ['prescription_item_id' => $items[1], 'quantity' => 4]])->assertCreated();
+
+        $colleague = $this->member($this->org, 'Doctor', [$this->f1->id]);
+        $stop = fn ($user, $item, $reason = 'Rash after the second capsule') => $this->as($user)->postJson("/api/v1/prescription-items/{$item}/stop", ['reason' => $reason]);
+        $stop($this->pharmacist, $items[1])->assertForbidden();
+        $stop($this->member($this->org, 'Doctor', [$this->makeFacility($this->org, 'F9')->id]), $items[1])->assertNotFound();
+        $stop($colleague, $items[1], 'no')->assertStatus(422);
+        $done = $stop($colleague, $items[1])->assertOk()->json('data');
+        $this->assertSame([$colleague->name, 'Rash after the second capsule', false], [$done['items'][1]['stopped_by_name'], $done['items'][1]['stop_reason'], $done['items'][1]['is_current']]);
+        $this->assertTrue($done['items'][0]['is_current'], 'The other medicine goes on.');
+        $this->assertSame('completed', $done['status'], 'What is left of the prescription was given out.');
+        $stop($this->doctor, $items[1])->assertStatus(409)->assertJsonPath('error.code', 'already_stopped');
+        $this->assertStringNotContainsString('Rash', (string) DB::table('prescription_items')->where('id', $items[1])->value('stop_reason'), 'Clinical text is encrypted.');
+        $this->assertTrue(AuditLog::query()->where('action', 'prescription.medicine_stopped')->where('entity_id', $rx)->exists());
+
+        // It no longer counts as something the patient takes, so it can be ordered again without a reason; the one that goes on cannot.
+        $again = fn ($name, $id) => $this->as($this->doctor)->postJson("/api/v1/encounters/{$enc}/prescriptions", ['items' => [['medication_name' => $name, 'medication_id' => $id, 'dose' => '1', 'route' => 'oral', 'frequency' => 'daily']]]);
+        $again('Amoxicillin', $this->amoxicillin)->assertCreated();
+        $again('Paracetamol', $this->paracetamol)->assertStatus(409)->assertJsonPath('error.code', 'duplicate_therapy');
+    }
+
+    public function test_the_pharmacy_gives_out_no_more_of_a_stopped_medicine(): void
+    {
+        $this->stock($this->paracetamol, 50);
+        $this->stock($this->amoxicillin, 50);
+        [$rx, $items] = $this->prescribe($this->encounter(), [['medication_name' => 'Paracetamol', 'medication_id' => $this->paracetamol, 'quantity' => 10], ['medication_name' => 'Something typed', 'quantity' => 10]]);
+        $stop = fn ($item) => $this->as($this->doctor)->postJson("/api/v1/prescription-items/{$item}/stop", ['reason' => 'Not needed any more']);
+        $stop($items[1])->assertOk()->assertJsonPath('data.status', 'issued');
+        $this->assertSame(1, collect($this->as($this->pharmacist)->getJson('/api/v1/pharmacy/prescriptions')->json('data'))->firstWhere('id', $rx)['item_count']);
+        $shown = $this->as($this->pharmacist)->getJson("/api/v1/pharmacy/prescriptions/{$rx}")->assertOk()->json('data');
+        $this->assertSame([], $shown['warnings'], 'A stopped medicine is not screened.');
+        $this->assertSame([false, true], array_column($shown['item_state'], 'stopped'));
+        $this->verify($rx)->assertOk();
+        $this->dispense($rx, [['prescription_item_id' => $items[1], 'quantity' => 1]])->assertStatus(409)->assertJsonPath('error.code', 'medicine_stopped');
+        $this->assertSame(50.0, $this->onShelf($this->paracetamol));
+
+        // Nothing was given out and nothing is left: the prescription is over and leaves the pharmacy's list.
+        $stop($items[0])->assertOk()->assertJsonPath('data.status', 'cancelled');
+        $this->assertNull(collect($this->as($this->pharmacist)->getJson('/api/v1/pharmacy/prescriptions')->json('data'))->firstWhere('id', $rx));
+        $this->dispense($rx, [['prescription_item_id' => $items[0], 'quantity' => 1]])->assertStatus(409);
+    }
+
+    public function test_a_dose_from_before_a_medicine_was_stopped_can_still_be_written_down(): void
+    {
+        [$rx, $items] = $this->prescribe($this->encounter(), [['medication_name' => 'Paracetamol', 'medication_id' => $this->paracetamol, 'quantity' => 10]]);
+        $before = now()->subMinutes(30)->toIso8601String();
+        $this->travel(1)->hours();
+        $this->as($this->doctor)->postJson("/api/v1/prescription-items/{$items[0]}/stop", ['reason' => 'Fever is gone'])->assertOk();
+        $give = fn (array $more) => $this->as($this->nurse)->postJson("/api/v1/prescription-items/{$items[0]}/administrations", ['status' => 'given', 'dose_given' => '1 g'] + $more);
+        $this->travel(5)->minutes();
+        $give([])->assertStatus(409)->assertJsonPath('error.code', 'medicine_stopped');
+        $give(['administered_at' => now()->toIso8601String()])->assertStatus(409);
+        $give(['administered_at' => $before])->assertCreated();
+    }
+
     public function test_nurses_can_administer_what_the_pharmacy_dispensed(): void
     {
         $this->stock($this->paracetamol, 50);

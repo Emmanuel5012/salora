@@ -87,20 +87,26 @@ class DemoActivity
 
     /**
      * What the people in a bed get: last name => [[medicine, dose, route, how often, days, quantity]]. Invented like everything else here: not a guide to treating anybody.
-     * The last prescription of a stay in STOPPED was ended by the doctor.
      */
     private const MEDICINES = [
-        'Samplecase' => [['DEMO Insulin', '8 units', 'sc', 'before every meal', 5, 3], ['DEMO Paracetamol', '2 tablets', 'oral', 'when in pain, up to 4 times a day', 5, 20]],
+        'Samplecase' => [['DEMO Insulin', '8 units', 'sc', 'before every meal', 5, 3], ['DEMO Paracetamol', '2 tablets', 'oral', 'when in pain, up to 4 times a day', 5, 20], ['DEMO Amoxicillin', '1 capsule', 'oral', 'twice a day', 5, 10]],
         'Placeholder' => [['DEMO Artesunate', '60 mg', 'iv', 'every 12 hours', 2, 4], ['DEMO Paracetamol', 'half a tablet', 'oral', 'when the fever is high, up to 4 times a day', 3, 6]],
         'Fictional' => [['DEMO Salbutamol', '2 puffs', 'inhaled', 'every 4 hours', 2, 1]],
         'Exampleton' => [['DEMO Morphine', '5 mg', 'im', 'once, when the pain is strong', 1, 1], ['DEMO Paracetamol', '2 tablets', 'oral', '3 times a day', 3, 18]],
     ];
 
-    private const STOPPED = ['Samplecase' => [['DEMO Amoxicillin', '1 capsule', 'oral', 'twice daily', 5, 10], 'The urine test was clear, so no antibiotic is needed (invented).']];
+    /** One medicine of a prescription that the doctor ended after the first dose, while the others go on: last name => [medicine, why]. */
+    private const STOPPED = ['Samplecase' => ['DEMO Amoxicillin', 'The urine test was clear, so no antibiotic is needed (invented).']];
+
+    /** One more prescription on two of today's visits: last name => [[medicine, dose, route, how often, days, quantity], repeats, days between them, why the pharmacy sent it back]. */
+    private const MORE = [
+        'Samplewoman' => [['DEMO Amlodipine', '1 tablet', 'oral', 'once a day, in the morning', 28, 28], 3, 28, null],
+        'Examplecase' => [['DEMO Amoxicillin', '2 capsules', 'oral', '5 times a day', 10, 100], 0, null, 'Ten capsules a day is far more than usual. Please check the dose and send it again (invented).'],
+    ];
 
     /** Today on the ward: last name => [[minutes ago, who, medicine, what happened, dose, reason]]. An entry with a dose AND "instead of" is written wrong first and then corrected. */
     private const DOSES = [
-        'Samplecase' => [[240, 'Night Nurse', 'DEMO Insulin', 'given', '8 units', null, null], [150, 'Nurse', 'DEMO Paracetamol', 'refused', null, 'No pain at the moment (invented)', null], [45, 'Nurse', 'DEMO Insulin', 'given', '8 units', 'One zero too many when it was typed (invented)', '80 units']],
+        'Samplecase' => [[240, 'Night Nurse', 'DEMO Insulin', 'given', '8 units', null, null], [235, 'Night Nurse', 'DEMO Amoxicillin', 'given', '1 capsule', null, null], [150, 'Nurse', 'DEMO Paracetamol', 'refused', null, 'No pain at the moment (invented)', null], [45, 'Nurse', 'DEMO Insulin', 'given', '8 units', 'One zero too many when it was typed (invented)', '80 units']],
         'Placeholder' => [[230, 'Night Nurse', 'DEMO Artesunate', 'given', '60 mg', null, null], [200, 'Night Nurse', 'DEMO Paracetamol', 'given', 'half a tablet', null, null], [30, 'Nurse', 'DEMO Paracetamol', 'held', null, 'Asleep, no fever (invented)', null]],
         'Fictional' => [[215, 'Night Nurse', 'DEMO Salbutamol', 'given', '2 puffs', null, null], [35, 'Nurse', 'DEMO Salbutamol', 'missed', null, 'Inhaler not on the ward, asked the pharmacy (invented)', null]],
         'Exampleton' => [[90, 'Nurse', 'DEMO Morphine', 'given', '5 mg', 'Alone on the ward, nobody could watch (invented)', null]],
@@ -215,7 +221,7 @@ class DemoActivity
                 $this->wardCare->endRound($round, null, $by);
             }
             // A visit that belongs to a stay goes on for as long as the stay does.
-            $inBed = fn () => Admission::query()->whereIn('patient_id', $this->ours())->where('status', 'admitted')->whereNotNull('encounter_id')->pluck('encounter_id');
+            $inBed = fn () => Admission::query()->whereIn('patient_id', $this->ours())->where('status', 'admitted')->get(['encounter_id', 'ward_encounter_id'])->flatMap(fn ($s) => [$s->encounter_id, $s->ward_encounter_id])->filter()->values();
             foreach (Encounter::query()->whereIn('patient_id', $this->ours())->where('status', 'open')->where('started_at', '<', $this->today)->whereNotIn('id', $inBed())->get() as $visit) {
                 $this->encounters->complete($visit, 'discharged', 'Come back if it does not get better.');
             }
@@ -299,12 +305,24 @@ class DemoActivity
     {
         foreach ([
             ['Testperson', 'outpatient', 'Headache for three days, worse in the morning.', 'DEMO Paracetamol'],
-            ['Samplewoman', 'outpatient', 'Blood pressure review.', 'DEMO Amoxicillin'],
+            ['Samplewoman', 'outpatient', 'Blood pressure review.', null],
             ['Examplecase', 'outpatient', 'Short of breath when walking.', 'DEMO Paracetamol'],
             ['Mockpatient', 'emergency', 'Chest pain since this morning.', 'DEMO Amoxicillin'],
         ] as $n => [$last, $type, $complaint, $medicine]) {
             if (($p = $this->patient($last)) && ! $this->openVisit($p)) {
                 $this->visit($p, $type, $complaint, $medicine, signed: $n < 2, checked: $n === 0);
+            }
+        }
+        // One gets tablets the pharmacy may give again every four weeks. For another the pharmacist has a question, so the doctor has something to answer.
+        foreach (self::MORE as $last => [$medicine, $repeats, $every, $refused]) {
+            $line = $this->line($medicine);
+            $visit = ($p = $this->patient($last)) ? $this->openVisit($p) : null;
+            if (! $visit || PrescriptionItem::query()->where('medication_id', $line['medication_id'])->whereIn('prescription_id', Prescription::query()->where('encounter_id', $visit->id)->select('id'))->exists()) {
+                continue;
+            }
+            $rx = $this->as('Doctor', fn (User $by) => $this->prescriptions->issue($visit, [$line], $by, self::REASON, null, self::REASON, null, ['interaction_override_reason' => self::REASON, 'repeats_allowed' => $repeats, 'repeat_interval_days' => $every]));
+            if ($refused) {
+                $this->as('Pharmacist', fn (User $by) => $this->pharmacy->verify($rx, 'rejected', $refused, null, false, [], $by));
             }
         }
         // One of them needs a specialist. In an emergency a referral may go out before consent is recorded, with the reason written down.
@@ -326,7 +344,7 @@ class DemoActivity
         return Encounter::query()->where('patient_id', $p->id)->where('facility_id', $this->facility->id)->where('status', 'open')->orderByDesc('started_at')->first();
     }
 
-    private function visit(Patient $p, string $type, string $complaint, string $medicine, bool $signed, bool $checked): Encounter
+    private function visit(Patient $p, string $type, string $complaint, ?string $medicine, bool $signed, bool $checked): Encounter
     {
         $visit = $this->as('Doctor', fn (User $by) => $this->encounters->start(['patient_id' => $p->id, 'facility_id' => $this->facility->id, 'type' => $type, 'chief_complaint' => $complaint], $by, $this->doctorMembership));
         $visit->forceFill(['started_at' => now()->toImmutable()->subMinutes(45)->max($this->today)])->save();      // the first readings were taken after the patient came in, today
@@ -339,7 +357,7 @@ class DemoActivity
         $this->as('Doctor', function (User $by) use ($visit, $signed, $medicine) {
             $note = $this->notes->create($visit, 'soap', 'Invented demo note. Seen in clinic, examined, and the plan explained to the patient. Review in two weeks with the readings.', $by);
             $signed && $this->notes->sign($note, $by);
-            if ($m = Medication::query()->where('generic_name', $medicine)->where('is_active', true)->first()) {
+            if ($medicine && $m = Medication::query()->where('generic_name', $medicine)->where('is_active', true)->first()) {
                 $this->prescriptions->issue($visit, [['medication_id' => $m->id, 'medication_name' => $m->generic_name, 'dose' => '1 '.$m->form, 'route' => 'oral', 'frequency' => 'twice daily', 'duration_days' => 5, 'quantity' => 10]],
                     $by, self::REASON, null, self::REASON, null, ['interaction_override_reason' => self::REASON]);
             }
@@ -591,7 +609,7 @@ class DemoActivity
             if (! Prescription::query()->where('encounter_id', $stay->encounter_id)->exists()) {
                 $this->orderFor($last, Encounter::query()->findOrFail($stay->encounter_id));
             }
-            $items = PrescriptionItem::query()->whereIn('prescription_id', Prescription::query()->where('encounter_id', $stay->encounter_id)->whereIn('status', ['issued', 'verified'])->select('id'))->get()->keyBy('medication_name');
+            $items = PrescriptionItem::query()->goingOn()->whereIn('prescription_id', Prescription::query()->where('encounter_id', $stay->encounter_id)->whereIn('status', ['issued', 'verified'])->select('id'))->get()->keyBy('medication_name');
             if (MedicationAdministration::query()->whereIn('prescription_item_id', $items->pluck('id'))->where('administered_at', '>=', $this->today)->exists()) {
                 continue;
             }
@@ -605,30 +623,28 @@ class DemoActivity
                     $wrong && $this->medicines->correct($made, ['reason' => $reason] + $entry, $by);
                 });
             }
+            [$medicine, $why] = self::STOPPED[$last] ?? [null, null];
+            if ($medicine && isset($items[$medicine])) {
+                $this->as('Doctor', fn (User $by) => $this->prescriptions->stop($items[$medicine], $why, $by));
+            }
         }
+    }
+
+    /** One line of a prescription, from the short form of the lists above. */
+    private function line(array $m): array
+    {
+        [$name, $dose, $route, $often, $days, $quantity] = $m;
+
+        return ['medication_id' => Medication::query()->where('generic_name', $name)->where('is_active', true)->value('id'), 'medication_name' => $name, 'dose' => $dose, 'route' => $route, 'frequency' => $often, 'duration_days' => $days, 'quantity' => $quantity];
     }
 
     private function orderFor(string $last, Encounter $visit): void
     {
-        $line = function (array $m): array {
-            [$name, $dose, $route, $often, $days, $quantity] = $m;
-
-            return ['medication_id' => Medication::query()->where('generic_name', $name)->where('is_active', true)->value('id'), 'medication_name' => $name, 'dose' => $dose, 'route' => $route, 'frequency' => $often, 'duration_days' => $days, 'quantity' => $quantity];
-        };
-        $order = fn (array $lines) => $this->as('Doctor', fn (User $by) => $this->prescriptions->issue($visit, array_map($line, $lines), $by, self::REASON, null, self::REASON, null, ['interaction_override_reason' => self::REASON]));
-
-        $made = [$order(self::MEDICINES[$last])];
-        if (isset(self::STOPPED[$last])) {
-            [$medicine, $why] = self::STOPPED[$last];
-            $made[] = $stopped = $order([$medicine]);
-            $this->as('Doctor', fn () => $this->prescriptions->cancel($stopped, $why));
-        }
-        foreach ($made as $rx) {
-            $rx->refresh()->forceFill(['created_at' => $this->earlier(290)])->save();
-        }
+        $rx = $this->as('Doctor', fn (User $by) => $this->prescriptions->issue($visit, array_map($this->line(...), self::MEDICINES[$last]), $by, self::REASON, null, self::REASON, null, ['interaction_override_reason' => self::REASON]));
+        $rx->refresh()->forceFill(['created_at' => $this->earlier(290)])->save();
         // The pharmacy has looked at all of them but one, which shows what an unchecked order looks like.
         if ($last !== 'Fictional') {
-            $this->as('Pharmacist', fn (User $by) => $this->pharmacy->verify($made[0]->refresh(), 'approved', null, self::REASON, true, [], $by));
+            $this->as('Pharmacist', fn (User $by) => $this->pharmacy->verify($rx->refresh(), 'approved', null, self::REASON, true, [], $by));
         }
     }
 

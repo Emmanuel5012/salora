@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Prescribing in the staff app
+- **A doctor can prescribe in the app now,** from a visit, from the page of a hospital stay, or from the medicine chart. One prescription can hold up to 20 medicines.
+- **What matters is beside the form all the time:** the patient's allergies, and what they take already as far as this hospital knows. The page says so when either could not be read, and asks the doctor to ask about medicines from elsewhere.
+- **Medicines come from the hospital's own list** as the name is typed, with form and strength. One that is not on the list can be prescribed as it is written; the page then says that only its name is compared with the allergies.
+- **When a check finds something, nothing is prescribed yet.** An allergy, a medicine the patient already takes, or a dangerous combination is shown in words. The doctor changes the prescription or writes why it is right (at least 15 characters, kept with the prescription). Choosing another medicine clears earlier findings and reasons. A lesser interaction does not stop the prescription but has to be read.
+- **Controlled medicines** need the number of days and the exact quantity, and cannot be repeated.
+- **Stopping one medicine:** any doctor at the facility can end a single medicine with a reason, also after the pharmacy gave it out and also one from before the stay. The other medicines on the prescription go on. The ward no longer gives it, the pharmacy gives out no more, and it no longer counts as something the patient takes. A nurse can still write down a dose given before it was stopped. Before this, only a whole prescription could be cancelled, only by the person who wrote it, and only until something had been given out.
+- **A page for each prescription:** how far it is, why the pharmacy refused it, how much was given out, who stopped what and why, repeats left, and what this person may still do: change, repeat, stop, cancel, or show the slip. One that the pharmacy refused can be written again, starting from what was refused, with the pharmacist's words on the page.
+- **Prescriptions are listed by medicine** on the visit (which showed only a number before), and in the patient's record.
+- **Prescribing during a hospital stay works after the visit was closed.** The server opens one visit for the ward the first time it is needed and closes it when the stay ends.
+- **Pharmacy:** a stopped medicine is marked, is not screened and cannot be given out. When every medicine was stopped before anything was given out, the prescription leaves the queue.
+- **Patients** see "Stopped on ...: do not take it any more" on the website and in the patient app. They do not see the doctor's reason.
+- **Fixed:** the list of prescriptions in a patient's record showed "Prescription" on every line, because the app read a field that the server does not send.
+- **API:** `POST /admissions/{id}/prescriptions`, `POST /prescription-items/{id}/stop`, and more on each prescription (`allowed`, `prescriber_name`, `rejected_because` and others). See API_DOCUMENTATION.md. **Database:** two small migrations (three columns on `prescription_items`, one on `admissions`).
+- **Demo data:** a prescription that may be repeated three times, one the pharmacist sent back with a question, and a ward medicine that was given once and then stopped. A demo loaded before this gets the first two the next time the button is pressed, and the third with the next stay.
+- **Not in the app yet:** ready-made sets of medicines, doses worked out from weight or age, and ordering laboratory tests from a visit.
+
 ### Nursing on the wards in the staff app
 - **The Wards page has four parts now:** Beds, Medicines, Rounds and Handovers. Each person sees the parts they work with; someone who only runs the beds sees the page as it was.
 - **Medicines:** bed by bed, what is ordered for each patient, with allergies first and when each medicine was last given, by whom. Give, refuse, hold back or miss a dose in a few presses; the button says exactly what will be written ("Record: 1 g given now") and nothing is chosen beforehand. From one patient's chart "Next" leads to the next bed.

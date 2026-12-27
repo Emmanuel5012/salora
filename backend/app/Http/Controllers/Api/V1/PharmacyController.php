@@ -42,7 +42,7 @@ class PharmacyController extends Controller
         $people = Gate::allows('patients.view')
             ? Patient::query()->whereIn('id', $rows->pluck('patient_id'))->get()->mapWithKeys(fn ($p) => [$p->id => ['id' => $p->id, 'mrn' => $p->mrn, 'name' => $p->fullName(), 'date_of_birth' => $p->date_of_birth?->format('Y-m-d'), 'sex' => $p->sex]])
             : collect();
-        $counts = PrescriptionItem::query()->whereIn('prescription_id', $rows->pluck('id'))->selectRaw('prescription_id, count(*) as n')->groupBy('prescription_id')->pluck('n', 'prescription_id');
+        $counts = PrescriptionItem::query()->goingOn()->whereIn('prescription_id', $rows->pluck('id'))->selectRaw('prescription_id, count(*) as n')->groupBy('prescription_id')->pluck('n', 'prescription_id');
 
         return response()->json(['data' => $rows->map(fn ($p) => $p->only(['id', 'patient_id', 'status', 'dispensing_facility_id', 'created_at']) + ['patient' => $people[$p->patient_id] ?? null, 'item_count' => (int) ($counts[$p->id] ?? 0)])]);
     }
@@ -81,7 +81,7 @@ class PharmacyController extends Controller
                 $remaining = $i->quantity === null ? null : max(0, (float) $i->quantity - (float) ($given[$i->id] ?? 0));
 
                 return ['id' => $i->id, 'mapped' => $m !== null, 'is_controlled' => (bool) ($m?->is_controlled), 'medication' => $m ? $m->only(['id', 'generic_name', 'brand_name', 'form', 'strength']) : null,
-                    'dispensed' => (float) ($given[$i->id] ?? 0), 'remaining' => $remaining];
+                    'dispensed' => (float) ($given[$i->id] ?? 0), 'remaining' => $i->stopped_at ? 0.0 : $remaining, 'stopped' => $i->stopped_at !== null];
             })->values(),
         ]]);
     }

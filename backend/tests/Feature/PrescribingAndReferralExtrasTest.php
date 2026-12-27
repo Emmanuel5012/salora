@@ -219,6 +219,33 @@ class PrescribingAndReferralExtrasTest extends TestCase
         $this->as($this->doctor)->postJson("/api/v1/prescriptions/{$first}/repeat", ['allergy_override_reason' => 'Reaction was mild nausea; benefit outweighs it.'])->assertCreated();
     }
 
+    public function test_a_prescription_says_who_wrote_it_and_what_the_reader_may_do_with_it(): void
+    {
+        $med = $this->med('LIS', 'Lisinopril');
+        $enc = $this->encounter();
+        $id = $this->rx($enc, ['medication_name' => 'Lisinopril', 'medication_id' => $med], ['repeats_allowed' => 2])->assertCreated()->json('data.id');
+        $see = fn ($user) => $this->as($user)->getJson("/api/v1/prescriptions/{$id}")->assertOk()->json('data');
+
+        $mine = $see($this->doctor);
+        $this->assertSame([$this->doctor->name, 2, true, 'tablet', false], [$mine['prescriber_name'], $mine['repeats_left'], $mine['items'][0]['is_current'], $mine['items'][0]['unit'], $mine['items'][0]['is_controlled']]);
+        $this->assertSame(['cancel' => true, 'revise' => true, 'stop' => true, 'again' => false, 'repeat' => false], $mine['allowed']);
+        $this->assertSame(['cancel' => false, 'revise' => false, 'stop' => true, 'again' => false, 'repeat' => false], $see($this->doctor2)['allowed'], 'Only the person who wrote it can cancel or change it; every doctor here can stop a medicine.');
+        $this->assertSame(['cancel' => false, 'revise' => false, 'stop' => false, 'again' => false, 'repeat' => false], $see($this->pharmacist)['allowed']);
+
+        $this->as($this->doctor)->postJson("/api/v1/encounters/{$enc}/complete", ['disposition' => 'discharged'])->assertOk();
+        $this->assertSame([true, false], [$see($this->doctor)['allowed']['cancel'], $see($this->doctor)['allowed']['revise']], 'A changed prescription needs an open visit.');
+        $this->as($this->pharmacist)->postJson("/api/v1/pharmacy/prescriptions/{$id}/verify", ['outcome' => 'rejected', 'notes' => 'We have 5 mg only, please change it'])->assertOk();
+        $listed = $this->as($this->doctor2)->getJson("/api/v1/patients/{$this->patient->id}/prescriptions")->assertOk()->json('data.0');
+        $this->assertSame(['We have 5 mg only, please change it', false, false], [$listed['rejected_because'], $listed['allowed']['stop'], $listed['items'][0]['is_current']]);
+        $this->as($this->doctor)->postJson("/api/v1/prescription-items/{$listed['items'][0]['id']}/stop", ['reason' => 'Refused anyway'])->assertStatus(409);
+        $this->assertFalse($listed['allowed']['again'], 'Its visit is closed.');
+
+        // While the visit is open, whoever may prescribe can answer the pharmacist with a new one.
+        $second = $this->rx($this->encounter(), ['medication_name' => 'Zinc'])->assertCreated()->json('data.id');
+        $this->as($this->pharmacist)->postJson("/api/v1/pharmacy/prescriptions/{$second}/verify", ['outcome' => 'rejected', 'notes' => 'Which strength?'])->assertOk();
+        $this->assertSame([true, false], [$this->as($this->doctor)->getJson("/api/v1/prescriptions/{$second}")->json('data.allowed.again'), $this->as($this->pharmacist)->getJson("/api/v1/prescriptions/{$second}")->json('data.allowed.again')]);
+    }
+
     public function test_a_prescription_without_repeats_cannot_be_repeated(): void
     {
         [$first] = $this->dispensedWithRepeats(0);
