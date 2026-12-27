@@ -46,6 +46,8 @@
   "staffHint": "Who is here, roster, leave and training",
   "reports": "Reports",
   "reportsHint": "Activity, care, money and the books",
+  "theatre": "Operating theatre",
+  "theatreHint": "Operations, safety checks and recovery",
   "myWork": "My work",
   "myWorkHint": "Clock in, shifts, leave and training",
   "sectionYou": "For you"

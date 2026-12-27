@@ -30,6 +30,8 @@ class DemoStaff
         'Doctor' => ['Consultant Physician', 'permanent', 5, 'MDCN', 400],
         'Nurse' => ['Senior Nursing Officer', 'permanent', 4, 'NMCN', 38],
         'Night Nurse' => ['Nursing Officer', 'permanent', 2, 'NMCN', 210],
+        'Surgeon' => ['Consultant Surgeon', 'permanent', 7, 'MDCN', 320],
+        'Nurse Anaesthetist' => ['Nurse Anaesthetist', 'permanent', 3, 'NMCN', 150],
         'Pharmacist' => ['Pharmacist', 'permanent', 3, 'PCN', -12],
         'Laboratory Scientist' => ['Medical Laboratory Scientist', 'permanent', 3, 'MLSCN', 250],
         'Radiologist' => ['Consultant Radiologist', 'contract', 1, 'MDCN', 300],
@@ -48,6 +50,8 @@ class DemoStaff
         'Laboratory Scientist' => ['day', 8, 8, [1, 2, 3, 5, 7]],
         'Receptionist' => ['day', 7, 8, [1, 2, 4, 6, 7]],
         'Radiologist' => ['on_call', 9, 10, [2, 4, 6]],
+        'Surgeon' => ['day', 8, 8, [1, 2, 3, 5, 6]],
+        'Nurse Anaesthetist' => ['day', 8, 8, [1, 2, 3, 5, 6]],
     ];
 
     /** Leave: name => [kind, begins in how many days, ends, why, how it is decided, the note]. */

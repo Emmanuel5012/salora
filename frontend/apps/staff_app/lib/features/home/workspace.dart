@@ -110,6 +110,7 @@ class WorkspaceState extends State<Workspace> {
     if (const ['booking_new', 'booking_cancelled'].contains(kind) && mounted) await go('appointments');
     if (const ['imaging_request', 'imaging_report'].contains(kind) && mounted) await go('radiology');
     if (kind == 'emergency_red' && mounted) await go('emergency');
+    if (kind == 'operation' && mounted) await go('theatre');
     if (kind == 'leave_request' && mounted) await go('staff');
     if (const ['shift', 'leave_decided', 'appraisal'].contains(kind) && mounted) await go('mywork');
   }

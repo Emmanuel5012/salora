@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\Concerns\ScopesToFacilities;
 use App\Http\Controllers\Controller;
 use App\Modules\Audit\Services\AuditLogger;
 use App\Modules\Inventory\Exceptions\InventoryException;
+use App\Modules\Inventory\Models\InventoryBatch;
 use App\Modules\Inventory\Models\InventoryItem;
 use App\Modules\Inventory\Models\StockLocation;
 use App\Modules\Inventory\Services\InventoryService;
@@ -76,8 +77,9 @@ class TheatreRecordsController extends Controller
         if ($rec->finalized_at !== null) {
             return $this->error('record_finalized', 'This anaesthesia record is finalized.', 409);
         }
-        if (! in_array($case->status, ['in_progress', 'completed'], true)) {
-            return $this->error('case_not_started', 'Events are recorded once surgery has started.', 409);
+        // The anaesthetic begins between the sign-in and the first cut.
+        if ($case->status === 'cancelled' || $case->status === 'scheduled' && ! DB::table('case_checklists')->where('organization_id', $case->organization_id)->where('case_id', $case->id)->where('phase', 'sign_in')->exists()) {
+            return $this->error('case_not_started', 'Nothing can be written down before the patient has been signed in.', 409);
         }
         $at = isset($data['occurred_at']) ? Carbon::parse($data['occurred_at']) : now();
         if ($at->gt(now()->addMinutes(5))) {
@@ -211,7 +213,10 @@ class TheatreRecordsController extends Controller
     {
         Gate::authorize('theatre.manage');
 
-        return response()->json(['data' => CaseImplant::query()->where('case_id', $this->case($caseId)->id)->orderBy('implanted_at')->get()->map(fn ($i) => $this->implant($i))]);
+        $rows = CaseImplant::query()->where('case_id', $this->case($caseId)->id)->orderBy('implanted_at')->get();
+        $names = $this->staffNames($rows->pluck('implanted_by'));
+
+        return response()->json(['data' => $rows->map(fn ($i) => $this->implant($i) + ['implanted_by_name' => $names[$i->implanted_by] ?? null])]);
     }
 
     /** For a recall: which patients have a device with this serial or lot number? */
@@ -267,7 +272,10 @@ class TheatreRecordsController extends Controller
         $rows = CaseSupply::query()->where('case_id', $this->case($caseId)->id)->orderBy('created_at')->get();
         $items = InventoryItem::query()->whereIn('id', $rows->pluck('item_id'))->get()->keyBy('id');
 
-        return response()->json(['data' => $rows->map(fn ($r) => $this->supply($r, $items[$r->item_id] ?? null))]);
+        $batches = InventoryBatch::query()->whereIn('id', $rows->pluck('batch_id'))->pluck('batch_number', 'id');
+        $names = $this->staffNames($rows->pluck('issued_by'));
+
+        return response()->json(['data' => $rows->map(fn ($r) => $this->supply($r, $items[$r->item_id] ?? null) + ['unit' => $items[$r->item_id]?->unit ?? null, 'batch_number' => $batches[$r->batch_id] ?? null, 'issued_by_name' => $names[$r->issued_by] ?? null])]);
     }
 
     // ------------------------------------------------------------ helpers
@@ -294,11 +302,14 @@ class TheatreRecordsController extends Controller
     private function anaesthesia(AnaesthesiaRecord $r): array
     {
         $clinical = $this->canReadClinical();
+        $events = AnaesthesiaEvent::query()->where('record_id', $r->id)->orderBy('occurred_at')->orderBy('id')->get();
+        $names = $this->staffNames($events->pluck('recorded_by')->push($r->recorded_by, $r->finalized_by));
 
         return ['id' => $r->id, 'case_id' => $r->case_id, 'technique' => $r->technique, 'asa_class' => $r->asa_class, 'emergency' => $r->emergency, 'started_at' => $r->started_at,
             'pre_op_assessment' => $clinical ? $r->pre_op_assessment : null, 'airway' => $clinical ? $r->airway : null, 'recorded_by' => $r->recorded_by,
-            'finalized_at' => $r->finalized_at, 'finalized_by' => $r->finalized_by,
-            'events' => AnaesthesiaEvent::query()->where('record_id', $r->id)->orderBy('occurred_at')->orderBy('id')->get()->map(fn ($e) => $this->event($e))->values()];
+            'recorded_by_name' => $names[$r->recorded_by] ?? null,
+            'finalized_at' => $r->finalized_at, 'finalized_by' => $r->finalized_by, 'finalized_by_name' => $names[$r->finalized_by] ?? null,
+            'events' => $events->map(fn ($e) => $this->event($e) + ['recorded_by_name' => $names[$e->recorded_by] ?? null])->values()];
     }
 
     private function event(AnaesthesiaEvent $e): array
@@ -310,10 +321,13 @@ class TheatreRecordsController extends Controller
     private function recovery(RecoveryRecord $r): array
     {
         $clinical = $this->canReadClinical();
+        $seen = RecoveryObservation::query()->where('recovery_id', $r->id)->orderBy('observed_at')->orderBy('id')->get();
+        $names = $this->staffNames($seen->pluck('recorded_by')->push($r->arrived_by, $r->discharged_by));
 
         return ['id' => $r->id, 'case_id' => $r->case_id, 'arrived_at' => $r->arrived_at, 'discharged_at' => $r->discharged_at, 'discharged_to' => $r->discharged_to,
-            'override_reason' => $clinical ? $r->override_reason : null,
-            'observations' => RecoveryObservation::query()->where('recovery_id', $r->id)->orderBy('observed_at')->orderBy('id')->get()->map(fn ($o) => $this->observation($o))->values()];
+            'arrived_by_name' => $names[$r->arrived_by] ?? null, 'discharged_by_name' => $names[$r->discharged_by] ?? null,
+            'override_reason' => $clinical ? $r->override_reason : null, 'min_score' => (int) config('salora.theatre.recovery_min_score', 9),
+            'observations' => $seen->map(fn ($o) => $this->observation($o) + ['recorded_by_name' => $names[$o->recorded_by] ?? null])->values()];
     }
 
     private function observation(RecoveryObservation $o): array

@@ -61,7 +61,7 @@ class DemoHistoryTest extends TestCase
         $span = '?from=2026-12-13&to=2026-12-22';
         $work = $this->report('Hospital Administrator', "reports/operations{$span}");
         $this->assertSame(0, collect($work['over_time'])->where('visits', 0)->count());
-        foreach (['visits', 'appointments', 'admitted', 'emergency'] as $n) {
+        foreach (['visits', 'appointments', 'admitted', 'emergency', 'operations'] as $n) {
             $this->assertGreaterThan(0, collect($work['over_time'])->sum($n), $n);
             $this->assertGreaterThan(0, $work['previous'][$n], "{$n} before");
         }
@@ -79,7 +79,7 @@ class DemoHistoryTest extends TestCase
         $this->assertTrue($this->report('Organization Owner', 'finance/reconcile')['ok'], 'The books agree with the bills.');
 
         // Everything carries the time at which it would have happened, also what is written once and has no time of its own to give.
-        foreach (['payments' => 'received_at', 'journal_entries' => 'posted_at', 'dispensations' => 'created_at', 'appointment_history' => 'created_at', 'clinical_note_versions' => 'created_at', 'lab_sample_events' => 'created_at', 'prescription_verifications' => 'created_at', 'invoice_items' => 'created_at'] as $table => $at) {
+        foreach (['anaesthesia_events' => 'created_at', 'recovery_observations' => 'created_at', 'case_supplies' => 'created_at', 'payments' => 'received_at', 'journal_entries' => 'posted_at', 'dispensations' => 'created_at', 'appointment_history' => 'created_at', 'clinical_note_versions' => 'created_at', 'lab_sample_events' => 'created_at', 'prescription_verifications' => 'created_at', 'invoice_items' => 'created_at'] as $table => $at) {
             $this->assertSame(0, DB::table($table)->where($at, '>', now())->count(), "{$table} in the future");
             $this->assertGreaterThan(0, DB::table($table)->where($at, '<', now()->subDays(14))->count(), "{$table} weeks ago");
         }
@@ -87,6 +87,8 @@ class DemoHistoryTest extends TestCase
         $this->assertSame(0, DB::table('encounters')->whereIn('patient_id', $theirs)->where('status', 'open')->count());
         $this->assertSame(0, DB::table('admissions')->whereIn('patient_id', $theirs)->where('status', 'admitted')->count());
         $this->assertSame(0, DB::table('ed_visits')->whereIn('patient_id', $theirs)->whereNull('closed_at')->count());
+        $this->assertSame(0, DB::table('surgical_cases')->where('scheduled_start', '<', now()->startOfDay())->where('status', '<>', 'completed')->count());
+        $this->assertSame(0, DB::table('recovery_records')->where('arrived_at', '<', now()->startOfDay())->whereNull('discharged_at')->count());
         $this->assertSame(0, DB::table('user_notifications')->where('created_at', '<', now()->subHours(12))->count(), 'Nobody finds weeks of old messages.');
     }
 

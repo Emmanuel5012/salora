@@ -367,6 +367,18 @@ abstract class AppLocalizations {
   /// **'Activity, care, money and the books'**
   String get reportsHint;
 
+  /// No description provided for @theatre.
+  ///
+  /// In en, this message translates to:
+  /// **'Operating theatre'**
+  String get theatre;
+
+  /// No description provided for @theatreHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Operations, safety checks and recovery'**
+  String get theatreHint;
+
   /// No description provided for @myWork.
   ///
   /// In en, this message translates to:

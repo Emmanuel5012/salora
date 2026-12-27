@@ -10,8 +10,10 @@ use App\Modules\Clinical\Models\Encounter;
 use App\Modules\Clinical\Models\Prescription;
 use App\Modules\Operations\Models\Admission;
 use App\Modules\Operations\Models\EdVisit;
+use App\Modules\Operations\Models\SurgicalCase;
 use App\Modules\Operations\Services\AdmissionService;
 use App\Modules\Operations\Services\EmergencyService;
+use App\Modules\Operations\Services\TheatreService;
 use App\Modules\Patients\Models\Patient;
 use App\Modules\Scheduling\Models\Appointment;
 use App\Modules\Scheduling\Models\WaitlistEntry;
@@ -94,7 +96,7 @@ class DeathService
     /** @return array<string, int> */
     private function closeOpenItems(Patient $patient, User $actor, array $context): array
     {
-        $n = ['admissions_discharged' => 0, 'encounters_closed' => 0, 'ed_visits_closed' => 0, 'appointments_cancelled' => 0, 'waitlist_cancelled' => 0, 'prescriptions_cancelled' => 0];
+        $n = ['admissions_discharged' => 0, 'encounters_closed' => 0, 'ed_visits_closed' => 0, 'appointments_cancelled' => 0, 'operations_cancelled' => 0, 'waitlist_cancelled' => 0, 'prescriptions_cancelled' => 0];
 
         foreach (Admission::query()->where('patient_id', $patient->id)->where('status', 'admitted')->where('id', '!=', $context['admission_id'] ?? '')->pluck('id') as $id) {
             app(AdmissionService::class)->discharge($id, 'deceased', null, $actor);
@@ -111,6 +113,10 @@ class DeathService
         foreach (Appointment::query()->where('patient_id', $patient->id)->whereIn('status', ['requested', 'confirmed', 'checked_in'])->get() as $appointment) {
             app(AppointmentService::class)->cancel($appointment, $actor, 'Patient deceased');
             $n['appointments_cancelled']++;
+        }
+        foreach (SurgicalCase::query()->where('patient_id', $patient->id)->where('status', 'scheduled')->pluck('id') as $id) {
+            app(TheatreService::class)->cancel($id, 'Patient deceased', $actor);        // one that has begun is finished by its team
+            $n['operations_cancelled']++;
         }
         $n['waitlist_cancelled'] = WaitlistEntry::query()->where('patient_id', $patient->id)->whereIn('status', ['waiting', 'offered'])->update(['status' => 'cancelled']);
         foreach (Prescription::query()->where('patient_id', $patient->id)->whereIn('status', ['issued', 'verified'])->get() as $rx) {

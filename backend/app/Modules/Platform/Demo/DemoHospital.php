@@ -32,6 +32,7 @@ use App\Modules\Operations\Models\EdVisit;
 use App\Modules\Operations\Models\LeaveRequest;
 use App\Modules\Operations\Models\Shift;
 use App\Modules\Operations\Models\Bed;
+use App\Modules\Operations\Models\SurgicalCase;
 use App\Modules\Operations\Models\Ward;
 use App\Modules\Operations\Models\WardHandover;
 use App\Modules\PatientPortal\Models\PatientAccount;
@@ -71,8 +72,8 @@ class DemoHospital
 {
     public const ROLES = ['Organization Owner', 'Hospital Administrator', 'Doctor', 'Nurse', 'Pharmacist', 'Cashier', 'Accountant', 'Human Resources Officer', 'Receptionist', 'Laboratory Scientist', 'Inventory Manager', 'Radiologist'];
 
-    /** A second person in a role, so that one can take over a shift from the other or watch a controlled medicine being given: name => role. */
-    public const SECOND = ['Night Nurse' => 'Nurse'];
+    /** More people in a role, so that one can take over a shift or watch a controlled medicine being given, and an operation has its own team: name => role. */
+    public const SECOND = ['Night Nurse' => 'Nurse', 'Surgeon' => 'Doctor', 'Nurse Anaesthetist' => 'Nurse'];
 
     public const PATIENT_EMAIL = 'demo.patient@salora-demo.example.test';
 
@@ -84,7 +85,7 @@ class DemoHospital
     private const WEBSITE = 'appointments.demo-hospital.example.com';       // example.com is reserved for examples: nobody can own it
 
     /** What the person who pressed the button is told was added. */
-    private const COUNTED = ['patients' => Patient::class, 'visits' => Encounter::class, 'laboratory requests' => LabRequest::class, 'imaging requests' => ImagingRequest::class, 'emergency visits' => EdVisit::class, 'hospital stays' => Admission::class, 'prescriptions' => Prescription::class, 'medicine records' => MedicationAdministration::class, 'handovers' => WardHandover::class, 'appointments' => Appointment::class, 'bills' => Invoice::class, 'requests for supplies' => PurchaseRequest::class, 'orders to suppliers' => PurchaseOrder::class, 'staff shifts' => Shift::class, 'leave requests' => LeaveRequest::class];
+    private const COUNTED = ['patients' => Patient::class, 'visits' => Encounter::class, 'laboratory requests' => LabRequest::class, 'imaging requests' => ImagingRequest::class, 'emergency visits' => EdVisit::class, 'hospital stays' => Admission::class, 'operations' => SurgicalCase::class, 'prescriptions' => Prescription::class, 'medicine records' => MedicationAdministration::class, 'handovers' => WardHandover::class, 'appointments' => Appointment::class, 'bills' => Invoice::class, 'requests for supplies' => PurchaseRequest::class, 'orders to suppliers' => PurchaseOrder::class, 'staff shifts' => Shift::class, 'leave requests' => LeaveRequest::class];
 
     /** @var array<int, array{part: string, reason: string}> */
     private array $problems = [];
@@ -235,10 +236,13 @@ class DemoHospital
 
         $day = app(DemoActivity::class);
         $today = $day->at($facility, $staff, $doctor);
-        app(DemoHistory::class)->load($facility, $staff, $doctor, $day, $today, $this->part(...));        // first, so that numbers on bills and records run on from the oldest
+        $theatre = app(DemoTheatre::class);
+        $theatre->at($facility, $staff);
+        app(DemoHistory::class)->load($facility, $staff, $doctor, $day, $theatre, $today, $this->part(...));        // first, so that numbers on bills and records run on from the oldest
         $day->load($this->part(...));
         app(DemoEmergency::class)->load($facility, $staff, $doctor, $day->patient(...), $day->startOfToday(), $this->part(...));
         app(DemoImaging::class)->load($facility, $staff, $day->patient(...), $day->startOfToday(), $this->part(...));
+        $theatre->load($today, $this->part(...));
         app(DemoStaff::class)->load($facility, $staff, $day->startOfToday(), $this->part(...));
         $this->part('Patient app account', fn () => $this->patientApp($facility, $day->patient('Demopatient'), $staff['Receptionist'], $hash, $newPassword));
         $this->part('Booking requests', fn () => $this->bookingRequests($facility));

@@ -51,8 +51,8 @@ class PatientAccess
             return true;
         }
 
-        // Somebody who was brought in, or lies in a bed here, may never have had an appointment here. Those who treat them have to see the allergies.
-        foreach (['ed_visits', 'admissions'] as $care) {
+        // Somebody who was brought in, lies in a bed or is operated on here may never have had an appointment here. Those who treat them have to see the allergies.
+        foreach (['ed_visits', 'admissions', 'surgical_cases'] as $care) {
             if (DB::table($care)->where('organization_id', $patient->organization_id)->where('patient_id', $patient->id)->whereIn('facility_id', $facilityIds)->exists()) {
                 return true;
             }

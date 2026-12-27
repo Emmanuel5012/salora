@@ -142,6 +142,12 @@ class AppLocalizationsHa extends AppLocalizations {
   String get reportsHint => 'Ayyuka, jinya, kuɗi da littattafan lissafi';
 
   @override
+  String get theatre => 'Ɗakin tiyata';
+
+  @override
+  String get theatreHint => 'Tiyata, binciken tsaro da farfaɗowa';
+
+  @override
   String get myWork => 'Aikina';
 
   @override

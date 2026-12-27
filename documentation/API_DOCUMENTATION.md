@@ -264,7 +264,7 @@ Modules: `admissions` (+ `patients`), `emergency` (+ `patients`), `theatre` (+ `
 | `GET /wards/{id}/handover-draft`, `POST/GET /wards/{id}/handovers`, `GET /ward-handovers/{id}`, `POST /ward-handovers/{id}/acknowledge` | `nursing.manage` (module `nursing`) | **Ward handover** at shift change: ward summary plus an SBAR entry per admitted patient with a risk flag. The reply lists admitted patients left out (`patients_without_item`). Acknowledged once by someone other than the author. |
 
 **Names and beds.** Rounds and handovers carry `ward_name`, who started, ended, wrote or received them (`…_name`), and per patient `bed` and `patient`. An open round lists `not_seen` with the `last_entry` of each patient. A handover says whether it `is_yours`. The draft carries `last_item` per patient and `last_handover_id`; sent back with the handover, a second one written at the same time is refused (`409 handover_exists`).
-| `POST/GET /surgical-cases/{id}/anaesthesia`, `POST /anaesthesia-records/{id}/events`, `POST /anaesthesia-records/{id}/finalize` | `theatre.manage` + `encounters.manage` | **Anaesthesia record**: technique, ASA class, then an append-only timeline of drugs, fluids, vitals and events (once surgery has started). Finalizing locks it. |
+| `POST/GET /surgical-cases/{id}/anaesthesia`, `POST /anaesthesia-records/{id}/events`, `POST /anaesthesia-records/{id}/finalize` | `theatre.manage` + `encounters.manage` | **Anaesthesia record**: technique, ASA class, then an append-only timeline of drugs, fluids, vitals and events (from the sign-in on, `409` before it). Finalizing locks it. Names of the people who wrote come with it. |
 | `POST/GET /surgical-cases/{id}/recovery`, `POST /recovery-records/{id}/observations`, `POST /recovery-records/{id}/discharge` | same | **Recovery stage** after a completed case: Aldrete observations; leaving needs the latest score to reach `THEATRE_RECOVERY_MIN_SCORE` (default 9) or an `override_reason` (`409` otherwise). |
 | `POST/GET /surgical-cases/{id}/implants`, `POST /implants/{id}/removal`, `GET /implants?serial=&lot=` | same | **Implants**: a serial or lot number is required (`identifier_required`), expired devices refused. The search finds the patients with a device for a recall; audited. |
 | `POST/GET /surgical-cases/{id}/supplies` | `theatre.manage` (module `inventory`) | Consumables issued from a stock location at the case's facility, first expiry first out; one row per batch so a recalled batch leads to its cases. |
@@ -298,7 +298,17 @@ Closing an ED visit as `deceased` now always needs a doctor and `died_at`. For a
 
 ### Theatre
 
-`GET/POST /theatres`, `GET/POST /surgical-cases`, `GET /surgical-cases/{id}`, `POST /surgical-cases/{id}/consent | start | complete | cancel`, `POST /surgical-cases/{id}/checklist/{sign_in|time_out|sign_out}`. Scheduling refuses overlaps for the theatre, the surgeon and the anaesthetist (`409 schedule_conflict`); surgery cannot start without consent, a complete sign-in and time-out (`409 checklist_required`) and cannot be completed without the sign-out. Checklist phases are recorded once, in order, and every item must be confirmed.
+`GET/POST /theatres`, `PATCH /theatres/{id}`, `GET/POST /surgical-cases`, `GET/PATCH /surgical-cases/{id}`, `POST /surgical-cases/{id}/consent | start | complete | cancel`, `POST /surgical-cases/{id}/checklist/{sign_in|time_out|sign_out}`. Scheduling refuses overlaps for the theatre, the surgeon and the anaesthetist (`409 schedule_conflict`); surgery cannot start without consent, a complete sign-in and time-out (`409 checklist_required`) and cannot be completed without the sign-out. Checklist phases are recorded once, in order, and every item must be confirmed.
+
+| Method and path | Permission | What it does |
+|---|---|---|
+| `GET /theatre/board?date=&facility_id=` | `theatre.manage` | One day: `operations`, `earlier` (what an earlier day left open; only for today), and `days` with the number of operations of that week. Days are the hospital's own; without `date` it is today. |
+| `GET /theatre/staff?facility_id=` | `theatre.manage` | Who can be planned at a facility, doctors first. Names only. |
+| `GET /theatre/stock?facility_id=&q=` | `theatre.manage` (module `inventory`) | What can be taken for an operation: no medicines, nothing expired. |
+| `PATCH /surgical-cases/{id}` | `theatre.manage` | Another time, room or team. Until the sign-in (`409 checklist_started`). Operation, side and patient cannot be changed. The same clashes are refused as for a new one. |
+| `GET /theatres`, `POST /theatres`, `PATCH /theatres/{id}` | `facilities.manage` (the list also `theatre.manage`) | The rooms: `name`, `is_active`. What is planned in a closed room stays. |
+
+A case carries the names of the room and the team, `step` (what comes next: `consent`, `sign_in`, `time_out`, `start`, `sign_out`, `complete`, `finished`, `in_recovery`, `left_recovery`, `cancelled`), and, when one is read by itself, the checklists, `next_checklist` with its items, and `allowed`: what this person may do now. `GET /surgical-cases?patient_id=` lists the operations of a patient, newest first. The team is told by a notice of the kind `operation`. Recording a death cancels the patient's planned operations (`operations_cancelled` in the answer).
 
 ### Human resources
 

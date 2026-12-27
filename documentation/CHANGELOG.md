@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### The operating theatre in the staff app
+- **The menu has "Operating theatre" now,** for the people who work there. It shows one week, one day at a time, with how much is planned on each. Every line says who, which operation and which side, when, in which room, who operates, and where it stands: from "Consent is missing" to "Left recovery". What an earlier day left open stands on top of today.
+- **Planning:** the page shows what is in the room on that day while a time is chosen, and says on the button what is still missing. An operation can get another time, room or team until the patient has been signed in. The operation and its side cannot be changed, because the consent belongs to them: it is cancelled and planned again, and the patient agrees again.
+- **One page for each operation:** the patient, the allergies, the operation with its side, the safety checks with who and when, and one next step. The three checks (before the anaesthetic, before the first cut, before the patient leaves the room) are ticked line by line; there is no "tick all".
+- **Anaesthesia record:** medicines, fluids, readings and events with their time. Readings are typed together, as they stand on the monitor. The app offers names of medicines and never an amount. Nothing written can be changed, and a closed record takes no more lines.
+- **Recovery:** five questions make the score. With less than the hospital's least score a patient leaves only with a written reason.
+- **What stays in the body** is written down with its serial or lot number, and can be found again by it when a maker calls it back. **What was used** is taken from the shelf with its batch. Medicines are not offered there: they come from the pharmacy.
+- **People are told** when an operation of theirs is planned, moved, given to somebody else or cancelled. The notice never names the patient.
+- **A recorded death cancels** what was still planned for that patient.
+- **Rooms:** people who set up the hospital add, rename and close theatre rooms, without seeing who is operated on.
+- **Home** shows the theatre team what is under way, who is in recovery, what is still to come, and a missing consent. A patient's record has "Operations".
+- **Demo data:** two theatres with an operation at every step of the way today, others in the next days, day surgery in the eight weeks before, and two new accounts: "Surgeon" and "Nurse Anaesthetist". A demo that exists already gets all of it with the next load.
+- **API:** see API_DOCUMENTATION.md. The anaesthesia record takes medicines and readings from the sign-in on; before, only once the operation had begun. No database change.
+- **Not in the app yet:** ready-made sets of instruments, printing the operating list, and a graph of the readings.
+- The menu words in Hausa, Igbo and Yoruba await review by a speaker.
+
 ### Reports in the staff app
 - **The menu has "Reports" now,** for the people who may see them. It has up to four parts: Activity, Care, Money and Books. Each person sees only the parts they have the right to.
 - **Every number says how it compares** with the same number of days before, in words ("12 more than the 30 days before"). More is not called better or worse: more emergencies is not good news, and more visits may be.

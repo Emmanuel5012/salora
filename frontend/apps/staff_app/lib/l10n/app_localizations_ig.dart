@@ -142,6 +142,12 @@ class AppLocalizationsIg extends AppLocalizations {
   String get reportsHint => 'Ọrụ, nlekọta, ego na akwụkwọ ndekọ ego';
 
   @override
+  String get theatre => 'Ụlọ ịwa ahụ';
+
+  @override
+  String get theatreHint => 'Ịwa ahụ, nlele nchekwa na mgbake';
+
+  @override
   String get myWork => 'Ọrụ m';
 
   @override

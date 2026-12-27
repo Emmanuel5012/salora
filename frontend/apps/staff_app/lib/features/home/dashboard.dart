@@ -17,6 +17,7 @@ import '../billing/money.dart';
 import '../inventory/inventory_screen.dart';
 import '../emergency/emergency_repository.dart' show triageColours;
 import '../emergency/emergency_screens.dart' show triagePill;
+import '../theatre/theatre_screen.dart' show isLate;
 import '../imaging/imaging_screens.dart' show imagingRows;
 import '../lab/lab_repository.dart';
 import '../lab/lab_request_screen.dart';
@@ -106,6 +107,7 @@ class _DashboardState extends State<Dashboard> {
             final side = [
               if (_m.critical.shown && (_m.critical.error != null || (_m.critical.value ?? const []).isNotEmpty)) _critical(),
               if (_m.emergency.shown) _emergency(),
+              if (_m.theatre.shown) _theatre(),
               if (_m.beds.shown) _beds(),
               if (_m.taken.shown) _taken(),
               if (_m.lowStock.shown) _lowStock(),
@@ -311,6 +313,19 @@ class _DashboardState extends State<Dashboard> {
             const SizedBox(height: 8),
             Wrap(spacing: 6, runSpacing: 6, children: [for (final (c, n) in colours) triagePill(c, count: n)]),
           ],
+        ];
+      });
+
+  Widget _theatre() => _Side('Operating theatre', part: _m.theatre, onAll: () => _go('theatre'), show: (d) {
+        final now = DateTime.now(), all = [...d.operations, ...d.earlier];
+        final running = all.where((o) => o.status == 'in_progress').toList(), waking = all.where((o) => o.step == 'in_recovery').length;
+        final planned = d.operations.where((o) => o.planned).toList(), mine = planned.where((o) => o.mine).firstOrNull, consent = planned.where((o) => o.step == 'consent').length;
+        return [
+          if (consent > 0) Notice(consent == 1 ? 'A consent is missing today' : '$consent consents are missing today', icon: Icons.draw_outlined, tone: SaloraColors.amber),
+          Amount('Under way', '${running.length}'),
+          Amount('In recovery', '$waking'),
+          Amount('Still to come today', '${planned.length}'),
+          if (mine != null) IconLine(Icons.person_outline, 'You are planned at ${hour(mine.starts)}: ${mine.what}${isLate(mine, now) ? ' (later than planned)' : ''}', tone: SaloraColors.brandStrong),
         ];
       });
 

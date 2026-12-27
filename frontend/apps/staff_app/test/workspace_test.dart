@@ -309,6 +309,33 @@ void main() {
       expect(rig.server.requests.where((r) => r.url.path.endsWith('/wards')), isEmpty);
     });
 
+    testWidgets('shows the theatre team the day, and leads to it', (t) async {
+      final now = DateTime.now();
+      Map<String, dynamic> op(String id, String step, String status, {bool mine = false}) => {'id': id, 'facility_id': 'f1', 'patient_id': 'p1', 'patient': {..._who, 'name': 'Person $id'}, 'procedure_name': 'Hernia repair', 'laterality': 'left', 'status': status, 'step': step, 'mine': mine, 'scheduled_start': now.add(const Duration(minutes: 5)).toUtc().toIso8601String(), 'scheduled_end': now.add(const Duration(hours: 1)).toUtc().toIso8601String()};
+      final day = '${now.year}-${'${now.month}'.padLeft(2, '0')}-${'${now.day}'.padLeft(2, '0')}';
+      final rig = await _open(t, const ['patients.view', 'theatre.manage'], answers: (s) {
+        s.routes['GET theatre/board'] = (r) => json({'data': {'date': day, 'today': day, 'operations': [op('1', 'consent', 'scheduled', mine: true), op('2', 'complete', 'in_progress'), op('3', 'in_recovery', 'completed')], 'earlier': <Object>[], 'days': [{'date': day, 'operations': 3}]}});
+        s.routes['GET notifications'] = (r) => json({'data': [{'id': 'n1', 'kind': 'operation', 'title': 'You are planned for an operation', 'body': 'Today.', 'created_at': '2027-03-02T07:50:00Z', 'read_at': null}], 'next_cursor': null});
+        s.routes['GET notifications/unread-count'] = (r) => json({'data': {'unread': 1}});
+      });
+      for (final words in ['A consent is missing today', 'Under way', 'In recovery', 'Still to come today']) {
+        expect(find.text(words), findsOneWidget, reason: words);
+      }
+      expect(find.textContaining('You are planned at'), findsOneWidget);
+      expect(find.textContaining('Person'), findsNothing, reason: 'Home needs no names here.');
+      await _press(t, find.byTooltip('Notifications, 1 new'));
+      await _press(t, find.text('You are planned for an operation'));
+      expect(find.text('Person 2'), findsOneWidget, reason: 'The message leads to the list.');
+      expect(rig.server.requests.where((r) => r.url.path.endsWith('/emergency/board')), isEmpty);
+    });
+
+    testWidgets('gives who sets up the hospital the theatre rooms, without the patients', (t) async {
+      final rig = await _open(t, const ['facilities.manage'], answers: (s) => s.routes['GET theatres'] = (r) => json({'data': [{'id': 'r1', 'facility_id': 'f1', 'name': 'Theatre 1', 'is_active': true}]}));
+      await _press(t, _menu('Operating theatre'));
+      expect(find.text('Theatre 1'), findsOneWidget);
+      expect(rig.server.requests.where((r) => r.url.path.contains('surgical-cases') || r.url.path.endsWith('theatre/board')), isEmpty);
+    });
+
     testWidgets('shows the staff office who is here and what waits, and everybody their own work', (t) async {
       final today = DateTime.now(), from = DateTime(today.year, today.month, today.day), next = from.add(const Duration(days: 1, hours: 8));
       Map<String, dynamic> shift(String id, DateTime at, int hours) => {'id': id, 'membership_id': id, 'name': 'Person $id', 'job_title': 'Nurse', 'facility_id': 'f1', 'kind': 'day', 'status': 'planned', 'on_leave': false, 'starts_at': at.toUtc().toIso8601String(), 'ends_at': at.add(Duration(hours: hours)).toUtc().toIso8601String()};

@@ -7,6 +7,7 @@ use App\Modules\Inventory\Services\InventoryService;
 use App\Modules\Laboratory\Models\LabRequest;
 use App\Modules\Platform\Demo\DemoHospital;
 use App\Modules\Platform\Demo\DemoStock;
+use App\Modules\Platform\Demo\DemoTheatre;
 use App\Modules\Platform\Models\Organization;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
@@ -67,11 +68,11 @@ class DemoLoadTest extends TestCase
         $d = $this->load()->assertOk()->json('data');
         $this->assertTrue($d['created']);
         $this->assertSame([], $d['not_loaded']);
-        $this->assertSame(['patients' => 13, 'visits' => 11, 'laboratory requests' => 7, 'imaging requests' => 7, 'emergency visits' => 7, 'hospital stays' => 4, 'prescriptions' => 10, 'medicine records' => 11, 'handovers' => 3, 'appointments' => 13, 'bills' => 6,
-            'requests for supplies' => 3, 'orders to suppliers' => 3, 'staff shifts' => 94, 'leave requests' => 5], $d['added']);
+        $this->assertSame(['patients' => 21, 'visits' => 11, 'laboratory requests' => 7, 'imaging requests' => 7, 'emergency visits' => 7, 'hospital stays' => 4, 'operations' => 9, 'prescriptions' => 10, 'medicine records' => 11, 'handovers' => 3, 'appointments' => 13, 'bills' => 6,
+            'requests for supplies' => 3, 'orders to suppliers' => 3, 'staff shifts' => 124, 'leave requests' => 5], $d['added']);
         $this->assertSame('DEMO Salora Teaching Hospital', $d['organization']['name']);
         $this->assertSame('0', ini_get('max_execution_time'), 'A process without a time limit is not given one.');
-        $this->assertCount(14, $d['accounts']);
+        $this->assertCount(16, $d['accounts']);
         $this->assertGreaterThanOrEqual(20, strlen($d['password']));
 
         $this->assertEquals(['waiting' => 5, 'visits' => 9, 'in a bed' => 4, 'free beds' => 8, 'beds being cleaned' => 1, 'beds out of use' => 1, 'emergency' => 3, 'dangerous results' => 2, 'asked for a time' => 6, 'booked' => 2,
@@ -108,7 +109,7 @@ class DemoLoadTest extends TestCase
         $this->assertSame(['Demo Cashier'], array_column($day['on_leave'], 'name'));
 
         $people = collect($hr('staff'));
-        $this->assertCount(12, $people);
+        $this->assertCount(14, $people);
         $this->assertSame([['Demo Pharmacist'], ['Demo Nurse']], [$people->where('licence_expired', true)->pluck('name')->all(), $people->where('licence_ends_soon', true)->pluck('name')->all()]);
         $asked = collect($hr('leave-requests?status=requested'))->keyBy('name');
         $this->assertSame(['Demo Nurse', 'Demo Pharmacist'], $asked->keys()->sort()->values()->all());
@@ -151,7 +152,7 @@ class DemoLoadTest extends TestCase
         $this->assertNull($d['password']);
         $this->assertSame([], $d['added']);
         $this->assertSame([], $d['not_loaded']);
-        $this->assertSame([], array_diff_assoc($this->rows(), $before));
+        $this->assertSame(['anaesthesia_events' => $before['anaesthesia_events'] + 3], array_diff_assoc($this->rows(), $before), 'Only the operation that is going on goes on: the readings of these five minutes.');
         $this->postJson('/api/v1/auth/login', ['email' => 'demo.nurse@salora-demo.example.test', 'password' => $password, 'device_name' => 'demo'])->assertOk();
     }
 
@@ -167,9 +168,9 @@ class DemoLoadTest extends TestCase
         $d = $this->load()->assertOk()->json('data');
         $this->assertFalse($d['created']);
         $this->assertSame([], $d['not_loaded']);
-        $this->assertSame(['visits' => 10, 'laboratory requests' => 6, 'imaging requests' => 5, 'emergency visits' => 7, 'hospital stays' => 4, 'prescriptions' => 9, 'medicine records' => 11, 'handovers' => 3, 'appointments' => 13, 'bills' => 2, 'staff shifts' => 16], $d['added']);
+        $this->assertSame(['visits' => 10, 'laboratory requests' => 6, 'imaging requests' => 5, 'emergency visits' => 7, 'hospital stays' => 4, 'operations' => 9, 'prescriptions' => 9, 'medicine records' => 11, 'handovers' => 3, 'appointments' => 13, 'bills' => 2, 'staff shifts' => 20], $d['added']);
         $this->assertEquals($day, $this->open(), 'Every department looks as full as on the first day, and nothing of the old day is left open.');
-        $this->assertSame(13, DB::table('patients')->count(), 'The same people come back.');
+        $this->assertSame(21, DB::table('patients')->count(), 'The same people come back.');
         $this->assertSame('verified', $org->fresh()->status);
         $this->assertEqualsWithDelta(72 * 3600, now()->diffInSeconds($org->fresh()->demo_expires_at, false), 60);
         $this->assertSame(0, DB::table('encounters')->where('status', 'open')->where('started_at', '<', now()->startOfDay())->count());
@@ -399,6 +400,47 @@ class DemoLoadTest extends TestCase
         $this->assertNotContains($here[2]['id'], array_column($board(), 'id'));
     }
 
+    public function test_the_theatre_has_an_operation_at_every_step_and_an_older_demo_gets_it_too(): void
+    {
+        // As it was: no theatre, and nobody who operates.
+        $old = $this->mock(DemoTheatre::class);
+        $old->shouldReceive('at')->once();
+        $old->shouldReceive('load')->once();
+        $this->load()->assertOk();
+        $this->app->offsetUnset(DemoTheatre::class);
+        $org = app(DemoHospital::class)->find();
+        $this->assertSame(0, DB::table('theatres')->count());
+
+        $d = $this->load()->assertOk()->json('data');
+        $this->assertSame([[], ['patients' => 8, 'operations' => 9]], [$d['not_loaded'], $d['added']]);
+        $as = fn (string $role) => $this->actingAsMember(User::query()->where('email', DemoHospital::email($role))->firstOrFail(), $org);
+        $board = fn (string $query = '') => $as('Nurse')->getJson("/api/v1/theatre/board{$query}")->assertOk()->json('data');
+        $steps = fn () => DB::table('surgical_cases as c')->join('patients as p', 'p.id', '=', 'c.patient_id')->orderBy('c.scheduled_start')->pluck('c.id', 'p.last_name')
+            ->map(fn ($id) => $as('Nurse')->getJson("/api/v1/surgical-cases/{$id}")->assertOk()->json('data'));
+
+        $today = $steps();
+        $this->assertSame(['Demowell' => 'left_recovery', 'Trialgood' => 'in_recovery', 'Testfield' => 'sign_out', 'Sampleman' => 'sign_in', 'Placewell' => 'consent', 'Mocklane' => 'cancelled', 'Fictionwell' => 'consent', 'Exampledale' => 'consent', 'Samplecase' => 'consent'],
+            $today->map(fn ($c) => $c['step'])->all());
+        $this->assertSame(['Demo Surgeon', 'Demo Nurse Anaesthetist', 'home', 1, 2], [$today['Demowell']['surgeon_name'], $today['Demowell']['anaesthetist_name'], $today['Demowell']['recovery']['discharged_to'], $today['Demowell']['implants'], $today['Demowell']['supplies']]);
+        $this->assertSame('DEMO General Ward', $today['Samplecase']['stay']['ward'], 'Fetched from a bed.');
+        $sleeping = $as('Surgeon')->getJson("/api/v1/surgical-cases/{$today['Testfield']['id']}/anaesthesia")->assertOk()->json('data');
+        $this->assertNull($sleeping['finalized_at']);
+        $this->assertGreaterThan(9, count($sleeping['events']));
+        $this->assertSame(0, DB::table('anaesthesia_events')->where('occurred_at', '>', now())->count(), 'Nothing is written down before it happens.');
+        $this->assertSame([6, 8], array_column($as('Nurse')->getJson("/api/v1/surgical-cases/{$today['Trialgood']['id']}/recovery")->json('data.observations'), 'aldrete_score'));
+        $as('Nurse')->getJson('/api/v1/implants?lot='.DB::table('case_implants')->value('lot_number'))->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.patient.name', 'Bola Demowell');
+        $this->assertSame([[], []], [$this->load()->json('data.added'), $this->load()->json('data.not_loaded')], 'Nothing twice on one day.');
+
+        // Three days later the old day is finished, what was planned has been done, and the theatre is as busy as before.
+        $before = $today->map(fn ($c) => $c['id'])->all();
+        $this->travel(3)->days();
+        $this->assertSame([], $this->load()->assertOk()->json('data.not_loaded'));
+        $this->assertSame([], $board()['earlier']);
+        $this->assertEqualsCanonicalizing(['completed' => 8, 'cancelled' => 1], DB::table('surgical_cases')->whereIn('id', $before)->pluck('status')->countBy()->all());
+        $this->assertSame($today->map(fn ($c) => $c['step'])->sort()->values()->all(), $steps()->map(fn ($c) => $c['step'])->sort()->values()->all());
+        $this->assertSame(0, DB::table('recovery_records')->whereIn('case_id', $before)->whereNull('discharged_at')->count());
+    }
+
     public function test_a_demo_made_before_the_stock_pages_gets_its_stores_and_its_inventory_manager(): void
     {
         // As it was: a dispensary with medicines, nothing else in the stores, and nobody who looks after them.
@@ -406,7 +448,7 @@ class DemoLoadTest extends TestCase
         $this->load()->assertOk();
         $this->app->offsetUnset(DemoStock::class);
         $org = app(DemoHospital::class)->find();
-        $this->assertSame(['DEMO Dispensary'], DB::table('stock_locations')->pluck('name')->all());
+        $this->assertSame(['DEMO Dispensary', 'DEMO Theatre shelf'], DB::table('stock_locations')->orderBy('name')->pluck('name')->all());
         $keeper = User::query()->where('email', DemoHospital::email('Inventory Manager'))->firstOrFail();
         DB::table('user_facilities')->whereIn('membership_id', DB::table('organization_memberships')->where('user_id', $keeper->id)->select('id'))->delete();
         DB::table('organization_memberships')->where('user_id', $keeper->id)->delete();
@@ -415,7 +457,7 @@ class DemoLoadTest extends TestCase
         $d = $this->load()->assertOk()->json('data');
         $this->assertSame([[], ['requests for supplies' => 3, 'orders to suppliers' => 3]], [$d['not_loaded'], $d['added']]);
         $this->assertContains('demo.inventory-manager@salora-demo.example.test', array_column($d['accounts'], 'email'));
-        $this->assertSame(3, DB::table('stock_locations')->where('organization_id', $org->id)->count());
+        $this->assertSame(4, DB::table('stock_locations')->where('organization_id', $org->id)->count());
     }
 
     public function test_a_demo_made_before_a_ward_existed_gets_it_in_the_same_hospital(): void

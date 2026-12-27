@@ -96,9 +96,9 @@ class ProductionReadinessTest extends TestCase
 
         $org = Organization::query()->where('name', 'like', 'DEMO %')->firstOrFail();
         $this->assertSame('DEMO Salora Teaching Hospital', $org->name);
-        $this->assertSame(13, DB::table('users')->where('email', 'like', '%@salora-demo.example.test')->count(), 'Reserved example domain only.');
+        $this->assertSame(15, DB::table('users')->where('email', 'like', '%@salora-demo.example.test')->count(), 'Reserved example domain only.');
             $this->assertGreaterThan(100, DB::table('schedule_slots')->where('organization_id', $org->id)->where('status', 'open')->count(), 'Times a patient can pick online.');
-        $this->assertSame(13, DB::table('patients')->where('organization_id', $org->id)->count());
+        $this->assertSame(21, DB::table('patients')->where('organization_id', $org->id)->count());
         $this->assertSame(['DEMO Children\'s Ward' => 4, 'DEMO General Ward' => 6, 'DEMO Maternity Ward' => 4],
             DB::table('beds as b')->join('wards as w', 'w.id', '=', 'b.ward_id')->where('b.organization_id', $org->id)->orderBy('w.name')->pluck('w.name')->countBy()->all());
         // A stocked dispensary, every name labelled DEMO, one controlled medicine, real stock through the ledger.
