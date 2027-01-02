@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Security updates in the backend
+- **Three packages the backend uses are updated,** because warnings about them were published after the last release: `egulias/email-validator` (4.0.7), `league/commonmark` (2.13.3) and `nette/utils` (4.1.7). Nothing else changed.
+
 ### Design overhaul, stage 5: quality check
 - **Checked:** every page of the website at 320, 375, 768 and 1440 pixels and the signed-in pages at 375 and 1280, every page of the administration portal at 375 and 1280, and the patient app as a signed release on an Android 15 emulator. The staff app's own test already opens every screen on a small phone with text at double size, on a tablet and on computers.
 - **Website, fixed:** the short description on a hospital's page sat in a stray white box; the top bar was too wide for the smallest phones and stood outside the page's column on a computer; "Doctors" had no space above it; cards had more space at the bottom than at the top; the hint in the search box was cut.
