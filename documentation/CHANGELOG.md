@@ -15,7 +15,7 @@
 - **A permanent signing key:** the apps made for staging are signed with the owner's key, so a new version installs over the one on the phone. Before, every download had a throwaway key and the old copy had to be removed first. The key is made by the owner and kept as a GitHub secret; the steps are in AZURE_STAGING.md.
 - **Release builds:** the downloads are smaller and faster than the test builds were, and other programs cannot look into them. The released staff app also blocks screenshots, because patient data is on its screen.
 - **A version number that goes up** with every build, shown in the phone's settings.
-- **Checked before it is offered:** an app that is not signed with the owner's key, is a test build or has the wrong number cannot be downloaded.
+- **Checked before it is offered:** an app that is not signed with the owner's key, is a test build or has the wrong number cannot be downloaded. The check also understands the wording of Google's newest Android tools; before, it refused correctly signed apps there.
 
 ### The patient app, designed again
 - **Home page:** the app opens with the person's next visit (when and where, not what for), a search box, the way to their prescriptions, bills and results, four kinds of care with the website's pictures, places the Salora team has verified, and how booking works. It no longer opens on a form. Nothing on it needs an account.
