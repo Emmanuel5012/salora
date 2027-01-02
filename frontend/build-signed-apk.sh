@@ -16,9 +16,10 @@ tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 signer=$tools/apksigner
 [[ -e $signer ]] || signer=$tools/apksigner.bat          # Windows
 certs=$("$signer" verify --print-certs "$apk")
-signed_by=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<<"$certs" | tr -d '\r')
+# Older Android tools write "Signer #1 certificate SHA-256 digest", newer ones (37) "V2 Signer: certificate SHA-256 digest". Every signer must be the owner.
+signed_by=$(sed -n 's/^.*Signer.* certificate SHA-256 digest: //p' <<<"$certs" | tr -d '\r' | sort -u)
 owner=$(keytool -exportcert -keystore "$SALORA_KEYSTORE" -alias "${SALORA_KEY_ALIAS:-salora}" -storepass:env SALORA_KEYSTORE_PASSWORD 2>/dev/null | sha256sum | cut -d' ' -f1)
-[[ -n $owner && $signed_by == "$owner" ]] || { echo "::error::The app is not signed with the owner's key. It is not offered for download."; exit 1; }
+[[ -n $owner && $signed_by == "$owner" ]] || { echo "::error::The app is not signed with the owner's key. It is not offered for download. Owner: ${owner:-unknown}. App: ${signed_by:-no fingerprint found}."; exit 1; }
 if grep -q "CN=Android Debug" <<<"$certs"; then echo "::error::The app is signed with a debug key."; exit 1; fi
 
 about=$("$tools/aapt2" dump badging "$apk")

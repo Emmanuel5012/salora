@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Security updates in the backend
+- **Three packages the backend uses are updated,** because warnings about them were published after the last release: `egulias/email-validator` (4.0.7), `league/commonmark` (2.13.3) and `nette/utils` (4.1.7). Nothing else changed.
+
 ### Design overhaul, stage 5: quality check
 - **Checked:** every page of the website at 320, 375, 768 and 1440 pixels and the signed-in pages at 375 and 1280, every page of the administration portal at 375 and 1280, and the patient app as a signed release on an Android 15 emulator. The staff app's own test already opens every screen on a small phone with text at double size, on a tablet and on computers.
 - **Website, fixed:** the short description on a hospital's page sat in a stray white box; the top bar was too wide for the smallest phones and stood outside the page's column on a computer; "Doctors" had no space above it; cards had more space at the bottom than at the top; the hint in the search box was cut.
@@ -15,7 +18,7 @@
 - **A permanent signing key:** the apps made for staging are signed with the owner's key, so a new version installs over the one on the phone. Before, every download had a throwaway key and the old copy had to be removed first. The key is made by the owner and kept as a GitHub secret; the steps are in AZURE_STAGING.md.
 - **Release builds:** the downloads are smaller and faster than the test builds were, and other programs cannot look into them. The released staff app also blocks screenshots, because patient data is on its screen.
 - **A version number that goes up** with every build, shown in the phone's settings.
-- **Checked before it is offered:** an app that is not signed with the owner's key, is a test build or has the wrong number cannot be downloaded.
+- **Checked before it is offered:** an app that is not signed with the owner's key, is a test build or has the wrong number cannot be downloaded. The check also understands the wording of Google's newest Android tools; before, it refused correctly signed apps there.
 
 ### The patient app, designed again
 - **Home page:** the app opens with the person's next visit (when and where, not what for), a search box, the way to their prescriptions, bills and results, four kinds of care with the website's pictures, places the Salora team has verified, and how booking works. It no longer opens on a form. Nothing on it needs an account.
